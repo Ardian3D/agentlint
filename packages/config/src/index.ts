@@ -7,3 +7,11 @@ export {
   loadWebPublicEnv,
   getRequiredConfigStatus,
 } from "./env.js";
+
+export {
+  type LoadRootEnvFileResult,
+  findMonorepoRoot,
+  parseDotEnv,
+  applyEnvValues,
+  loadRootEnvFile,
+} from "./load-env-file.js";

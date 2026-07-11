@@ -56,13 +56,19 @@ corepack enable
 pnpm install
 ```
 
-Copy environment template:
+Copy environment template once:
 
 ```bash
 cp .env.example .env
 ```
 
 Default local credentials in `.env.example` are **development only**. Never commit real secrets.
+`.env` is gitignored; keep `.env.example` as the committed template.
+
+`pnpm dev:api` (and `pnpm start` for the API) automatically loads the repository-root `.env` when present.
+You do **not** need to export `DATABASE_URL` / `REDIS_URL` in PowerShell for each session.
+Existing shell or hosting environment variables always win over `.env` values.
+Production should inject configuration via the host platform — do not rely on committing secrets.
 
 ## Environment setup
 
@@ -87,14 +93,15 @@ PostgreSQL and Redis for local development:
 ```bash
 docker compose up -d
 docker compose ps
-docker compose down   # stop when finished; volumes retained by default
+docker compose down   # stop when finished; Postgres volume retained by default
 ```
 
 Security defaults:
 
 - PostgreSQL bound to `127.0.0.1:5432` only
 - Redis bound to `127.0.0.1:6379` only
-- Named volumes for data
+- Named volume for Postgres data only
+- Redis is ephemeral locally (no RDB/AOF, no named volume)
 - Local development credentials only
 
 ## Development commands
@@ -102,7 +109,7 @@ Security defaults:
 ```bash
 pnpm dev          # web + api via Turborepo
 pnpm dev:web      # Next.js on http://localhost:3000
-pnpm dev:api      # Express on http://localhost:4000
+pnpm dev:api      # Express on http://localhost:4000 (loads root .env)
 ```
 
 Health checks:

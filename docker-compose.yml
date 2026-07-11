@@ -22,11 +22,10 @@ services:
     image: redis:7-alpine
     container_name: agentlint-redis
     restart: unless-stopped
+    # Ephemeral local cache/queue: no RDB/AOF and no named volume (matches non-persistent decision).
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     ports:
       - "127.0.0.1:6379:6379"
-    volumes:
-      - agentlint_redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -36,4 +35,3 @@ services:
 
 volumes:
   agentlint_pg_data:
-  agentlint_redis_data:

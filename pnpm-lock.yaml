@@ -30,13 +30,13 @@ importers:
         specifier: workspace:*
         version: link:../../packages/shared
       '@okxweb3/x402-core':
-        specifier: ^0.1.0
+        specifier: 0.1.0
         version: 0.1.0
       '@okxweb3/x402-evm':
-        specifier: ^0.2.1
+        specifier: 0.2.1
         version: 0.2.1(typescript@5.9.3)
       '@okxweb3/x402-express':
-        specifier: ^0.1.1
+        specifier: 0.1.1
         version: 0.1.1(express@5.2.1)(typescript@5.9.3)
       cors:
         specifier: ^2.8.5

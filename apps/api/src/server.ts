@@ -1,8 +1,12 @@
-import { loadApiEnv } from "@agentlint/config";
+import { loadApiEnv, loadRootEnvFile } from "@agentlint/config";
 import { createApp } from "./app.js";
 import { createDatabaseClient } from "./db.js";
 import { createLogger } from "./logger.js";
 import { createRedisClient } from "./redis.js";
+
+// Local dev: load repository-root `.env` if present (does not override shell/hosting env).
+// Production: hosting injects DATABASE_URL / REDIS_URL; missing `.env` is a no-op.
+loadRootEnvFile();
 
 const env = loadApiEnv();
 const logger = createLogger(env.LOG_LEVEL);
