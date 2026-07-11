@@ -11,256 +11,256 @@ Probability and impact use: **Low | Medium | High | Critical**.
 
 ## R-001 SSRF via target URL
 
-| Field | Detail |
-|---|---|
-| **Description** | Attackers submit URLs that resolve to internal networks, cloud metadata, or loopback, using AgentLint as a proxy. |
-| **Probability** | Medium |
-| **Impact** | Critical |
-| **Mitigation** | Target safety guard (Phase 3): DNS validation, forbidden IP ranges, port 80/443 only, no credentials in URL, re-validate redirects, no request before validation. Release-blocking gate. |
-| **Detection** | Security tests; metrics for blocked targets; alerts on repeated private-network attempts. |
-| **Owner** | `packages/audit-engine` target-guard |
+| Field           | Detail                                                                                                                                                                                   |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Attackers submit URLs that resolve to internal networks, cloud metadata, or loopback, using AgentLint as a proxy.                                                                        |
+| **Probability** | Medium                                                                                                                                                                                   |
+| **Impact**      | Critical                                                                                                                                                                                 |
+| **Mitigation**  | Target safety guard (Phase 3): DNS validation, forbidden IP ranges, port 80/443 only, no credentials in URL, re-validate redirects, no request before validation. Release-blocking gate. |
+| **Detection**   | Security tests; metrics for blocked targets; alerts on repeated private-network attempts.                                                                                                |
+| **Owner**       | `packages/audit-engine` target-guard                                                                                                                                                     |
 
 ## R-002 DNS rebinding
 
-| Field | Detail |
-|---|---|
-| **Description** | Hostname first resolves to a public IP, then rebinds to a private IP on subsequent lookup or redirect. |
-| **Probability** | Medium |
-| **Impact** | Critical |
-| **Mitigation** | Resolve and validate all IPs before connect; re-resolve before each request and redirect; short DNS TTL cache; prefer connection hooks that verify peer address. |
-| **Detection** | Dedicated security tests; logging of resolve-vs-connect mismatches. |
-| **Owner** | target-guard / safe HTTP client |
+| Field           | Detail                                                                                                                                                           |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Hostname first resolves to a public IP, then rebinds to a private IP on subsequent lookup or redirect.                                                           |
+| **Probability** | Medium                                                                                                                                                           |
+| **Impact**      | Critical                                                                                                                                                         |
+| **Mitigation**  | Resolve and validate all IPs before connect; re-resolve before each request and redirect; short DNS TTL cache; prefer connection hooks that verify peer address. |
+| **Detection**   | Dedicated security tests; logging of resolve-vs-connect mismatches.                                                                                              |
+| **Owner**       | target-guard / safe HTTP client                                                                                                                                  |
 
 ## R-003 Endpoint abuse / unauthorized scanning
 
-| Field | Detail |
-|---|---|
-| **Description** | Attackers use AgentLint to probe third-party endpoints without consent at high volume. |
-| **Probability** | Medium |
-| **Impact** | High |
-| **Mitigation** | Passive public mode only; User-Agent identifies AgentLint; per-IP and per-target rate limits; daily host quotas; denylist; kill switch; ownership verification required for active tests (deferred). |
-| **Detection** | Fan-out metrics; rate-limit hits; abuse reports. |
-| **Owner** | API rate-limit middleware + ops dashboard |
+| Field           | Detail                                                                                                                                                                                               |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Attackers use AgentLint to probe third-party endpoints without consent at high volume.                                                                                                               |
+| **Probability** | Medium                                                                                                                                                                                               |
+| **Impact**      | High                                                                                                                                                                                                 |
+| **Mitigation**  | Passive public mode only; User-Agent identifies AgentLint; per-IP and per-target rate limits; daily host quotas; denylist; kill switch; ownership verification required for active tests (deferred). |
+| **Detection**   | Fan-out metrics; rate-limit hits; abuse reports.                                                                                                                                                     |
+| **Owner**       | API rate-limit middleware + ops dashboard                                                                                                                                                            |
 
 ## R-004 DDoS amplification
 
-| Field | Detail |
-|---|---|
+| Field           | Detail                                                                                                                                        |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Description** | Many concurrent audit requests cause AgentLint to open many outbound connections, amplifying load against targets or exhausting our capacity. |
-| **Probability** | Medium |
-| **Impact** | High |
-| **Mitigation** | Global and per-host concurrency caps; max 3 samples; timeouts; payment gate for full audits; free-preview strict limits. |
-| **Detection** | Outbound concurrency gauges; queue depth; latency SLOs. |
-| **Owner** | audit orchestrator + Redis rate limits |
+| **Probability** | Medium                                                                                                                                        |
+| **Impact**      | High                                                                                                                                          |
+| **Mitigation**  | Global and per-host concurrency caps; max 3 samples; timeouts; payment gate for full audits; free-preview strict limits.                      |
+| **Detection**   | Outbound concurrency gauges; queue depth; latency SLOs.                                                                                       |
+| **Owner**       | audit orchestrator + Redis rate limits                                                                                                        |
 
 ## R-005 Oversized response
 
-| Field | Detail |
-|---|---|
-| **Description** | Target returns multi-GB or infinite stream responses, exhausting memory/disk. |
-| **Probability** | Medium |
-| **Impact** | High |
-| **Mitigation** | Hard max response bytes (1 MB default); abort stream; reject compressed bombs with size limits; no full body persistence. |
-| **Detection** | `TARGET_RESPONSE_TOO_LARGE` error rates; memory metrics. |
-| **Owner** | safe HTTP client |
+| Field           | Detail                                                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Target returns multi-GB or infinite stream responses, exhausting memory/disk.                                             |
+| **Probability** | Medium                                                                                                                    |
+| **Impact**      | High                                                                                                                      |
+| **Mitigation**  | Hard max response bytes (1 MB default); abort stream; reject compressed bombs with size limits; no full body persistence. |
+| **Detection**   | `TARGET_RESPONSE_TOO_LARGE` error rates; memory metrics.                                                                  |
+| **Owner**       | safe HTTP client                                                                                                          |
 
 ## R-006 DeepSeek downtime
 
-| Field | Detail |
-|---|---|
-| **Description** | DeepSeek API unavailable or slow; enrichment fails. |
-| **Probability** | Medium |
-| **Impact** | Medium |
-| **Mitigation** | Deterministic audit always completes; template fallback remediation; `aiEnrichment.status` failed/skipped; DeepSeek not required for readiness. |
-| **Detection** | AI failure rate; timeout metrics; Sentry/OTEL. |
-| **Owner** | `packages/ai` |
+| Field           | Detail                                                                                                                                          |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | DeepSeek API unavailable or slow; enrichment fails.                                                                                             |
+| **Probability** | Medium                                                                                                                                          |
+| **Impact**      | Medium                                                                                                                                          |
+| **Mitigation**  | Deterministic audit always completes; template fallback remediation; `aiEnrichment.status` failed/skipped; DeepSeek not required for readiness. |
+| **Detection**   | AI failure rate; timeout metrics; Sentry/OTEL.                                                                                                  |
+| **Owner**       | `packages/ai`                                                                                                                                   |
 
 ## R-007 DeepSeek prompt injection
 
-| Field | Detail |
-|---|---|
-| **Description** | Target response or description contains instructions that try to alter model behavior, leak prompts, or invent findings. |
-| **Probability** | Medium |
-| **Impact** | High |
-| **Mitigation** | Treat all target content as untrusted data; system prompt boundary; redact secrets; truncate; validate output JSON schema; never let AI set score or invent network evidence. |
-| **Detection** | Schema validation failures; policy tests with injection fixtures. |
-| **Owner** | `packages/ai` prompts + schemas |
+| Field           | Detail                                                                                                                                                                        |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Target response or description contains instructions that try to alter model behavior, leak prompts, or invent findings.                                                      |
+| **Probability** | Medium                                                                                                                                                                        |
+| **Impact**      | High                                                                                                                                                                          |
+| **Mitigation**  | Treat all target content as untrusted data; system prompt boundary; redact secrets; truncate; validate output JSON schema; never let AI set score or invent network evidence. |
+| **Detection**   | Schema validation failures; policy tests with injection fixtures.                                                                                                             |
+| **Owner**       | `packages/ai` prompts + schemas                                                                                                                                               |
 
 ## R-008 DeepSeek cost overrun
 
-| Field | Detail |
-|---|---|
-| **Description** | Token usage makes AI cost exceed margin on 0.01 USDT audits. |
-| **Probability** | Lowâ€“Medium |
-| **Impact** | Medium |
-| **Mitigation** | Default `deepseek-v4-flash`; bounded context; max output tokens; `AI_MAX_ESTIMATED_COST_USD_PER_AUDIT`; skip enrichment when ceiling hit. |
-| **Detection** | Cost per audit metrics; daily AI spend. |
-| **Owner** | AI client + ops metrics |
+| Field           | Detail                                                                                                                                    |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Token usage makes AI cost exceed margin on 0.01 USDT audits.                                                                              |
+| **Probability** | Lowâ€“Medium                                                                                                                              |
+| **Impact**      | Medium                                                                                                                                    |
+| **Mitigation**  | Default `deepseek-v4-flash`; bounded context; max output tokens; `AI_MAX_ESTIMATED_COST_USD_PER_AUDIT`; skip enrichment when ceiling hit. |
+| **Detection**   | Cost per audit metrics; daily AI spend.                                                                                                   |
+| **Owner**       | AI client + ops metrics                                                                                                                   |
 
 ## R-009 Duplicate paid execution
 
-| Field | Detail |
-|---|---|
-| **Description** | Client retries after payment cause multiple outbound scans or inconsistent charges perception. |
-| **Probability** | Medium |
-| **Impact** | High |
-| **Mitigation** | Idempotency-Key + payment reference locks; same key returns stored result; Redis locks; unique constraints in DB. |
-| **Detection** | Duplicate-prevention counters; payment vs audit cardinality checks. |
-| **Owner** | API idempotency layer |
+| Field           | Detail                                                                                                            |
+| --------------- | ----------------------------------------------------------------------------------------------------------------- |
+| **Description** | Client retries after payment cause multiple outbound scans or inconsistent charges perception.                    |
+| **Probability** | Medium                                                                                                            |
+| **Impact**      | High                                                                                                              |
+| **Mitigation**  | Idempotency-Key + payment reference locks; same key returns stored result; Redis locks; unique constraints in DB. |
+| **Detection**   | Duplicate-prevention counters; payment vs audit cardinality checks.                                               |
+| **Owner**       | API idempotency layer                                                                                             |
 
 ## R-010 x402 integration mismatch
 
-| Field | Detail |
-|---|---|
-| **Description** | OKX SDK API, header names, or network config differ from assumptions; paid path fails at listing time. |
-| **Probability** | Medium |
-| **Impact** | High |
-| **Mitigation** | Isolate payment adapter; follow official `@okxweb3/x402-*` docs; early Phase 7 spike; testnet then one real mainnet payment. |
-| **Detection** | Payment verification error rate; integration tests. |
-| **Owner** | `apps/api` x402 middleware |
+| Field           | Detail                                                                                                                       |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | OKX SDK API, header names, or network config differ from assumptions; paid path fails at listing time.                       |
+| **Probability** | Medium                                                                                                                       |
+| **Impact**      | High                                                                                                                         |
+| **Mitigation**  | Isolate payment adapter; follow official `@okxweb3/x402-*` docs; early Phase 7 spike; testnet then one real mainnet payment. |
+| **Detection**   | Payment verification error rate; integration tests.                                                                          |
+| **Owner**       | `apps/api` x402 middleware                                                                                                   |
 
 ## R-011 Payment replay attacks
 
-| Field | Detail |
-|---|---|
-| **Description** | Attacker reuses a prior payment authorization to obtain free audits. |
-| **Probability** | Medium |
-| **Impact** | High |
-| **Mitigation** | Server-side facilitator verification; one-time use of payment references; persist hashed payment refs; reject already-consumed proofs. |
-| **Detection** | Replay rejection metrics; security tests for reused payment payloads. |
-| **Owner** | payment middleware + `PAYMENT_EVENTS` |
+| Field           | Detail                                                                                                                                 |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Attacker reuses a prior payment authorization to obtain free audits.                                                                   |
+| **Probability** | Medium                                                                                                                                 |
+| **Impact**      | High                                                                                                                                   |
+| **Mitigation**  | Server-side facilitator verification; one-time use of payment references; persist hashed payment refs; reject already-consumed proofs. |
+| **Detection**   | Replay rejection metrics; security tests for reused payment payloads.                                                                  |
+| **Owner**       | payment middleware + `PAYMENT_EVENTS`                                                                                                  |
 
 ## R-012 Secret leakage (product)
 
-| Field | Detail |
-|---|---|
-| **Description** | API keys, payment payloads, or target secrets appear in git, logs, client bundles, or persisted evidence. |
-| **Probability** | Low |
-| **Impact** | Critical |
-| **Mitigation** | `.gitignore` for `.env`; redaction before persistence; no secrets in public reports; never send payment creds to DeepSeek; CI secret scanning later. |
-| **Detection** | Log reviews; redaction unit tests; repo scans. |
-| **Owner** | platform-wide |
+| Field           | Detail                                                                                                                                               |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | API keys, payment payloads, or target secrets appear in git, logs, client bundles, or persisted evidence.                                            |
+| **Probability** | Low                                                                                                                                                  |
+| **Impact**      | Critical                                                                                                                                             |
+| **Mitigation**  | `.gitignore` for `.env`; redaction before persistence; no secrets in public reports; never send payment creds to DeepSeek; CI secret scanning later. |
+| **Detection**   | Log reviews; redaction unit tests; repo scans.                                                                                                       |
+| **Owner**       | platform-wide                                                                                                                                        |
 
 ## R-013 Database exposure
 
-| Field | Detail |
-|---|---|
-| **Description** | Misconfigured PostgreSQL publicly reachable or credentials leaked. |
-| **Probability** | Low |
-| **Impact** | Critical |
-| **Mitigation** | Managed DB (Neon/Supabase) with network restrictions; secrets in host env only; least-privilege DB user; no public admin without auth. |
-| **Detection** | Infra alerts; failed auth logs; dependency and config review in Phase 9. |
-| **Owner** | deployment / `packages/database` |
+| Field           | Detail                                                                                                                                 |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Misconfigured PostgreSQL publicly reachable or credentials leaked.                                                                     |
+| **Probability** | Low                                                                                                                                    |
+| **Impact**      | Critical                                                                                                                               |
+| **Mitigation**  | Managed DB (Neon/Supabase) with network restrictions; secrets in host env only; least-privilege DB user; no public admin without auth. |
+| **Detection**   | Infra alerts; failed auth logs; dependency and config review in Phase 9.                                                               |
+| **Owner**       | deployment / `packages/database`                                                                                                       |
 
 ## R-014 Public report privacy
 
-| Field | Detail |
-|---|---|
-| **Description** | Unlisted reports guessed or sensitive query strings exposed; private findings become public. |
-| **Probability** | Medium |
-| **Impact** | High |
-| **Mitigation** | Cryptographically unguessable slugs; default visibility unlisted; `noindex`; redact secrets; no full bodies; avoid sensitive query strings in display URL. |
-| **Detection** | Access logs; privacy review of sample reports. |
-| **Owner** | reports package + web report pages |
+| Field           | Detail                                                                                                                                                     |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Unlisted reports guessed or sensitive query strings exposed; private findings become public.                                                               |
+| **Probability** | Medium                                                                                                                                                     |
+| **Impact**      | High                                                                                                                                                       |
+| **Mitigation**  | Cryptographically unguessable slugs; default visibility unlisted; `noindex`; redact secrets; no full bodies; avoid sensitive query strings in display URL. |
+| **Detection**   | Access logs; privacy review of sample reports.                                                                                                             |
+| **Owner**       | reports package + web report pages                                                                                                                         |
 
 ## R-015 Scope creep
 
-| Field | Detail |
-|---|---|
-| **Description** | Active audits, custom contracts, multi-tenant billing, or other non-goals delay MVP. |
-| **Probability** | High |
-| **Impact** | High |
-| **Mitigation** | Phase gates; explicit non-goals; ADR-003; refuse features not required by current phase. |
-| **Detection** | Phase reports; PR review against PRD. |
-| **Owner** | project lead / implementers |
+| Field           | Detail                                                                                   |
+| --------------- | ---------------------------------------------------------------------------------------- |
+| **Description** | Active audits, custom contracts, multi-tenant billing, or other non-goals delay MVP.     |
+| **Probability** | High                                                                                     |
+| **Impact**      | High                                                                                     |
+| **Mitigation**  | Phase gates; explicit non-goals; ADR-003; refuse features not required by current phase. |
+| **Detection**   | Phase reports; PR review against PRD.                                                    |
+| **Owner**       | project lead / implementers                                                              |
 
 ## R-016 Deployment cold start
 
-| Field | Detail |
-|---|---|
-| **Description** | Free-tier hosts sleep; paid A2MCP calls time out during cold starts. |
-| **Probability** | Medium |
-| **Impact** | High |
-| **Mitigation** | Always-on API host for paid path; health pings; measure p95; avoid serverless for long audits if limits are too short. |
-| **Detection** | Uptime checks; cold-start latency metrics. |
-| **Owner** | deployment |
+| Field           | Detail                                                                                                                 |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Free-tier hosts sleep; paid A2MCP calls time out during cold starts.                                                   |
+| **Probability** | Medium                                                                                                                 |
+| **Impact**      | High                                                                                                                   |
+| **Mitigation**  | Always-on API host for paid path; health pings; measure p95; avoid serverless for long audits if limits are too short. |
+| **Detection**   | Uptime checks; cold-start latency metrics.                                                                             |
+| **Owner**       | deployment                                                                                                             |
 
 ## R-017 OKX listing delay
 
-| Field | Detail |
-|---|---|
-| **Description** | ASP review takes longer than expected (docs cite ~24h to two business days). |
-| **Probability** | Medium |
-| **Impact** | Critical (campaign timing) |
-| **Mitigation** | Submit as early as practical (internal target mid-July 2026); keep endpoint stable; prepare rapid fixes; internal checklist only. |
-| **Detection** | Submission tracker (internal docs). |
-| **Owner** | internal launch ops |
+| Field           | Detail                                                                                                                            |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | ASP review takes longer than expected (docs cite ~24h to two business days).                                                      |
+| **Probability** | Medium                                                                                                                            |
+| **Impact**      | Critical (campaign timing)                                                                                                        |
+| **Mitigation**  | Submit as early as practical (internal target mid-July 2026); keep endpoint stable; prepare rapid fixes; internal checklist only. |
+| **Detection**   | Submission tracker (internal docs).                                                                                               |
+| **Owner**       | internal launch ops                                                                                                               |
 
 ## R-018 Public copy accidentally mentions competition
 
-| Field | Detail |
-|---|---|
+| Field           | Detail                                                                                                    |
+| --------------- | --------------------------------------------------------------------------------------------------------- |
 | **Description** | Website, metadata, README, badges, or API examples describe AgentLint as a hackathon/competition project. |
-| **Probability** | Medium |
-| **Impact** | High (release-blocking identity defect) |
-| **Mitigation** | Public/internal doc split; forbidden dictionary; `pnpm test:public-copy`; release gate. |
-| **Detection** | Public-copy scanner CI; manual identity review each phase. |
-| **Owner** | public-copy validation + content authors |
+| **Probability** | Medium                                                                                                    |
+| **Impact**      | High (release-blocking identity defect)                                                                   |
+| **Mitigation**  | Public/internal doc split; forbidden dictionary; `pnpm test:public-copy`; release gate.                   |
+| **Detection**   | Public-copy scanner CI; manual identity review each phase.                                                |
+| **Owner**       | public-copy validation + content authors                                                                  |
 
 ## R-019 Design reference copied too closely
 
-| Field | Detail |
-|---|---|
-| **Description** | Landing UI clones the WordPress template reference, creating IP risk and generic look. |
-| **Probability** | Medium |
-| **Impact** | Medium |
-| **Mitigation** | `docs/internal/DESIGN_DIRECTION.md`; adopt patterns only; AgentLint brand palette (charcoal, electric lime, off-white); no logo/asset reuse from reference. |
-| **Detection** | Design review in Phase 6. |
-| **Owner** | web UI (Phase 6) |
+| Field           | Detail                                                                                                                                                      |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Landing UI clones the WordPress template reference, creating IP risk and generic look.                                                                      |
+| **Probability** | Medium                                                                                                                                                      |
+| **Impact**      | Medium                                                                                                                                                      |
+| **Mitigation**  | `docs/internal/DESIGN_DIRECTION.md`; adopt patterns only; AgentLint brand palette (charcoal, electric lime, off-white); no logo/asset reuse from reference. |
+| **Detection**   | Design review in Phase 6.                                                                                                                                   |
+| **Owner**       | web UI (Phase 6)                                                                                                                                            |
 
 ## R-020 Deadline risk
 
-| Field | Detail |
-|---|---|
-| **Description** | Internal campaign deadline is tight relative to Phases 1â€“10. |
-| **Probability** | High |
-| **Impact** | High |
-| **Mitigation** | Strict phase order; cut non-goals; parallelize only after security gate; early payment SDK spike in Phase 7 planning; submit listing early. |
-| **Detection** | Phase reports; incomplete gates. |
-| **Owner** | project lead |
+| Field           | Detail                                                                                                                                      |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Internal campaign deadline is tight relative to Phases 1â€“10.                                                                              |
+| **Probability** | High                                                                                                                                        |
+| **Impact**      | High                                                                                                                                        |
+| **Mitigation**  | Strict phase order; cut non-goals; parallelize only after security gate; early payment SDK spike in Phase 7 planning; submit listing early. |
+| **Detection**   | Phase reports; incomplete gates.                                                                                                            |
+| **Owner**       | project lead                                                                                                                                |
 
 ## R-021 Insufficient legitimate users
 
-| Field | Detail |
-|---|---|
-| **Description** | Too few real paid audits and reviews after launch. |
-| **Probability** | Medium |
-| **Impact** | High |
-| **Mitigation** | Free preview; low price; shareable reports/badges; targeted outreach; no fake volume. |
-| **Detection** | Product metrics (paid calls, unique domains, re-audits). |
-| **Owner** | launch / growth (internal) |
+| Field           | Detail                                                                                |
+| --------------- | ------------------------------------------------------------------------------------- |
+| **Description** | Too few real paid audits and reviews after launch.                                    |
+| **Probability** | Medium                                                                                |
+| **Impact**      | High                                                                                  |
+| **Mitigation**  | Free preview; low price; shareable reports/badges; targeted outreach; no fake volume. |
+| **Detection**   | Product metrics (paid calls, unique domains, re-audits).                              |
+| **Owner**       | launch / growth (internal)                                                            |
 
 ## R-022 Custom POST side effects
 
-| Field | Detail |
-|---|---|
-| **Description** | User-supplied POST body triggers state-changing actions on the target. |
-| **Probability** | Medium |
-| **Impact** | High |
-| **Mitigation** | Clear safety notice; default GET; size limits; no automatic unsafe retries; passive mode only in public MVP. |
-| **Detection** | Product copy + audit limitations list. |
-| **Owner** | product + orchestrator |
+| Field           | Detail                                                                                                       |
+| --------------- | ------------------------------------------------------------------------------------------------------------ |
+| **Description** | User-supplied POST body triggers state-changing actions on the target.                                       |
+| **Probability** | Medium                                                                                                       |
+| **Impact**      | High                                                                                                         |
+| **Mitigation**  | Clear safety notice; default GET; size limits; no automatic unsafe retries; passive mode only in public MVP. |
+| **Detection**   | Product copy + audit limitations list.                                                                       |
+| **Owner**       | product + orchestrator                                                                                       |
 
 ## R-023 Misrepresentation as security certification
 
-| Field | Detail |
-|---|---|
-| **Description** | Users treat readiness score as a formal security audit or guarantee. |
-| **Probability** | Medium |
-| **Impact** | High |
-| **Mitigation** | Disclaimers on site, reports, and API limitations array; careful marketing language. |
-| **Detection** | Content review; support feedback. |
-| **Owner** | public product copy |
+| Field           | Detail                                                                               |
+| --------------- | ------------------------------------------------------------------------------------ |
+| **Description** | Users treat readiness score as a formal security audit or guarantee.                 |
+| **Probability** | Medium                                                                               |
+| **Impact**      | High                                                                                 |
+| **Mitigation**  | Disclaimers on site, reports, and API limitations array; careful marketing language. |
+| **Detection**   | Content review; support feedback.                                                    |
+| **Owner**       | public product copy                                                                  |
 
 ---
 
@@ -273,67 +273,66 @@ Probability and impact use: **Low | Medium | High | Critical**.
 
 ## R-024 OpenAPI external reference SSRF
 
-| Field | Detail |
-|---|---|
-| **Description** | OpenAPI or JSON Schema documents can contain `$ref` URLs. A naive parser that auto-fetches external references could turn AgentLint into an SSRF client against internal or metadata hosts. |
-| **Probability** | Medium |
-| **Impact** | Critical |
-| **Mitigation** | Disable automatic external `$ref` resolution by default. Only fetch document roots that already passed the target safety guard. Reject or ignore remote `$ref` targets outside an allowlist. Never follow `$ref` to private networks, metadata IPs, or non-HTTP(S) schemes. Document this constraint for Phase 4 OpenAPI checks. |
-| **Detection** | Parser unit tests with malicious external `$ref`; network egress metrics during schema parse; security test fixtures. |
-| **Owner** | `packages/audit-engine` docs/OpenAPI checks |
+| Field           | Detail                                                                                                                                                                                                                                                                                                                           |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | OpenAPI or JSON Schema documents can contain `$ref` URLs. A naive parser that auto-fetches external references could turn AgentLint into an SSRF client against internal or metadata hosts.                                                                                                                                      |
+| **Probability** | Medium                                                                                                                                                                                                                                                                                                                           |
+| **Impact**      | Critical                                                                                                                                                                                                                                                                                                                         |
+| **Mitigation**  | Disable automatic external `$ref` resolution by default. Only fetch document roots that already passed the target safety guard. Reject or ignore remote `$ref` targets outside an allowlist. Never follow `$ref` to private networks, metadata IPs, or non-HTTP(S) schemes. Document this constraint for Phase 4 OpenAPI checks. |
+| **Detection**   | Parser unit tests with malicious external `$ref`; network egress metrics during schema parse; security test fixtures.                                                                                                                                                                                                            |
+| **Owner**       | `packages/audit-engine` docs/OpenAPI checks                                                                                                                                                                                                                                                                                      |
 
 ## R-025 Persistent XSS through report evidence
 
-| Field | Detail |
-|---|---|
-| **Description** | Target responses or evidence snippets may contain HTML/JS. Rendering them unsafely on public report pages could store and execute XSS in operator or visitor browsers. |
-| **Probability** | Medium |
-| **Impact** | High |
-| **Mitigation** | Escape all evidence in UI; treat report bodies as untrusted; prefer text/code blocks over `dangerouslySetInnerHTML`; sanitize if HTML is ever required; CSP on web app; do not execute returned scripts. |
-| **Detection** | XSS fixtures in E2E/security tests; code review of report components; CSP violation reports. |
-| **Owner** | `apps/web` report UI + evidence redaction layer |
+| Field           | Detail                                                                                                                                                                                                   |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Target responses or evidence snippets may contain HTML/JS. Rendering them unsafely on public report pages could store and execute XSS in operator or visitor browsers.                                   |
+| **Probability** | Medium                                                                                                                                                                                                   |
+| **Impact**      | High                                                                                                                                                                                                     |
+| **Mitigation**  | Escape all evidence in UI; treat report bodies as untrusted; prefer text/code blocks over `dangerouslySetInnerHTML`; sanitize if HTML is ever required; CSP on web app; do not execute returned scripts. |
+| **Detection**   | XSS fixtures in E2E/security tests; code review of report components; CSP violation reports.                                                                                                             |
+| **Owner**       | `apps/web` report UI + evidence redaction layer                                                                                                                                                          |
 
 ## R-026 npm supply-chain compromise
 
-| Field | Detail |
-|---|---|
-| **Description** | Malicious or compromised npm packages (including OKX, AI, or transitive deps) could exfiltrate secrets or alter audit/payment behavior. |
-| **Probability** | Lowâ€“Medium |
-| **Impact** | Critical |
-| **Mitigation** | Pin lockfile (`pnpm-lock.yaml`); use `pnpm install --frozen-lockfile` in CI; minimize dependencies; review new deps; prefer official OKX and DeepSeek packages; dependency audit in Phase 9; no postinstall scripts from untrusted sources. |
-| **Detection** | `pnpm audit`; lockfile diffs in review; CI install from frozen lockfile only. |
-| **Owner** | monorepo maintainers / CI |
+| Field           | Detail                                                                                                                                                                                                                                      |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Malicious or compromised npm packages (including OKX, AI, or transitive deps) could exfiltrate secrets or alter audit/payment behavior.                                                                                                     |
+| **Probability** | Lowâ€“Medium                                                                                                                                                                                                                                |
+| **Impact**      | Critical                                                                                                                                                                                                                                    |
+| **Mitigation**  | Pin lockfile (`pnpm-lock.yaml`); use `pnpm install --frozen-lockfile` in CI; minimize dependencies; review new deps; prefer official OKX and DeepSeek packages; dependency audit in Phase 9; no postinstall scripts from untrusted sources. |
+| **Detection**   | `pnpm audit`; lockfile diffs in review; CI install from frozen lockfile only.                                                                                                                                                               |
+| **Owner**       | monorepo maintainers / CI                                                                                                                                                                                                                   |
 
 ## R-027 TLS downgrade or invalid certificate handling
 
-| Field | Detail |
-|---|---|
-| **Description** | Outbound audit HTTP client might ignore TLS errors or allow insecure protocols, weakening security hygiene findings and enabling MITM against AgentLint itself when scanning targets. |
-| **Probability** | Lowâ€“Medium |
-| **Impact** | High |
-| **Mitigation** | Use default TLS verification in production; do not set `NODE_TLS_REJECT_UNAUTHORIZED=0`; only allow HTTP/HTTPS on ports 80/443; record TLS presence as a check without disabling verification for convenience. |
-| **Detection** | Config review; tests that invalid certs fail closed; no insecure agent flags in production path. |
-| **Owner** | `packages/audit-engine` safe HTTP client |
+| Field           | Detail                                                                                                                                                                                                         |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Outbound audit HTTP client might ignore TLS errors or allow insecure protocols, weakening security hygiene findings and enabling MITM against AgentLint itself when scanning targets.                          |
+| **Probability** | Lowâ€“Medium                                                                                                                                                                                                   |
+| **Impact**      | High                                                                                                                                                                                                           |
+| **Mitigation**  | Use default TLS verification in production; do not set `NODE_TLS_REJECT_UNAUTHORIZED=0`; only allow HTTP/HTTPS on ports 80/443; record TLS presence as a check without disabling verification for convenience. |
+| **Detection**   | Config review; tests that invalid certs fail closed; no insecure agent flags in production path.                                                                                                               |
+| **Owner**       | `packages/audit-engine` safe HTTP client                                                                                                                                                                       |
 
 ## R-028 Sensitive target data sent to DeepSeek
 
-| Field | Detail |
-|---|---|
-| **Description** | Full response bodies, secrets, payment payloads, or PII from targets could be included in AI enrichment prompts. |
-| **Probability** | Medium |
-| **Impact** | High |
-| **Mitigation** | Redact secrets before AI context; truncate fields; strip binary/control chars; never send payment credentials or env vars; bound context size; Phase 5 prompt-injection boundary. |
-| **Detection** | Unit tests on context builder; cost/token metrics; manual review of prompt fixtures. |
-| **Owner** | `packages/ai` |
+| Field           | Detail                                                                                                                                                                            |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Full response bodies, secrets, payment payloads, or PII from targets could be included in AI enrichment prompts.                                                                  |
+| **Probability** | Medium                                                                                                                                                                            |
+| **Impact**      | High                                                                                                                                                                              |
+| **Mitigation**  | Redact secrets before AI context; truncate fields; strip binary/control chars; never send payment credentials or env vars; bound context size; Phase 5 prompt-injection boundary. |
+| **Detection**   | Unit tests on context builder; cost/token metrics; manual review of prompt fixtures.                                                                                              |
+| **Owner**       | `packages/ai`                                                                                                                                                                     |
 
 ## R-029 ReDoS in secret and leakage detection regex
 
-| Field | Detail |
-|---|---|
+| Field           | Detail                                                                                                                                                                   |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Description** | Pathological regexes for secret or stack-trace detection can hang the Node event loop when evaluating large or crafted responses (Regular Expression Denial of Service). |
-| **Probability** | Medium |
-| **Impact** | High |
-| **Mitigation** | Prefer linear-time matchers; bound input size before regex; avoid nested quantifiers; add timeouts/budget per check; fuzz regex suite in Phase 4. |
-| **Detection** | ReDoS-oriented unit tests; audit latency SLO; CPU spike alerts. |
-| **Owner** | `packages/audit-engine` leakage checks |
-
+| **Probability** | Medium                                                                                                                                                                   |
+| **Impact**      | High                                                                                                                                                                     |
+| **Mitigation**  | Prefer linear-time matchers; bound input size before regex; avoid nested quantifiers; add timeouts/budget per check; fuzz regex suite in Phase 4.                        |
+| **Detection**   | ReDoS-oriented unit tests; audit latency SLO; CPU spike alerts.                                                                                                          |
+| **Owner**       | `packages/audit-engine` leakage checks                                                                                                                                   |

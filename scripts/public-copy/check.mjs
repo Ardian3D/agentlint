@@ -65,11 +65,7 @@ export function shouldExclude(relPosix, segments = DEFAULT_EXCLUDE_SEGMENTS) {
   const normalized = relPosix.replace(/\\/g, "/").toLowerCase();
   return segments.some((seg) => {
     const s = seg.replace(/\\/g, "/").toLowerCase();
-    return (
-      normalized === s ||
-      normalized.startsWith(s + "/") ||
-      normalized.includes("/" + s + "/")
-    );
+    return normalized === s || normalized.startsWith(s + "/") || normalized.includes("/" + s + "/");
   });
 }
 
@@ -128,10 +124,7 @@ export function scanPublicCopy(options = {}) {
   const dictionaryPath = options.dictPath ?? dictPath;
   const raw = fs.readFileSync(dictionaryPath, "utf8");
   const dict = JSON.parse(raw);
-  const excludeSegments = [
-    ...DEFAULT_EXCLUDE_SEGMENTS,
-    ...(dict.excludePathSegments || []),
-  ];
+  const excludeSegments = [...DEFAULT_EXCLUDE_SEGMENTS, ...(dict.excludePathSegments || [])];
   // Deduplicate exclude segments
   const uniqueExclude = [...new Set(excludeSegments.map((s) => s.replace(/\\/g, "/")))];
 

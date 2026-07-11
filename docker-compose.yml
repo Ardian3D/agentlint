@@ -11,6 +11,7 @@ services:
       - "127.0.0.1:5432:5432"
     volumes:
       - agentlint_pg_data:/var/lib/postgresql/data
+      - ./docker/postgres/init-test-db.sql:/docker-entrypoint-initdb.d/01-init-test-db.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U agentlint -d agentlint"]
       interval: 5s

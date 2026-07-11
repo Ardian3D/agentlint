@@ -23,11 +23,11 @@ This spike **does not**:
 
 ## Packages inspected
 
-| Package | Role | Installed version | Spike result |
-|---|---|---|---|
-| `@okxweb3/x402-express` | Express payment middleware / resource server | **0.1.1** | Installed; exports verified |
-| `@okxweb3/x402-core` | Facilitator client / core types | **0.1.0** | Installed; exports verified |
-| `@okxweb3/x402-evm` | EVM scheme helpers | **0.2.1** | Installed; exports verified |
+| Package                 | Role                                         | Installed version | Spike result                |
+| ----------------------- | -------------------------------------------- | ----------------- | --------------------------- |
+| `@okxweb3/x402-express` | Express payment middleware / resource server | **0.1.1**         | Installed; exports verified |
+| `@okxweb3/x402-core`    | Facilitator client / core types              | **0.1.0**         | Installed; exports verified |
+| `@okxweb3/x402-evm`     | EVM scheme helpers                           | **0.2.1**         | Installed; exports verified |
 
 ## Installation approach
 
@@ -45,41 +45,41 @@ Observed via Node ESM `import` from `apps/api` (2026-07-11). Names are from the 
 
 ### `@okxweb3/x402-express@0.1.1`
 
-| Export | Verified |
-|---|---|
-| `paymentMiddleware` | Yes |
-| `paymentMiddlewareFromConfig` | Yes |
-| `paymentMiddlewareFromHTTPServer` | Yes |
-| `x402ResourceServer` | Yes |
-| `x402HTTPResourceServer` | Yes |
-| `ExpressAdapter` | Yes |
-| `RouteConfigurationError` | Yes |
-| `SETTLEMENT_OVERRIDES_HEADER` | Yes |
-| `setSettlementOverrides` | Yes |
+| Export                            | Verified |
+| --------------------------------- | -------- |
+| `paymentMiddleware`               | Yes      |
+| `paymentMiddlewareFromConfig`     | Yes      |
+| `paymentMiddlewareFromHTTPServer` | Yes      |
+| `x402ResourceServer`              | Yes      |
+| `x402HTTPResourceServer`          | Yes      |
+| `ExpressAdapter`                  | Yes      |
+| `RouteConfigurationError`         | Yes      |
+| `SETTLEMENT_OVERRIDES_HEADER`     | Yes      |
+| `setSettlementOverrides`          | Yes      |
 
 ### `@okxweb3/x402-core@0.1.0`
 
-| Export | Verified |
-|---|---|
-| `OKXFacilitatorClient` | Yes |
-| `x402Version` | Yes |
+| Export                 | Verified |
+| ---------------------- | -------- |
+| `OKXFacilitatorClient` | Yes      |
+| `x402Version`          | Yes      |
 
 ### `@okxweb3/x402-evm@0.2.1`
 
-| Export | Verified |
-|---|---|
-| `ExactEvmScheme` | Yes |
-| `UptoEvmScheme` | Yes |
-| `AggrDeferredEvmClientScheme` | Yes |
-| `AggrDeferredEvmServerScheme` | Yes |
+| Export                           | Verified                           |
+| -------------------------------- | ---------------------------------- |
+| `ExactEvmScheme`                 | Yes                                |
+| `UptoEvmScheme`                  | Yes                                |
+| `AggrDeferredEvmClientScheme`    | Yes                                |
+| `AggrDeferredEvmServerScheme`    | Yes                                |
 | Additional ABI / Permit2 helpers | Present (not required for Phase 1) |
 
 ### Subpath `@okxweb3/x402-evm/exact/server`
 
-| Export | Verified |
-|---|---|
-| `ExactEvmScheme` | Yes |
-| `registerExactEvmScheme` | Yes |
+| Export                   | Verified |
+| ------------------------ | -------- |
+| `ExactEvmScheme`         | Yes      |
+| `registerExactEvmScheme` | Yes      |
 
 ## Compile-only probe
 
@@ -93,12 +93,12 @@ apps/api/src/x402-spike.compile.ts
 
 ## Compile result
 
-| Check | Result |
-|---|---|
-| Package install | Pass |
-| Runtime ESM import of exports | Pass |
+| Check                                                 | Result                                 |
+| ----------------------------------------------------- | -------------------------------------- |
+| Package install                                       | Pass                                   |
+| Runtime ESM import of exports                         | Pass                                   |
 | TypeScript recognition (via monorepo typecheck/build) | Pass (re-verify with `pnpm typecheck`) |
-| Production payment route | **Not implemented** (by design) |
+| Production payment route                              | **Not implemented** (by design)        |
 
 ## Unknowns deferred to Phase 7
 
@@ -113,27 +113,27 @@ apps/api/src/x402-spike.compile.ts
 
 ## Phase 7 risks
 
-| Risk | Impact | Mitigation |
-|---|---|---|
-| Middleware option shapes differ from early docs | High | Isolate adapter; pin versions; integration tests with mocked facilitator |
-| Express 5 + middleware edge cases | Medium | Packages installed against Express 5.2.1 without install conflict; still need route-level tests |
-| Header names wrong → free audits or false rejects | Critical | Follow installed types + facilitator verification; never skip server-side verify |
-| Credentials missing at listing time | Critical | Provision OKX portal keys before Phase 7 hard gate |
+| Risk                                              | Impact   | Mitigation                                                                                      |
+| ------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------- |
+| Middleware option shapes differ from early docs   | High     | Isolate adapter; pin versions; integration tests with mocked facilitator                        |
+| Express 5 + middleware edge cases                 | Medium   | Packages installed against Express 5.2.1 without install conflict; still need route-level tests |
+| Header names wrong → free audits or false rejects | Critical | Follow installed types + facilitator verification; never skip server-side verify                |
+| Credentials missing at listing time               | Critical | Provision OKX portal keys before Phase 7 hard gate                                              |
 
 ## Decision log
 
-| Decision | Rationale |
-|---|---|
-| Spike in Phase 1, implement in Phase 7 | PRD forbids payment routes in Phase 1 |
+| Decision                                 | Rationale                                          |
+| ---------------------------------------- | -------------------------------------------------- |
+| Spike in Phase 1, implement in Phase 7   | PRD forbids payment routes in Phase 1              |
 | Keep packages as `apps/api` dependencies | Official seller path is Express-oriented (ADR-002) |
-| No custom smart contract | ADR-003 |
-| Document failures honestly | Prevent silent architecture drift |
+| No custom smart contract                 | ADR-003                                            |
+| Document failures honestly               | Prevent silent architecture drift                  |
 
 ## Result summary
 
-| Item | Value |
-|---|---|
-| Install status | **Success** |
-| Versions | express `0.1.1`, core `0.1.0`, evm `0.2.1` |
-| TypeScript recognition | Verified exports importable; compile probe present |
-| Blocker for Phase 7? | **No install blocker.** Integration unknowns remain (headers, settlement, credentials). |
+| Item                   | Value                                                                                   |
+| ---------------------- | --------------------------------------------------------------------------------------- |
+| Install status         | **Success**                                                                             |
+| Versions               | express `0.1.1`, core `0.1.0`, evm `0.2.1`                                              |
+| TypeScript recognition | Verified exports importable; compile probe present                                      |
+| Blocker for Phase 7?   | **No install blocker.** Integration unknowns remain (headers, settlement, credentials). |

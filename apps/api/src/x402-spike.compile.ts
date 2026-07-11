@@ -8,11 +8,7 @@
  * Payment routes are deferred to Phase 7.
  */
 
-import {
-  paymentMiddleware,
-  x402ResourceServer,
-  ExpressAdapter,
-} from "@okxweb3/x402-express";
+import { paymentMiddleware, x402ResourceServer, ExpressAdapter } from "@okxweb3/x402-express";
 import { OKXFacilitatorClient, x402Version } from "@okxweb3/x402-core";
 import { ExactEvmScheme } from "@okxweb3/x402-evm";
 import { ExactEvmScheme as ExactEvmSchemeFromExactServer } from "@okxweb3/x402-evm/exact/server";

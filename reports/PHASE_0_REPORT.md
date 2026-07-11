@@ -15,20 +15,20 @@ Create the execution foundation before feature work: audit the repository, valid
 
 ### Before Phase 0 changes
 
-| Item | Condition |
-|---|---|
-| Structure | Nearly empty: PRD + `design-references/` only |
-| Package manager | No `package.json`, no lockfile, **pnpm not installed** |
-| TypeScript / lint / test config | Absent |
-| Next.js app | Absent |
-| API service | Absent |
-| Database / Redis | Absent |
-| Environment files | Absent |
-| Secrets in tree | None detected |
-| Logo / favicon | Absent |
-| Git | Not a git repository |
-| Node.js (host) | v22.17.1 (compatible with Next.js 16 ≥ 20.9) |
-| npm | 10.9.2 |
+| Item                            | Condition                                              |
+| ------------------------------- | ------------------------------------------------------ |
+| Structure                       | Nearly empty: PRD + `design-references/` only          |
+| Package manager                 | No `package.json`, no lockfile, **pnpm not installed** |
+| TypeScript / lint / test config | Absent                                                 |
+| Next.js app                     | Absent                                                 |
+| API service                     | Absent                                                 |
+| Database / Redis                | Absent                                                 |
+| Environment files               | Absent                                                 |
+| Secrets in tree                 | None detected                                          |
+| Logo / favicon                  | Absent                                                 |
+| Git                             | Not a git repository                                   |
+| Node.js (host)                  | v22.17.1 (compatible with Next.js 16 ≥ 20.9)           |
+| npm                             | 10.9.2                                                 |
 
 ### Design reference present
 
@@ -56,37 +56,37 @@ Create the execution foundation before feature work: audit the repository, valid
 
 ## 5. Files Changed
 
-| File | Change |
-|---|---|
-| `PRD_AGENTLINT.md` | Added — copy of PRD v1.1 as canonical build name |
-| `AgentLint_PRD_Claude_Code_v1.1.md` | Unchanged — original PRD retained at root |
-| `docs/ADR-001-monorepo.md` | Added |
-| `docs/ADR-002-api-service.md` | Added |
-| `docs/ADR-003-no-custom-contract.md` | Added |
-| `docs/RISK_REGISTER.md` | Added |
-| `docs/public/README.md` | Added — public docs boundary |
-| `docs/public/PRODUCT_OVERVIEW.md` | Added — permanent product framing |
-| `docs/internal/README.md` | Added — internal docs boundary |
-| `docs/internal/IMPLEMENTATION_PLAN.md` | Added |
-| `docs/internal/DESIGN_DIRECTION.md` | Added |
-| `.env.example` | Added — PRD-aligned env template (no secrets) |
-| `.gitignore` | Added |
-| `README.md` | Added — public product README |
-| `scripts/public-copy/forbidden-terms.json` | Added |
-| `scripts/public-copy/STRATEGY.md` | Added |
-| `scripts/public-copy/check.mjs` | Added — runnable public-copy checker |
-| `submission-checklist/README.md` | Added — internal placeholder |
-| `launch-notes/internal/README.md` | Added — internal placeholder |
-| `reports/PHASE_0_REPORT.md` | Added — this report |
-| `design-references/d2900dedd2bef316ee325370a84a82d6.jpg` | Unchanged — inspected only |
+| File                                                     | Change                                           |
+| -------------------------------------------------------- | ------------------------------------------------ |
+| `PRD_AGENTLINT.md`                                       | Added — copy of PRD v1.1 as canonical build name |
+| `AgentLint_PRD_Claude_Code_v1.1.md`                      | Unchanged — original PRD retained at root        |
+| `docs/ADR-001-monorepo.md`                               | Added                                            |
+| `docs/ADR-002-api-service.md`                            | Added                                            |
+| `docs/ADR-003-no-custom-contract.md`                     | Added                                            |
+| `docs/RISK_REGISTER.md`                                  | Added                                            |
+| `docs/public/README.md`                                  | Added — public docs boundary                     |
+| `docs/public/PRODUCT_OVERVIEW.md`                        | Added — permanent product framing                |
+| `docs/internal/README.md`                                | Added — internal docs boundary                   |
+| `docs/internal/IMPLEMENTATION_PLAN.md`                   | Added                                            |
+| `docs/internal/DESIGN_DIRECTION.md`                      | Added                                            |
+| `.env.example`                                           | Added — PRD-aligned env template (no secrets)    |
+| `.gitignore`                                             | Added                                            |
+| `README.md`                                              | Added — public product README                    |
+| `scripts/public-copy/forbidden-terms.json`               | Added                                            |
+| `scripts/public-copy/STRATEGY.md`                        | Added                                            |
+| `scripts/public-copy/check.mjs`                          | Added — runnable public-copy checker             |
+| `submission-checklist/README.md`                         | Added — internal placeholder                     |
+| `launch-notes/internal/README.md`                        | Added — internal placeholder                     |
+| `reports/PHASE_0_REPORT.md`                              | Added — this report                              |
+| `design-references/d2900dedd2bef316ee325370a84a82d6.jpg` | Unchanged — inspected only                       |
 
 ## 6. Architecture Decisions
 
-| ADR | Decision | Status |
-|---|---|---|
-| ADR-001 | pnpm workspaces + Turborepo monorepo; shared packages; apps `web` + `api` | Accepted |
+| ADR     | Decision                                                                        | Status   |
+| ------- | ------------------------------------------------------------------------------- | -------- |
+| ADR-001 | pnpm workspaces + Turborepo monorepo; shared packages; apps `web` + `api`       | Accepted |
 | ADR-002 | Separate Express Node API for paid A2MCP + OKX x402; Next.js 16 for product web | Accepted |
-| ADR-003 | No custom smart contract in MVP; payments only via OKX x402 / X Layer | Accepted |
+| ADR-003 | No custom smart contract in MVP; payments only via OKX x402 / X Layer           | Accepted |
 
 Supporting defaults (from PRD, unchanged):
 
@@ -146,51 +146,51 @@ Supporting defaults (from PRD, unchanged):
 
 ## 8. Environment Variable Changes
 
-| Variable group | Action |
-|---|---|
-| Runtime | Documented in `.env.example` |
-| Database / Redis | Documented |
-| DeepSeek / AI cost caps | Documented |
-| Audit safety | Documented |
-| Rate limits | Documented |
-| x402 / OKX | Documented (`X402_ENABLED=false` default) |
-| Reports | Documented |
-| Admin / observability | Documented |
+| Variable group          | Action                                    |
+| ----------------------- | ----------------------------------------- |
+| Runtime                 | Documented in `.env.example`              |
+| Database / Redis        | Documented                                |
+| DeepSeek / AI cost caps | Documented                                |
+| Audit safety            | Documented                                |
+| Rate limits             | Documented                                |
+| x402 / OKX              | Documented (`X402_ENABLED=false` default) |
+| Reports                 | Documented                                |
+| Admin / observability   | Documented                                |
 
 No production secrets were created or committed. Values are empty or safe local defaults only.
 
 ## 9. Security Review
 
-| Area | Assessment |
-|---|---|
-| **SSRF impact** | No scanner exists yet. Design requires Phase 3 release gate before public deploy. |
-| **DNS rebinding impact** | Mitigations planned in risk register R-002; implement in Phase 3. |
-| **Authentication impact** | No auth surface yet; admin auth deferred to ops phase. |
-| **Payment impact** | No payment path yet; x402 disabled by default in template. |
-| **Secret handling** | `.gitignore` covers `.env` and key material; `.env.example` has no secrets. |
-| **New attack surface** | Documentation and scripts only; public-copy checker has no network access. |
-| **Mitigation** | Follow phased security gates; never enable paid mode without config validation. |
+| Area                      | Assessment                                                                        |
+| ------------------------- | --------------------------------------------------------------------------------- |
+| **SSRF impact**           | No scanner exists yet. Design requires Phase 3 release gate before public deploy. |
+| **DNS rebinding impact**  | Mitigations planned in risk register R-002; implement in Phase 3.                 |
+| **Authentication impact** | No auth surface yet; admin auth deferred to ops phase.                            |
+| **Payment impact**        | No payment path yet; x402 disabled by default in template.                        |
+| **Secret handling**       | `.gitignore` covers `.env` and key material; `.env.example` has no secrets.       |
+| **New attack surface**    | Documentation and scripts only; public-copy checker has no network access.        |
+| **Mitigation**            | Follow phased security gates; never enable paid mode without config validation.   |
 
 ## 10. Public Product Identity Review
 
-| Check | Result |
-|---|---|
-| Public copy scan status | **PASS** (`node scripts/public-copy/check.mjs`) |
-| Forbidden phrases | Dictionary loaded; no matches on public surfaces |
-| Public metadata reviewed | No Next.js app yet; README + `docs/public` reviewed manually |
-| Internal-only files | `docs/internal/`, `reports/`, `submission-checklist/`, `launch-notes/internal/` |
+| Check                              | Result                                                                                                                                                                                      |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public copy scan status            | **PASS** (`node scripts/public-copy/check.mjs`)                                                                                                                                             |
+| Forbidden phrases                  | Dictionary loaded; no matches on public surfaces                                                                                                                                            |
+| Public metadata reviewed           | No Next.js app yet; README + `docs/public` reviewed manually                                                                                                                                |
+| Internal-only files                | `docs/internal/`, `reports/`, `submission-checklist/`, `launch-notes/internal/`                                                                                                             |
 | Competition info publicly exposed? | **No** on public surfaces. PRD at repo root remains a build specification (not a marketed product page); public README does not link campaign details. Phase reports stay under `reports/`. |
 
 ## 11. Design Reference Review
 
-| Item | Detail |
-|---|---|
-| **Files inspected** | `design-references/d2900dedd2bef316ee325370a84a82d6.jpg` |
-| **Visual direction** | Clean SaaS marketing, hero + mockup focus, modular cards, generous whitespace |
-| **Elements adopted (as patterns)** | Hero scale, mockup emphasis, card modularity, dual CTAs, section rhythm |
-| **Elements rejected** | XAGENT branding, purple-primary system, WordPress template framing, stock neural/circuit art, direct layout clone |
-| **Accessibility considerations** | Contrast for lime/charcoal; no color-only scores; reduced motion; readable report UI |
-| **Copy risk** | Documented in DESIGN_DIRECTION and R-019 |
+| Item                               | Detail                                                                                                            |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| **Files inspected**                | `design-references/d2900dedd2bef316ee325370a84a82d6.jpg`                                                          |
+| **Visual direction**               | Clean SaaS marketing, hero + mockup focus, modular cards, generous whitespace                                     |
+| **Elements adopted (as patterns)** | Hero scale, mockup emphasis, card modularity, dual CTAs, section rhythm                                           |
+| **Elements rejected**              | XAGENT branding, purple-primary system, WordPress template framing, stock neural/circuit art, direct layout clone |
+| **Accessibility considerations**   | Contrast for lime/charcoal; no color-only scores; reduced motion; readable report UI                              |
+| **Copy risk**                      | Documented in DESIGN_DIRECTION and R-019                                                                          |
 
 Brand tokens locked: white/off-white, charcoal, electric lime; lavender support-only.
 
@@ -227,13 +227,13 @@ Web documentation fetches/searches were also used for Next.js 16, DeepSeek prici
 
 ## 14. Exact Command Results
 
-| Command | Exit code | Result |
-|---|---:|---|
-| `node -v` | 0 | `v22.17.1` |
-| `npm -v` | 0 | `10.9.2` |
-| `pnpm -v` | non-zero | `pnpm` not recognized (not installed) |
-| `git status` | non-zero | fatal: not a git repository |
-| `node scripts/public-copy/check.mjs` | **0** | PASS — scanned 3 public file(s); no forbidden terms |
+| Command                              | Exit code | Result                                              |
+| ------------------------------------ | --------: | --------------------------------------------------- |
+| `node -v`                            |         0 | `v22.17.1`                                          |
+| `npm -v`                             |         0 | `10.9.2`                                            |
+| `pnpm -v`                            |  non-zero | `pnpm` not recognized (not installed)               |
+| `git status`                         |  non-zero | fatal: not a git repository                         |
+| `node scripts/public-copy/check.mjs` |     **0** | PASS — scanned 3 public file(s); no forbidden terms |
 
 `pnpm install`, `pnpm lint`, and `pnpm typecheck` were **not** run because no monorepo package manifests exist yet. Running them would fail for environmental reasons, not code defects. This is recorded as expected Phase 0 limitation, not a false claim of green CI.
 
@@ -249,11 +249,11 @@ Web documentation fetches/searches were also used for Next.js 16, DeepSeek prici
 
 ## 16. Deviations from PRD
 
-| Topic | Deviation | Rationale |
-|---|---|---|
-| `pnpm install` / `pnpm lint` / `pnpm typecheck` required commands for Phase 0 | Not executable yet | No packages exist; user Phase 0 instructions forbid fake scripts that only print success |
-| PRD mentions “hackathon listing copy” in MVP goals §5.1 | Listing copy will use permanent product language only (PRD §36 overrides public framing) | Follow stricter public identity rules in §4.4 / §36 |
-| Optional: initialize empty monorepo install in Phase 0 | Skipped | User instruction: Phase 0 only; monorepo is Phase 1 |
+| Topic                                                                         | Deviation                                                                                | Rationale                                                                                |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `pnpm install` / `pnpm lint` / `pnpm typecheck` required commands for Phase 0 | Not executable yet                                                                       | No packages exist; user Phase 0 instructions forbid fake scripts that only print success |
+| PRD mentions “hackathon listing copy” in MVP goals §5.1                       | Listing copy will use permanent product language only (PRD §36 overrides public framing) | Follow stricter public identity rules in §4.4 / §36                                      |
+| Optional: initialize empty monorepo install in Phase 0                        | Skipped                                                                                  | User instruction: Phase 0 only; monorepo is Phase 1                                      |
 
 No silent architecture changes. Stack choices remain as PRD.
 

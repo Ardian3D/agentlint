@@ -26,7 +26,9 @@ export function createApp(options: CreateAppOptions): Express {
   app.use(helmet());
   app.use(
     cors({
-      origin: env.CORS_ORIGINS.split(",").map((value) => value.trim()).filter(Boolean),
+      origin: env.CORS_ORIGINS.split(",")
+        .map((value) => value.trim())
+        .filter(Boolean),
       credentials: false,
     }),
   );

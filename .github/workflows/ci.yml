@@ -40,6 +40,8 @@ jobs:
     env:
       NODE_ENV: test
       DATABASE_URL: postgresql://agentlint:agentlint@localhost:5432/agentlint
+      TEST_DATABASE_URL: postgresql://agentlint:agentlint@localhost:5432/agentlint_test
+      PERSISTENCE_HASH_SECRET: ci-test-persistence-hash-secret-value
       REDIS_URL: redis://localhost:6379
       PORT: "4000"
       LOG_LEVEL: silent
@@ -66,6 +68,21 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Create test database
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          PGPASSWORD=agentlint psql -h localhost -U agentlint -d agentlint -c "SELECT 1 FROM pg_database WHERE datname = 'agentlint_test'" | grep -q 1 \
+            || PGPASSWORD=agentlint psql -h localhost -U agentlint -d agentlint -c "CREATE DATABASE agentlint_test"
+
+      - name: Migrate development database
+        run: pnpm db:migrate
+
+      - name: Migrate test database
+        run: pnpm db:migrate
+        env:
+          DATABASE_URL: postgresql://agentlint:agentlint@localhost:5432/agentlint_test
+
       - name: Lint
         run: pnpm lint
 
@@ -77,6 +94,9 @@ jobs:
 
       - name: Public-copy validation
         run: pnpm test:public-copy
+
+      - name: Format check
+        run: pnpm format:check
 
       - name: Build
         run: pnpm build

@@ -19,11 +19,11 @@ These surfaces share domain types (Finding, Score, Audit input), SSRF safety uti
 
 Use a **single monorepo** managed with:
 
-| Tool | Role |
-|---|---|
-| **pnpm workspaces** | Package manager and workspace linking |
-| **Turborepo** | Task orchestration (`build`, `lint`, `typecheck`, `test`) with caching |
-| **TypeScript project references / shared `tsconfig`** | Strict mode across packages |
+| Tool                                                  | Role                                                                   |
+| ----------------------------------------------------- | ---------------------------------------------------------------------- |
+| **pnpm workspaces**                                   | Package manager and workspace linking                                  |
+| **Turborepo**                                         | Task orchestration (`build`, `lint`, `typecheck`, `test`) with caching |
+| **TypeScript project references / shared `tsconfig`** | Strict mode across packages                                            |
 
 Target root layout (Phase 1+):
 
@@ -40,12 +40,12 @@ packages/ui
 
 ## Alternatives Considered
 
-| Alternative | Why rejected for MVP |
-|---|---|
-| Separate repositories (polyrepo) | Coordination overhead; shared types and scoring drift risk; slower iteration under deadline |
-| npm / yarn workspaces only | pnpm is PRD-mandated; better disk efficiency and strict dependency isolation |
-| Nx instead of Turborepo | Heavier tooling surface for an MVP; Turborepo matches PRD |
-| Single Next.js app hosting API routes only | Conflicts with Express + OKX x402 seller SDK (see ADR-002) |
+| Alternative                                | Why rejected for MVP                                                                        |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| Separate repositories (polyrepo)           | Coordination overhead; shared types and scoring drift risk; slower iteration under deadline |
+| npm / yarn workspaces only                 | pnpm is PRD-mandated; better disk efficiency and strict dependency isolation                |
+| Nx instead of Turborepo                    | Heavier tooling surface for an MVP; Turborepo matches PRD                                   |
+| Single Next.js app hosting API routes only | Conflicts with Express + OKX x402 seller SDK (see ADR-002)                                  |
 
 ## Consequences
 
@@ -63,11 +63,11 @@ packages/ui
 
 ## Risks
 
-| Risk | Mitigation |
-|---|---|
-| Accidental coupling between web and API | Keep packages dependency direction acyclic: `apps` → `packages`, never reverse for domain code |
-| Slow installs | Use pnpm lockfile; pin Node engines to 20.9+ |
-| Turborepo misconfiguration hiding test failures | Root scripts must fail on any package failure; no silent `|| true` |
+| Risk                                            | Mitigation                                                                                     |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Accidental coupling between web and API         | Keep packages dependency direction acyclic: `apps` → `packages`, never reverse for domain code |
+| Slow installs                                   | Use pnpm lockfile; pin Node engines to 20.9+                                                   |
+| Turborepo misconfiguration hiding test failures | Root scripts must fail on any package failure; no silent `                                     |     | true` |
 
 ## Notes for Implementation
 

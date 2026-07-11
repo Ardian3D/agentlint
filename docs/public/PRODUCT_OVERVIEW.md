@@ -24,9 +24,9 @@ AgentLint is a **readiness and integration-quality scanner**. It is not a penetr
 
 ## Plans (MVP)
 
-| Plan | Notes |
-|---|---|
-| Free preview | Rate-limited reachability and basic checks |
+| Plan                 | Notes                                                               |
+| -------------------- | ------------------------------------------------------------------- |
+| Free preview         | Rate-limited reachability and basic checks                          |
 | Full readiness audit | Paid per call; full deterministic suite + enrichment when available |
 
 Detailed API, security, privacy, and terms documents will expand in this folder as the product ships.

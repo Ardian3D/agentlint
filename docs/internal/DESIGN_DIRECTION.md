@@ -24,16 +24,16 @@ It is a **generic AI-agent marketing template**, not an AgentLint product design
 
 ## 2. Patterns worth adopting (quality bar only)
 
-| Pattern | Why it helps AgentLint |
-|---|---|
-| **Large hero + product mockup as focus** | Communicates product value in seconds |
-| **Floating device/browser frames** | Makes the product feel real and shippable |
-| **Modular card system** | Fits score dimensions, findings, pricing, features |
-| **Clear dual CTAs** | Primary action + secondary “how it works” |
-| **Section rhythm** | Hero → explain → steps → features → proof → CTA |
-| **Wide whitespace** | Premium developer-tool feel |
-| **Soft elevation (not heavy skeuomorphism)** | Modern SaaS credibility |
-| **Logo / trust row** | Later: OKX.AI, x402, X Layer as *integrations*, not awards |
+| Pattern                                      | Why it helps AgentLint                                     |
+| -------------------------------------------- | ---------------------------------------------------------- |
+| **Large hero + product mockup as focus**     | Communicates product value in seconds                      |
+| **Floating device/browser frames**           | Makes the product feel real and shippable                  |
+| **Modular card system**                      | Fits score dimensions, findings, pricing, features         |
+| **Clear dual CTAs**                          | Primary action + secondary “how it works”                  |
+| **Section rhythm**                           | Hero → explain → steps → features → proof → CTA            |
+| **Wide whitespace**                          | Premium developer-tool feel                                |
+| **Soft elevation (not heavy skeuomorphism)** | Modern SaaS credibility                                    |
+| **Logo / trust row**                         | Later: OKX.AI, x402, X Layer as _integrations_, not awards |
 
 ---
 
@@ -53,11 +53,11 @@ It is a **generic AI-agent marketing template**, not an AgentLint product design
 
 ## 4. AgentLint visual identity (mandatory)
 
-| Token | Role |
-|---|---|
-| **White / off-white** | Primary surfaces, cards, page background (light mode default recommended) |
-| **Charcoal** | Primary text, dark sections, footer, high-contrast UI chrome |
-| **Electric lime** | Primary brand accent: CTAs, score highlights, focus rings, key metrics |
+| Token                      | Role                                                                                         |
+| -------------------------- | -------------------------------------------------------------------------------------------- |
+| **White / off-white**      | Primary surfaces, cards, page background (light mode default recommended)                    |
+| **Charcoal**               | Primary text, dark sections, footer, high-contrast UI chrome                                 |
+| **Electric lime**          | Primary brand accent: CTAs, score highlights, focus rings, key metrics                       |
 | **Lavender / soft purple** | **Support only**: subtle gradients, secondary glow, chart accents — never the dominant brand |
 
 ### Personality
@@ -101,15 +101,15 @@ Within a few seconds the visitor must understand:
 
 ## 6. Product UI systems (beyond marketing)
 
-| Surface | Design notes |
-|---|---|
-| **Score** | Large numeral + letter grade + text label; never color-only |
+| Surface       | Design notes                                                                                                |
+| ------------- | ----------------------------------------------------------------------------------------------------------- |
+| **Score**     | Large numeral + letter grade + text label; never color-only                                                 |
 | **Subscores** | Five modular cards (Reliability, API Correctness, Security Hygiene, Agent Usability, Marketplace Readiness) |
-| **Findings** | Severity chips (critical→info) with evidence blocks; monospace for technical evidence |
-| **Metrics** | Latency, samples, success ratio in compact stat row |
-| **x402** | Clear ready / missing / n/a states |
-| **Badge** | Simple SVG: `AgentLint | 92 A` |
-| **Forms** | Quiet chrome, strong labels, safety notice above submit |
+| **Findings**  | Severity chips (critical→info) with evidence blocks; monospace for technical evidence                       |
+| **Metrics**   | Latency, samples, success ratio in compact stat row                                                         |
+| **x402**      | Clear ready / missing / n/a states                                                                          |
+| **Badge**     | Simple SVG: `AgentLint                                                                                      | 92 A` |
+| **Forms**     | Quiet chrome, strong labels, safety notice above submit                                                     |
 
 ---
 
@@ -140,7 +140,7 @@ Mockup should look like **AgentLint**, not a workflow builder or chatbot admin.
 
 ## 9. Whitespace and density
 
-- Marketing pages: generous vertical rhythm (similar *feel* to reference, not same spacing)
+- Marketing pages: generous vertical rhythm (similar _feel_ to reference, not same spacing)
 - Report pages: denser, scannable, table-friendly
 - Avoid filling every gap with gradients or particles
 
@@ -148,11 +148,11 @@ Mockup should look like **AgentLint**, not a workflow builder or chatbot admin.
 
 ## 10. Responsive behavior
 
-| Breakpoint intent | Behavior |
-|---|---|
-| Mobile | Single column; CTAs full-width; mockup scaled; sticky CTA optional |
-| Tablet | 2-column feature grids |
-| Desktop | Hero split or mockup-forward; max content width ~1120–1200px |
+| Breakpoint intent | Behavior                                                           |
+| ----------------- | ------------------------------------------------------------------ |
+| Mobile            | Single column; CTAs full-width; mockup scaled; sticky CTA optional |
+| Tablet            | 2-column feature grids                                             |
+| Desktop           | Hero split or mockup-forward; max content width ~1120–1200px       |
 
 Touch targets ≥ 44px. No horizontal scroll on forms.
 
@@ -160,13 +160,13 @@ Touch targets ≥ 44px. No horizontal scroll on forms.
 
 ## 11. Accessibility considerations
 
-| Risk in reference style | AgentLint requirement |
-|---|---|
-| Light text on lavender gradients | Enforce WCAG AA contrast; lime on white needs charcoal text pairing |
-| Color-only severity | Always include text labels / icons |
-| Decorative motion | `prefers-reduced-motion` |
-| Mockup text too small | Ensure real report UI is readable; marketing mock can simplify but not illegible |
-| Purple-on-purple focus rings | Use lime or charcoal focus outlines |
+| Risk in reference style          | AgentLint requirement                                                            |
+| -------------------------------- | -------------------------------------------------------------------------------- |
+| Light text on lavender gradients | Enforce WCAG AA contrast; lime on white needs charcoal text pairing              |
+| Color-only severity              | Always include text labels / icons                                               |
+| Decorative motion                | `prefers-reduced-motion`                                                         |
+| Mockup text too small            | Ensure real report UI is readable; marketing mock can simplify but not illegible |
+| Purple-on-purple focus rings     | Use lime or charcoal focus outlines                                              |
 
 Score and grade must be available to screen readers as text.
 
@@ -174,14 +174,14 @@ Score and grade must be available to screen readers as text.
 
 ## 12. Adapting reference → AgentLint
 
-| Reference | AgentLint adaptation |
-|---|---|
-| Purple gradient hero | Off-white hero with subtle lime glow or charcoal band |
-| “Build Smarter Workflows with AI Agents” | Readiness / audit messaging |
-| Workflow builder screenshots | Audit report, findings list, score ring |
-| Customer logos | Integration marks (OKX.AI, x402, X Layer) when licensed/allowed |
-| Three setup steps | Submit endpoint → Deterministic audit → Score + fixes |
-| Blog/feature marketing density | Shorter, more technical, less lifestyle |
+| Reference                                | AgentLint adaptation                                            |
+| ---------------------------------------- | --------------------------------------------------------------- |
+| Purple gradient hero                     | Off-white hero with subtle lime glow or charcoal band           |
+| “Build Smarter Workflows with AI Agents” | Readiness / audit messaging                                     |
+| Workflow builder screenshots             | Audit report, findings list, score ring                         |
+| Customer logos                           | Integration marks (OKX.AI, x402, X Layer) when licensed/allowed |
+| Three setup steps                        | Submit endpoint → Deterministic audit → Score + fixes           |
+| Blog/feature marketing density           | Shorter, more technical, less lifestyle                         |
 
 ---
 

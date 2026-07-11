@@ -19,7 +19,7 @@ Planned product capabilities:
 - Marketplace listing clarity feedback
 - Shareable report and badge
 
-**Current technical status:** Phase 1 monorepo and core infrastructure. The audit engine, database schema, DeepSeek enrichment, and paid x402 routes are **not** available yet. Do not treat this repository as a production scanner until those phases ship.
+**Current technical status:** Phase 2 data persistence foundation (schema, migrations, repositories). The audit engine, DeepSeek enrichment, and paid x402 routes are **not** available yet. Do not treat this repository as a production scanner until those phases ship.
 
 ## Monorepo structure
 
@@ -28,25 +28,27 @@ apps/
   web/                 Next.js 16 product website
   api/                 Express API (health, readiness; paid routes later)
 packages/
-  shared/              Shared types, error envelope, request IDs
+  shared/              Shared types, domain Zod schemas, error envelope
   config/              Zod environment validation
+  database/            Drizzle schema, migrations, repositories
   ui/                  Design tokens and UI foundation
   audit-engine/        Package shell only (no scanner yet)
 brand-assets/          Logo and brand assets
 docs/
   public/              Public product documentation
   internal/            Internal engineering docs (not public product surfaces)
+  DATABASE.md          Persistence architecture
 scripts/public-copy/   Public identity language scanner
 tests/                 Cross-cutting test notes
 ```
 
 ## Requirements
 
-| Tool | Version |
-|---|---|
-| Node.js | 22 (see `.nvmrc`; engines `>=20.9.0 <23`) |
-| pnpm | 11.x (see `packageManager` in root `package.json`) |
-| Docker | Optional but recommended for local PostgreSQL + Redis |
+| Tool    | Version                                               |
+| ------- | ----------------------------------------------------- |
+| Node.js | 22 (see `.nvmrc`; engines `>=20.9.0 <23`)             |
+| pnpm    | 11.x (see `packageManager` in root `package.json`)    |
+| Docker  | Optional but recommended for local PostgreSQL + Redis |
 
 ## Installation
 
@@ -74,15 +76,17 @@ Production should inject configuration via the host platform — do not rely on 
 
 Key variables (see `.env.example` for the full list):
 
-| Variable | Required for Phase 1 API | Description |
-|---|---|---|
-| `DATABASE_URL` | Yes | PostgreSQL connection string |
-| `REDIS_URL` | Yes | Redis connection string |
-| `PORT` | No (default 4000) | API listen port |
-| `CORS_ORIGINS` | No | Comma-separated allowed origins |
-| `WEB_BASE_URL` | No | Public web base URL |
-| `API_BASE_URL` | No | Public API base URL |
-| `LOG_LEVEL` | No | Pino log level |
+| Variable                  | Required for local API | Description                                 |
+| ------------------------- | ---------------------- | ------------------------------------------- |
+| `DATABASE_URL`            | Yes                    | PostgreSQL connection string                |
+| `TEST_DATABASE_URL`       | For integration tests  | Isolated test DB (name must include `test`) |
+| `PERSISTENCE_HASH_SECRET` | Recommended            | HMAC secret for token/idempotency hashes    |
+| `REDIS_URL`               | Yes                    | Redis connection string                     |
+| `PORT`                    | No (default 4000)      | API listen port                             |
+| `CORS_ORIGINS`            | No                     | Comma-separated allowed origins             |
+| `WEB_BASE_URL`            | No                     | Public web base URL                         |
+| `API_BASE_URL`            | No                     | Public API base URL                         |
+| `LOG_LEVEL`               | No                     | Pino log level                              |
 
 Server-only secrets must never be prefixed with `NEXT_PUBLIC_`.
 
@@ -125,6 +129,17 @@ curl http://localhost:4000/health
 curl http://localhost:4000/ready
 ```
 
+## Database commands
+
+```bash
+pnpm db:generate   # generate Drizzle migrations from schema
+pnpm db:migrate    # apply migrations to DATABASE_URL
+pnpm db:seed       # load idempotent development sample fixture
+pnpm db:studio     # open Drizzle Studio (local development)
+```
+
+See `docs/DATABASE.md` for schema, privacy rules, and test database safety.
+
 ## Testing commands
 
 ```bash
@@ -134,6 +149,7 @@ pnpm test
 pnpm test:unit
 pnpm test:integration
 pnpm test:public-copy
+pnpm format:check
 pnpm test:e2e          # requires Playwright browsers
 ```
 
@@ -152,19 +168,20 @@ pnpm format
 
 ## Public / internal documentation boundary
 
-| Path | Audience |
-|---|---|
-| `README.md`, `docs/public/` | Public product documentation |
+| Path                                                                            | Audience                                 |
+| ------------------------------------------------------------------------------- | ---------------------------------------- |
+| `README.md`, `docs/public/`                                                     | Public product documentation             |
 | `docs/internal/`, `reports/`, `submission-checklist/`, `launch-notes/internal/` | Internal engineering and operations only |
 
 Public surfaces must not include competition, award, or temporary-campaign framing. CI runs `pnpm test:public-copy` to enforce this.
 
-## Security warning (Phase 1)
+## Security warning
 
-- **No audit engine** — target safety guard, network scanning, and scoring are not implemented.
+- **No audit engine yet** — target safety guard, network scanning, and scoring are not implemented.
 - **No paid payment path** — x402 is not wired for production traffic.
 - **Do not point this stack at untrusted targets expecting protection** — SSRF controls arrive in a later phase.
 - **Do not deploy as a public scanner** until the target safety gate passes.
+- Persistence stores hashes of sensitive tokens, not raw secrets; still keep `PERSISTENCE_HASH_SECRET` private.
 
 ## Integrations
 

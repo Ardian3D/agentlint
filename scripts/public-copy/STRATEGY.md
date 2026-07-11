@@ -18,30 +18,30 @@ node scripts/public-copy/check.mjs
 
 ## Surfaces to scan (when they exist)
 
-| Path | Notes |
-|---|---|
-| `apps/web/app` | Pages, layouts, metadata |
-| `apps/web/components` | UI copy |
-| `apps/web/public` | Static assets with text (SVG, JSON, txt) |
-| `docs/public` | Public documentation |
-| Public sections of `README.md` | Entire README treated public until split |
-| `brand-assets` | Brand README and text assets |
-| Badge templates | SVG/text templates when present |
-| Public API examples / fixtures labeled public | When present |
-| Marketplace listing copy files if stored publicly | When present |
+| Path                                              | Notes                                    |
+| ------------------------------------------------- | ---------------------------------------- |
+| `apps/web/app`                                    | Pages, layouts, metadata                 |
+| `apps/web/components`                             | UI copy                                  |
+| `apps/web/public`                                 | Static assets with text (SVG, JSON, txt) |
+| `docs/public`                                     | Public documentation                     |
+| Public sections of `README.md`                    | Entire README treated public until split |
+| `brand-assets`                                    | Brand README and text assets             |
+| Badge templates                                   | SVG/text templates when present          |
+| Public API examples / fixtures labeled public     | When present                             |
+| Marketplace listing copy files if stored publicly | When present                             |
 
 ## Surfaces to exclude
 
-| Path | Reason |
-|---|---|
-| `docs/internal` | Internal strategy |
-| `reports` | Phase reports |
-| `submission-checklist` | Internal submission |
-| `launch-notes/internal` | Internal launch |
-| `scripts/public-copy` | Dictionary contains forbidden terms by design |
-| `PRD_AGENTLINT.md` / root PRD | Spec document; not a product surface (exclude until public docs published) |
-| `design-references` | Third-party visual reference |
-| `node_modules`, `.git`, `.next`, `dist`, `coverage` | Dependencies and build outputs |
+| Path                                                | Reason                                                                     |
+| --------------------------------------------------- | -------------------------------------------------------------------------- |
+| `docs/internal`                                     | Internal strategy                                                          |
+| `reports`                                           | Phase reports                                                              |
+| `submission-checklist`                              | Internal submission                                                        |
+| `launch-notes/internal`                             | Internal launch                                                            |
+| `scripts/public-copy`                               | Dictionary contains forbidden terms by design                              |
+| `PRD_AGENTLINT.md` / root PRD                       | Spec document; not a product surface (exclude until public docs published) |
+| `design-references`                                 | Third-party visual reference                                               |
+| `node_modules`, `.git`, `.next`, `dist`, `coverage` | Dependencies and build outputs                                             |
 
 ## Dictionary
 

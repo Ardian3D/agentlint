@@ -50,7 +50,6 @@ Version 1.1 adds a strict product-identity boundary:
 - CI must scan public content for forbidden competition language.
 - A public identity violation is a release-blocking defect.
 
-
 ---
 
 # 2. Executive Summary
@@ -123,13 +122,13 @@ One customer can create several legitimate paid calls. This is more suitable for
 
 ## 3.3 Hackathon Award Fit
 
-| Award | AgentLint Fit |
-|---|---|
-| Software Utility | Direct developer utility for ASP, MCP, and API builders |
-| Best Product | Clear input, automated process, evidence-backed output, polished report |
-| Revenue Rocket | Low-price recurring audit calls and re-audits |
-| Social Buzz | Public score badges, before-and-after posts, and leaderboard-ready reports |
-| Creative Genius | Infrastructure product that supports the marketplace rather than copying common market-analysis agents |
+| Award            | AgentLint Fit                                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------------------------ |
+| Software Utility | Direct developer utility for ASP, MCP, and API builders                                                |
+| Best Product     | Clear input, automated process, evidence-backed output, polished report                                |
+| Revenue Rocket   | Low-price recurring audit calls and re-audits                                                          |
+| Social Buzz      | Public score badges, before-and-after posts, and leaderboard-ready reports                             |
+| Creative Genius  | Infrastructure product that supports the marketplace rather than copying common market-analysis agents |
 
 ---
 
@@ -155,7 +154,6 @@ A builder can submit an endpoint and receive a clear, evidence-backed readiness 
 8. **Machine-readable first.** Every report must be available as structured JSON.
 9. **Shareable second.** Human-readable public reports and badges drive distribution.
 10. **Minimal blockchain complexity.** Use OKX payment infrastructure instead of adding an unnecessary custom contract.
-
 
 ## 4.4 Product Identity and Public-Surface Policy
 
@@ -506,11 +504,11 @@ Includes:
 
 These must not block the hackathon MVP.
 
-| Plan | Indicative Price | Description |
-|---|---:|---|
-| Verified Deep Audit | 0.25 USDT | Ownership verification and controlled active tests |
-| Launch Pack | 0.50 USDT | Audit, listing rewrite, pricing suggestions, X launch copy |
-| Human Review through A2A | 3–10 USDT | Customized review with negotiated delivery |
+| Plan                     | Indicative Price | Description                                                |
+| ------------------------ | ---------------: | ---------------------------------------------------------- |
+| Verified Deep Audit      |        0.25 USDT | Ownership verification and controlled active tests         |
+| Launch Pack              |        0.50 USDT | Audit, listing rewrite, pricing suggestions, X launch copy |
+| Human Review through A2A |        3–10 USDT | Customized review with negotiated delivery                 |
 
 ---
 
@@ -759,52 +757,52 @@ When the same normalized target is scanned again:
 
 ## 12.1 Score Categories
 
-| Category | Weight |
-|---|---:|
-| Reliability | 25 |
-| API Correctness | 20 |
-| Security Hygiene | 25 |
-| Agent Usability | 15 |
-| Marketplace Readiness | 15 |
-| **Total** | **100** |
+| Category              |  Weight |
+| --------------------- | ------: |
+| Reliability           |      25 |
+| API Correctness       |      20 |
+| Security Hygiene      |      25 |
+| Agent Usability       |      15 |
+| Marketplace Readiness |      15 |
+| **Total**             | **100** |
 
 ## 12.2 Grade Mapping
 
-| Score | Grade | Meaning |
-|---:|---|---|
-| 90–100 | A | Launch ready with minor or no issues |
-| 80–89 | B | Generally ready, but improvements are recommended |
-| 70–79 | C | Functional but not reliably launch ready |
-| 50–69 | D | Significant issues must be fixed |
-| 0–49 | F | Critical failures or unsafe behavior |
+|  Score | Grade | Meaning                                           |
+| -----: | ----- | ------------------------------------------------- |
+| 90–100 | A     | Launch ready with minor or no issues              |
+|  80–89 | B     | Generally ready, but improvements are recommended |
+|  70–79 | C     | Functional but not reliably launch ready          |
+|  50–69 | D     | Significant issues must be fixed                  |
+|   0–49 | F     | Critical failures or unsafe behavior              |
 
 ## 12.3 Severity Levels
 
-| Severity | Meaning |
-|---|---|
-| Critical | Prevents safe use or exposes severe risk |
-| High | Likely to break integration or expose sensitive information |
-| Medium | Material quality or reliability issue |
-| Low | Improvement opportunity |
-| Info | Observation without penalty |
+| Severity | Meaning                                                     |
+| -------- | ----------------------------------------------------------- |
+| Critical | Prevents safe use or exposes severe risk                    |
+| High     | Likely to break integration or expose sensitive information |
+| Medium   | Material quality or reliability issue                       |
+| Low      | Improvement opportunity                                     |
+| Info     | Observation without penalty                                 |
 
 ## 12.4 Default Penalties
 
-| Finding | Default Penalty |
-|---|---:|
-| Target unreachable | 60 |
-| Private or forbidden target | Audit rejected, no score |
-| Confirmed secret leakage | 30 |
-| Stack trace or debug page | 15 |
-| Invalid JSON when JSON expected | 15 |
-| Response schema mismatch | 10 |
-| Inconsistent status across samples | 8 |
-| x402 challenge missing when declared paid | 12 |
-| Median latency above threshold | 3–10 |
-| Missing service description | 5 |
-| Ambiguous inputs or outputs | 3–8 |
-| Missing recommended header | 1–3 |
-| Informational observation | 0 |
+| Finding                                   |          Default Penalty |
+| ----------------------------------------- | -----------------------: |
+| Target unreachable                        |                       60 |
+| Private or forbidden target               | Audit rejected, no score |
+| Confirmed secret leakage                  |                       30 |
+| Stack trace or debug page                 |                       15 |
+| Invalid JSON when JSON expected           |                       15 |
+| Response schema mismatch                  |                       10 |
+| Inconsistent status across samples        |                        8 |
+| x402 challenge missing when declared paid |                       12 |
+| Median latency above threshold            |                     3–10 |
+| Missing service description               |                        5 |
+| Ambiguous inputs or outputs               |                      3–8 |
+| Missing recommended header                |                      1–3 |
+| Informational observation                 |                        0 |
 
 ## 12.5 Score Caps
 
@@ -870,38 +868,38 @@ Rules:
 
 # 14. Core Check Catalog
 
-| Check ID | Description | MVP |
-|---|---|---|
-| `target.url.valid` | URL parses and uses an allowed protocol | Yes |
-| `target.network.safe` | Target resolves only to allowed public addresses | Yes |
-| `target.redirect.safe` | Every redirect remains allowed | Yes |
-| `http.reachable` | Endpoint responds within deadline | Yes |
-| `http.status.expected` | Status matches declared expectation | Yes |
-| `http.content_type.valid` | Content type matches body and expectation | Yes |
-| `http.response_size.safe` | Response remains under configured limit | Yes |
-| `http.latency.acceptable` | Bounded latency assessment | Yes |
-| `http.status.consistent` | Status remains consistent across samples | Yes |
-| `response.json.valid` | Valid JSON where expected | Yes |
-| `response.shape.consistent` | Root shape and key structure remain consistent | Yes |
-| `response.schema.valid` | Supplied JSON Schema validation | Yes |
-| `response.error.machine_readable` | Error response is structured | Partial |
-| `security.stack_trace` | Detect common stack-trace signatures | Yes |
-| `security.secret_pattern` | Detect and redact likely exposed secrets | Yes |
-| `security.internal_path` | Detect internal file-system paths | Yes |
-| `security.debug_page` | Detect common framework debug pages | Yes |
-| `security.headers` | Inspect relevant security headers | Yes |
-| `docs.openapi.valid` | Parse and minimally validate OpenAPI | Yes |
-| `docs.route.documented` | Target route appears in OpenAPI | Yes |
-| `listing.description.clear` | AI-assisted constrained clarity review | Yes |
-| `listing.inputs.clear` | Inputs are specific | Yes |
-| `listing.outputs.clear` | Outputs are specific | Yes |
-| `listing.value.clear` | User value is explicit | Yes |
-| `listing.price.plausible` | Price feedback based on declared scope | Yes |
-| `payment.x402.challenge` | Detect unpaid HTTP 402 behavior | Yes |
-| `payment.x402.fields` | Validate available challenge fields | Yes |
-| `active.invalid_input` | Controlled invalid-input tests | Deferred |
-| `active.prompt_injection` | Controlled resilience tests | Deferred |
-| `active.paid_replay` | Real paid request replay | Deferred |
+| Check ID                          | Description                                      | MVP      |
+| --------------------------------- | ------------------------------------------------ | -------- |
+| `target.url.valid`                | URL parses and uses an allowed protocol          | Yes      |
+| `target.network.safe`             | Target resolves only to allowed public addresses | Yes      |
+| `target.redirect.safe`            | Every redirect remains allowed                   | Yes      |
+| `http.reachable`                  | Endpoint responds within deadline                | Yes      |
+| `http.status.expected`            | Status matches declared expectation              | Yes      |
+| `http.content_type.valid`         | Content type matches body and expectation        | Yes      |
+| `http.response_size.safe`         | Response remains under configured limit          | Yes      |
+| `http.latency.acceptable`         | Bounded latency assessment                       | Yes      |
+| `http.status.consistent`          | Status remains consistent across samples         | Yes      |
+| `response.json.valid`             | Valid JSON where expected                        | Yes      |
+| `response.shape.consistent`       | Root shape and key structure remain consistent   | Yes      |
+| `response.schema.valid`           | Supplied JSON Schema validation                  | Yes      |
+| `response.error.machine_readable` | Error response is structured                     | Partial  |
+| `security.stack_trace`            | Detect common stack-trace signatures             | Yes      |
+| `security.secret_pattern`         | Detect and redact likely exposed secrets         | Yes      |
+| `security.internal_path`          | Detect internal file-system paths                | Yes      |
+| `security.debug_page`             | Detect common framework debug pages              | Yes      |
+| `security.headers`                | Inspect relevant security headers                | Yes      |
+| `docs.openapi.valid`              | Parse and minimally validate OpenAPI             | Yes      |
+| `docs.route.documented`           | Target route appears in OpenAPI                  | Yes      |
+| `listing.description.clear`       | AI-assisted constrained clarity review           | Yes      |
+| `listing.inputs.clear`            | Inputs are specific                              | Yes      |
+| `listing.outputs.clear`           | Outputs are specific                             | Yes      |
+| `listing.value.clear`             | User value is explicit                           | Yes      |
+| `listing.price.plausible`         | Price feedback based on declared scope           | Yes      |
+| `payment.x402.challenge`          | Detect unpaid HTTP 402 behavior                  | Yes      |
+| `payment.x402.fields`             | Validate available challenge fields              | Yes      |
+| `active.invalid_input`            | Controlled invalid-input tests                   | Deferred |
+| `active.prompt_injection`         | Controlled resilience tests                      | Deferred |
+| `active.paid_replay`              | Real paid request replay                         | Deferred |
 
 ---
 
@@ -1317,13 +1315,15 @@ DeepSeek must return JSON that validates against:
 ```ts
 const AiEnrichmentSchema = z.object({
   executiveSummary: z.string().min(1).max(1200),
-  topPriorities: z.array(
-    z.object({
-      findingId: z.string(),
-      reason: z.string().max(500),
-      recommendedAction: z.string().max(700),
-    })
-  ).max(5),
+  topPriorities: z
+    .array(
+      z.object({
+        findingId: z.string(),
+        reason: z.string().max(500),
+        recommendedAction: z.string().max(700),
+      }),
+    )
+    .max(5),
   listingReview: z.object({
     clarityScore: z.number().int().min(0).max(10),
     inputClarityScore: z.number().int().min(0).max(10),
@@ -1936,23 +1936,23 @@ The badge must show the audit date in accessible metadata or link to a report th
 
 ## 23.9 Core Error Codes
 
-| HTTP | Code |
-|---:|---|
-| 400 | `INVALID_REQUEST` |
-| 400 | `INVALID_TARGET_URL` |
-| 400 | `UNSUPPORTED_METHOD` |
-| 400 | `REQUEST_BODY_TOO_LARGE` |
-| 402 | `PAYMENT_REQUIRED` |
-| 403 | `TARGET_PRIVATE_NETWORK` |
-| 403 | `TARGET_BLOCKED` |
-| 408 | `AUDIT_TIMEOUT` |
-| 409 | `IDEMPOTENCY_CONFLICT` |
-| 413 | `TARGET_RESPONSE_TOO_LARGE` |
-| 422 | `SCHEMA_INVALID` |
-| 429 | `RATE_LIMITED` |
-| 502 | `TARGET_UNREACHABLE` |
-| 502 | `PAYMENT_VERIFICATION_FAILED` |
-| 503 | `SERVICE_UNAVAILABLE` |
+| HTTP | Code                          |
+| ---: | ----------------------------- |
+|  400 | `INVALID_REQUEST`             |
+|  400 | `INVALID_TARGET_URL`          |
+|  400 | `UNSUPPORTED_METHOD`          |
+|  400 | `REQUEST_BODY_TOO_LARGE`      |
+|  402 | `PAYMENT_REQUIRED`            |
+|  403 | `TARGET_PRIVATE_NETWORK`      |
+|  403 | `TARGET_BLOCKED`              |
+|  408 | `AUDIT_TIMEOUT`               |
+|  409 | `IDEMPOTENCY_CONFLICT`        |
+|  413 | `TARGET_RESPONSE_TOO_LARGE`   |
+|  422 | `SCHEMA_INVALID`              |
+|  429 | `RATE_LIMITED`                |
+|  502 | `TARGET_UNREACHABLE`          |
+|  502 | `PAYMENT_VERIFICATION_FAILED` |
+|  503 | `SERVICE_UNAVAILABLE`         |
 
 ---
 
@@ -2218,7 +2218,6 @@ Protected operator surface:
 - Public report pages default to `noindex` when unlisted.
 - Public reports may be indexable only with explicit visibility.
 - Structured metadata must not misrepresent the report as a certification.
-
 
 ## 26.6 Public Content Quality Gate
 
@@ -3170,7 +3169,7 @@ reports/PHASE_<NUMBER>_REPORT.md
 
 Template:
 
-```markdown
+````markdown
 # Phase <NUMBER> Report: <TITLE>
 
 ## 1. Phase Status
@@ -3190,8 +3189,8 @@ Describe completed work in concrete terms.
 
 ## 4. Files Changed
 
-| File | Change |
-|---|---|
+| File | Change      |
+| ---- | ----------- |
 | path | description |
 
 ## 5. Architecture Decisions
@@ -3205,8 +3204,8 @@ Document every changed request, response, type, table, or migration.
 ## 7. Environment Variable Changes
 
 | Variable | Required | Description |
-|---|---:|---|
-| NAME | Yes/No | Description |
+| -------- | -------: | ----------- |
+| NAME     |   Yes/No | Description |
 
 ## 8. Security Review
 
@@ -3216,7 +3215,6 @@ Document every changed request, response, type, table, or migration.
 - Secret-handling impact:
 - New attack surface:
 - Mitigations:
-
 
 ## 8.1 Public Product Identity Review
 
@@ -3239,6 +3237,7 @@ pnpm typecheck
 pnpm test
 pnpm build
 ```
+````
 
 ## 11. Test Results
 
@@ -3263,7 +3262,8 @@ List work required before the next phase.
 ## 16. Recommended Next Phase
 
 State the next phase and prerequisites.
-```
+
+````
 
 ---
 
@@ -3305,7 +3305,7 @@ This copy is public product copy. It must describe a durable AgentLint service a
 
 ```text
 AgentLint
-```
+````
 
 ## 36.2 Short Description
 
@@ -3497,24 +3497,24 @@ Do not use:
 
 # 39. Risk Register
 
-| Risk | Probability | Impact | Mitigation |
-|---|---|---|---|
-| OKX listing review delay | Medium | Critical | Submit early, keep endpoint stable, prepare rapid fixes |
-| x402 SDK mismatch | Medium | High | Isolate payment adapter, follow current official package API, test early |
-| SSRF vulnerability | Medium | Critical | Release-gated target guard, exhaustive tests, restricted ports and redirects |
-| Target endpoint timeout | High | Medium | Strict per-request and total deadlines, partial deterministic report |
-| DeepSeek outage | Medium | Medium | Deterministic fallback |
-| DeepSeek output injection | Medium | High | Treat target content as data, strict JSON schema, bounded context |
-| AI cost exceeds revenue | Low | Medium | Flash model, cost cap, minimal context, skip enrichment when needed |
-| Free-tier hosting sleeps | Medium | High | Select API hosting with acceptable campaign uptime or pay minimal cost |
-| Duplicate paid execution | Medium | High | Idempotency keys and payment-reference locks |
-| Secret leakage stored in DB | Low | Critical | Redact before persistence, no full response storage |
-| Product presented as security certification | Medium | High | Clear disclaimers and naming |
-| Insufficient legitimate users | Medium | High | Free previews, public reports, targeted outreach, low price |
-| Scope creep | High | High | Phase gates, explicit non-goals, no custom contract |
-| Custom POST causes side effects | Medium | High | Clear warning, default GET, require explicit confirmation, avoid retries |
-| Public scanning causes abuse complaints | Medium | High | Passive-only public mode, user-agent, quotas, denylist, ownership verification for active tests |
-| Competition language leaks into public product surfaces | Medium | High | Public/internal documentation split, CI copy scan, release-blocking content review |
+| Risk                                                    | Probability | Impact   | Mitigation                                                                                      |
+| ------------------------------------------------------- | ----------- | -------- | ----------------------------------------------------------------------------------------------- |
+| OKX listing review delay                                | Medium      | Critical | Submit early, keep endpoint stable, prepare rapid fixes                                         |
+| x402 SDK mismatch                                       | Medium      | High     | Isolate payment adapter, follow current official package API, test early                        |
+| SSRF vulnerability                                      | Medium      | Critical | Release-gated target guard, exhaustive tests, restricted ports and redirects                    |
+| Target endpoint timeout                                 | High        | Medium   | Strict per-request and total deadlines, partial deterministic report                            |
+| DeepSeek outage                                         | Medium      | Medium   | Deterministic fallback                                                                          |
+| DeepSeek output injection                               | Medium      | High     | Treat target content as data, strict JSON schema, bounded context                               |
+| AI cost exceeds revenue                                 | Low         | Medium   | Flash model, cost cap, minimal context, skip enrichment when needed                             |
+| Free-tier hosting sleeps                                | Medium      | High     | Select API hosting with acceptable campaign uptime or pay minimal cost                          |
+| Duplicate paid execution                                | Medium      | High     | Idempotency keys and payment-reference locks                                                    |
+| Secret leakage stored in DB                             | Low         | Critical | Redact before persistence, no full response storage                                             |
+| Product presented as security certification             | Medium      | High     | Clear disclaimers and naming                                                                    |
+| Insufficient legitimate users                           | Medium      | High     | Free previews, public reports, targeted outreach, low price                                     |
+| Scope creep                                             | High        | High     | Phase gates, explicit non-goals, no custom contract                                             |
+| Custom POST causes side effects                         | Medium      | High     | Clear warning, default GET, require explicit confirmation, avoid retries                        |
+| Public scanning causes abuse complaints                 | Medium      | High     | Passive-only public mode, user-agent, quotas, denylist, ownership verification for active tests |
+| Competition language leaks into public product surfaces | Medium      | High     | Public/internal documentation split, CI copy scan, release-blocking content review              |
 
 ---
 
@@ -3522,26 +3522,26 @@ Do not use:
 
 These items may require confirmation during implementation. Until changed explicitly, use the stated default.
 
-| Decision | Default |
-|---|---|
-| Web hosting | Vercel |
-| API hosting | Railway or Render |
-| PostgreSQL | Neon or Supabase |
-| Redis | Upstash |
-| AI model | `deepseek-v4-flash` |
-| AI higher-quality mode | `deepseek-v4-pro` behind a flag |
-| ORM | Drizzle |
-| API framework | Express |
-| Package manager | pnpm |
-| Monorepo | Turborepo |
-| Free preview | Enabled, three checks, strict rate limit |
-| ASP price | 0.01 USDT |
-| Report visibility | Unlisted |
-| Custom contract | Not included |
-| User authentication | No public account in MVP |
-| Active audit | Deferred |
-| Browser automation | Disabled in MVP |
-| Arbitrary auth headers | Disabled in MVP |
+| Decision               | Default                                  |
+| ---------------------- | ---------------------------------------- |
+| Web hosting            | Vercel                                   |
+| API hosting            | Railway or Render                        |
+| PostgreSQL             | Neon or Supabase                         |
+| Redis                  | Upstash                                  |
+| AI model               | `deepseek-v4-flash`                      |
+| AI higher-quality mode | `deepseek-v4-pro` behind a flag          |
+| ORM                    | Drizzle                                  |
+| API framework          | Express                                  |
+| Package manager        | pnpm                                     |
+| Monorepo               | Turborepo                                |
+| Free preview           | Enabled, three checks, strict rate limit |
+| ASP price              | 0.01 USDT                                |
+| Report visibility      | Unlisted                                 |
+| Custom contract        | Not included                             |
+| User authentication    | No public account in MVP                 |
+| Active audit           | Deferred                                 |
+| Browser automation     | Disabled in MVP                          |
+| Arbitrary auth headers | Disabled in MVP                          |
 
 ---
 

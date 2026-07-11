@@ -1,0 +1,33 @@
+export * from "./enums.js";
+export * from "./audit-targets.js";
+export * from "./audits.js";
+export * from "./audit-runs.js";
+export * from "./findings.js";
+export * from "./reports.js";
+export * from "./payment-events.js";
+export * from "./ai-enrichments.js";
+export * from "./ownership-challenges.js";
+export * from "./usage-events.js";
+
+import { auditTargets } from "./audit-targets.js";
+import { audits } from "./audits.js";
+import { auditRuns } from "./audit-runs.js";
+import { findings } from "./findings.js";
+import { reports } from "./reports.js";
+import { paymentEvents } from "./payment-events.js";
+import { aiEnrichments } from "./ai-enrichments.js";
+import { ownershipChallenges } from "./ownership-challenges.js";
+import { usageEvents } from "./usage-events.js";
+
+/** Schema object for Drizzle client typing. */
+export const schema = {
+  auditTargets,
+  audits,
+  auditRuns,
+  findings,
+  reports,
+  paymentEvents,
+  aiEnrichments,
+  ownershipChallenges,
+  usageEvents,
+};

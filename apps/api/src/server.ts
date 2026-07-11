@@ -10,7 +10,11 @@ loadRootEnvFile();
 
 const env = loadApiEnv();
 const logger = createLogger(env.LOG_LEVEL);
-const db = createDatabaseClient(env.DATABASE_URL);
+const db = createDatabaseClient(env.DATABASE_URL, {
+  max: env.DATABASE_POOL_MAX,
+  idleTimeoutMillis: env.DATABASE_IDLE_TIMEOUT_MS,
+  connectionTimeoutMillis: env.DATABASE_CONNECTION_TIMEOUT_MS,
+});
 const redis = createRedisClient(env.REDIS_URL);
 const app = createApp({ env, logger, db, redis, version: "0.1.0" });
 

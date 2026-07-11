@@ -1,39 +1,26 @@
-import pg from "pg";
+import {
+  createDatabaseClient as createAgentLintDatabaseClient,
+  type DatabaseClient as AgentLintDatabaseClient,
+} from "@agentlint/database";
 
-export type DatabaseClient = {
-  pool: pg.Pool;
-  ping: () => Promise<{ ok: true } | { ok: false; error: string }>;
-  close: () => Promise<void>;
-};
+/**
+ * API readiness uses the shared database client foundation (pool + ping + close).
+ * Response contract for /ready remains unchanged.
+ */
+export type DatabaseClient = Pick<AgentLintDatabaseClient, "pool" | "ping" | "close">;
 
-export function createDatabaseClient(databaseUrl: string): DatabaseClient {
-  const pool = new pg.Pool({
+export function createDatabaseClient(
+  databaseUrl: string,
+  options: {
+    max?: number;
+    idleTimeoutMillis?: number;
+    connectionTimeoutMillis?: number;
+  } = {},
+): DatabaseClient {
+  return createAgentLintDatabaseClient({
     connectionString: databaseUrl,
-    max: 5,
-    connectionTimeoutMillis: 3000,
-    idleTimeoutMillis: 10_000,
+    max: options.max ?? 5,
+    idleTimeoutMillis: options.idleTimeoutMillis ?? 10_000,
+    connectionTimeoutMillis: options.connectionTimeoutMillis ?? 3_000,
   });
-
-  return {
-    pool,
-    async ping() {
-      try {
-        await pool.query("select 1 as ok");
-        return { ok: true as const };
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "database ping failed";
-        // Never include connection string
-        return { ok: false as const, error: sanitizeDbError(message) };
-      }
-    },
-    async close() {
-      await pool.end();
-    },
-  };
-}
-
-function sanitizeDbError(message: string): string {
-  return message
-    .replace(/postgres(?:ql)?:\/\/[^\s]+/gi, "[redacted-database-url]")
-    .replace(/password=[^\s&]+/gi, "password=[redacted]");
 }

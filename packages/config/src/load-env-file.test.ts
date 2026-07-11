@@ -2,12 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  applyEnvValues,
-  findMonorepoRoot,
-  loadRootEnvFile,
-  parseDotEnv,
-} from "./load-env-file.js";
+import { applyEnvValues, findMonorepoRoot, loadRootEnvFile, parseDotEnv } from "./load-env-file.js";
 
 const tempDirs: string[] = [];
 
@@ -38,9 +33,7 @@ invalid line
 1BAD=nope
 `);
 
-    expect(parsed.DATABASE_URL).toBe(
-      "postgresql://agentlint:agentlint@localhost:5432/agentlint",
-    );
+    expect(parsed.DATABASE_URL).toBe("postgresql://agentlint:agentlint@localhost:5432/agentlint");
     expect(parsed.REDIS_URL).toBe("redis://localhost:6379");
     expect(parsed.PORT).toBe("4000");
     expect(parsed.EMPTY).toBe("");

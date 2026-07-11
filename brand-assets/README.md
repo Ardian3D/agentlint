@@ -4,10 +4,10 @@ Official AgentLint visual assets for product UI, favicons, and marketplace mater
 
 ## Current assets
 
-| File | Description |
-|---|---|
+| File                      | Description                                                                                                                               |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `agentlint-logo-mark.png` | Primary logo mark (charcoal brackets + electric lime scan/check motif). Transparent background. Prefer this name for product integration. |
-| `agentlint-logo.png` | Same mark retained as source alias. |
+| `agentlint-logo.png`      | Same mark retained as source alias.                                                                                                       |
 
 Do not edit logo artwork in place without an intentional brand update.
 
@@ -15,12 +15,12 @@ Do not edit logo artwork in place without an intentional brand update.
 
 When polishing the product UI, provide or confirm:
 
-| Asset | Suggested name | Notes |
-|---|---|---|
-| Logo mark | `agentlint-logo-mark.png` | Square-friendly mark for nav and OG |
-| Wordmark (optional) | `agentlint-wordmark.svg` | Text logo for wide headers |
-| Favicon | `favicon.ico` / `icon.svg` | Derived from mark; high contrast |
-| App icon | `apple-touch-icon.png` | 180×180 recommended |
+| Asset               | Suggested name             | Notes                               |
+| ------------------- | -------------------------- | ----------------------------------- |
+| Logo mark           | `agentlint-logo-mark.png`  | Square-friendly mark for nav and OG |
+| Wordmark (optional) | `agentlint-wordmark.svg`   | Text logo for wide headers          |
+| Favicon             | `favicon.ico` / `icon.svg` | Derived from mark; high contrast    |
+| App icon            | `apple-touch-icon.png`     | 180×180 recommended                 |
 
 ## Usage rules
 

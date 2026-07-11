@@ -36,9 +36,9 @@ export default function HomePage() {
             Readiness audits for agents, MCP services, and APIs
           </h1>
           <p className="max-w-2xl text-base leading-7 text-[var(--al-color-charcoal-muted)] sm:text-lg">
-            AgentLint helps builders validate public endpoints with evidence-backed readiness
-            checks before launch. Submit a service endpoint, review findings, and improve
-            agent-readiness before users depend on it.
+            AgentLint helps builders validate public endpoints with evidence-backed readiness checks
+            before launch. Submit a service endpoint, review findings, and improve agent-readiness
+            before users depend on it.
           </p>
           <div className="flex flex-wrap gap-3">
             <a

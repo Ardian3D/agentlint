@@ -14,6 +14,6 @@ Files in this archive are **not** active specifications. They are retained for h
 
 ## Archived files
 
-| File | Notes |
-|---|---|
+| File                                | Notes                                                                                                                                    |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `AgentLint_PRD_Claude_Code_v1.1.md` | Original Phase 0 dual-root PRD copy. Content matches PRD v1.1 at archival time. Use `PRD_AGENTLINT.md` for all implementation decisions. |

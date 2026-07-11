@@ -94,12 +94,14 @@ export function applyEnvValues(
  * - Does not override existing process environment (production/hosting vars win).
  * - No-ops when monorepo root or `.env` is missing (typical production deploy).
  */
-export function loadRootEnvFile(options: {
-  startDir?: string;
-  env?: NodeJS.ProcessEnv;
-  override?: boolean;
-  filename?: string;
-} = {}): LoadRootEnvFileResult {
+export function loadRootEnvFile(
+  options: {
+    startDir?: string;
+    env?: NodeJS.ProcessEnv;
+    override?: boolean;
+    filename?: string;
+  } = {},
+): LoadRootEnvFileResult {
   const startDir = options.startDir ?? process.cwd();
   const target = options.env ?? process.env;
   const filename = options.filename ?? ".env";

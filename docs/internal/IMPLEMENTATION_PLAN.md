@@ -8,17 +8,17 @@
 
 ## 1. Repository condition summary (post Phase 0)
 
-| Item | State |
-|---|---|
-| Application code | **None** — documentation-only repository |
-| Next.js / Express | Not created |
-| Database / Redis | Not created |
-| Package manager | No `package.json`; **pnpm not installed** on audited machine |
-| Git | **Not initialized** |
-| Secrets | None found; `.gitignore` added |
-| Logo | **Not present** — need Phase 6 |
-| Design references | One JPG mockup in `design-references/` |
-| Node.js | v22.17.1 (satisfies Next.js 16 ≥ 20.9) |
+| Item              | State                                                        |
+| ----------------- | ------------------------------------------------------------ |
+| Application code  | **None** — documentation-only repository                     |
+| Next.js / Express | Not created                                                  |
+| Database / Redis  | Not created                                                  |
+| Package manager   | No `package.json`; **pnpm not installed** on audited machine |
+| Git               | **Not initialized**                                          |
+| Secrets           | None found; `.gitignore` added                               |
+| Logo              | **Not present** — need Phase 6                               |
+| Design references | One JPG mockup in `design-references/`                       |
+| Node.js           | v22.17.1 (satisfies Next.js 16 ≥ 20.9)                       |
 
 Phase 0 established ADRs, risk register, env template, public/internal docs boundary, and public-copy strategy. **No feature implementation yet.**
 
@@ -26,18 +26,18 @@ Phase 0 established ADRs, risk register, env template, public/internal docs boun
 
 ## 2. Phase order (1–10)
 
-| Phase | Title | Difficulty | Depends on |
-|---:|---|---|---|
-| 1 | Monorepo and core infrastructure | Sedang | Phase 0 complete; pnpm available |
-| 2 | Database, domain types, persistence | Sedang–Tinggi | Phase 1 |
-| 3 | Target safety guard | Tinggi | Phase 1 (package shell); ideally Phase 2 types |
-| 4 | Deterministic audit engine | Tinggi | Phase 3 (release-blocking) |
-| 5 | DeepSeek enrichment | Sedang | Phase 4 |
-| 6 | Web product and public reports | Tinggi | Phase 2 + 4; AI optional via fallback |
-| 7 | OKX x402 and A2MCP | Sangat tinggi | Phase 4 + API shell; credentials |
-| 8 | Operations, analytics, abuse controls | Sedang | Phases 2, 4, 7 |
-| 9 | Hardening and production deployment | Tinggi | All prior gates |
-| 10 | Listing, demo, public launch | Sedang–Tinggi | Phase 9 + stable paid path |
+| Phase | Title                                 | Difficulty    | Depends on                                     |
+| ----: | ------------------------------------- | ------------- | ---------------------------------------------- |
+|     1 | Monorepo and core infrastructure      | Sedang        | Phase 0 complete; pnpm available               |
+|     2 | Database, domain types, persistence   | Sedang–Tinggi | Phase 1                                        |
+|     3 | Target safety guard                   | Tinggi        | Phase 1 (package shell); ideally Phase 2 types |
+|     4 | Deterministic audit engine            | Tinggi        | Phase 3 (release-blocking)                     |
+|     5 | DeepSeek enrichment                   | Sedang        | Phase 4                                        |
+|     6 | Web product and public reports        | Tinggi        | Phase 2 + 4; AI optional via fallback          |
+|     7 | OKX x402 and A2MCP                    | Sangat tinggi | Phase 4 + API shell; credentials               |
+|     8 | Operations, analytics, abuse controls | Sedang        | Phases 2, 4, 7                                 |
+|     9 | Hardening and production deployment   | Tinggi        | All prior gates                                |
+|    10 | Listing, demo, public launch          | Sedang–Tinggi | Phase 9 + stable paid path                     |
 
 **Recommended critical path:**
 
@@ -88,16 +88,16 @@ Phase 5 and Phase 6 can partially overlap after Phase 4 if ownership is clear. P
 
 ## 4. Early verification (do before deep feature work)
 
-| Item | When | Why |
-|---|---|---|
-| Install pnpm + enable Corepack | Start of Phase 1 | Required monorepo tool |
-| `create-next-app` with Next.js **16.x** | Phase 1 | Confirm install path on Windows |
-| Local Postgres + Redis via Docker Compose | Phase 1–2 | Persistence and rate limits |
-| OKX Developer Portal credentials | Before Phase 7 | Facilitator client |
-| DeepSeek API key | Before Phase 5 live tests | Enrichment |
-| X Layer testnet faucet funds | Phase 7 | Safe payment dry-run |
-| Domain + hosting accounts (Vercel + Railway/Render) | Phase 9 prep | Deploy |
-| Confirm `deepseek-v4-flash` JSON mode / reasoning_effort params | Phase 5 | Model API nuances |
+| Item                                                            | When                      | Why                             |
+| --------------------------------------------------------------- | ------------------------- | ------------------------------- |
+| Install pnpm + enable Corepack                                  | Start of Phase 1          | Required monorepo tool          |
+| `create-next-app` with Next.js **16.x**                         | Phase 1                   | Confirm install path on Windows |
+| Local Postgres + Redis via Docker Compose                       | Phase 1–2                 | Persistence and rate limits     |
+| OKX Developer Portal credentials                                | Before Phase 7            | Facilitator client              |
+| DeepSeek API key                                                | Before Phase 5 live tests | Enrichment                      |
+| X Layer testnet faucet funds                                    | Phase 7                   | Safe payment dry-run            |
+| Domain + hosting accounts (Vercel + Railway/Render)             | Phase 9 prep              | Deploy                          |
+| Confirm `deepseek-v4-flash` JSON mode / reasoning_effort params | Phase 5                   | Model API nuances               |
 
 ---
 
@@ -173,14 +173,14 @@ ops dashboard, metrics, OPERATIONS.md, DEPLOYMENT.md, launch artifacts (internal
 
 ## 7. Root scripts target map
 
-| Script | Available after |
-|---|---|
-| `pnpm dev` / `dev:web` / `dev:api` | Phase 1 |
-| `pnpm lint` / `typecheck` / `build` | Phase 1 |
+| Script                                                      | Available after                       |
+| ----------------------------------------------------------- | ------------------------------------- |
+| `pnpm dev` / `dev:web` / `dev:api`                          | Phase 1                               |
+| `pnpm lint` / `typecheck` / `build`                         | Phase 1                               |
 | `pnpm test` / `test:unit` / `test:integration` / `test:e2e` | Phase 1 shell; real coverage Phase 3+ |
-| `pnpm test:public-copy` | Phase 1 (strategy exists in Phase 0) |
-| `pnpm db:generate` / `db:migrate` / `db:seed` | Phase 2 |
-| `pnpm format` | Phase 1 |
+| `pnpm test:public-copy`                                     | Phase 1 (strategy exists in Phase 0)  |
+| `pnpm db:generate` / `db:migrate` / `db:seed`               | Phase 2                               |
+| `pnpm format`                                               | Phase 1                               |
 
 **Phase 0 policy:** Do not add fake root scripts that print success. Phase 0 only adds a standalone Node public-copy checker that runs with `node` (no monorepo required).
 
@@ -188,13 +188,13 @@ ops dashboard, metrics, OPERATIONS.md, DEPLOYMENT.md, launch artifacts (internal
 
 ## 8. Testing strategy
 
-| Layer | Tool | Focus |
-|---|---|---|
-| Unit | Vitest | Guard, scoring, redaction, schemas |
-| Integration | Vitest + Supertest + fixtures | API, DB, Redis, mocked DeepSeek/x402 |
-| E2E | Playwright | Landing, form, report, badge, a11y basics |
-| Security | Dedicated suite | SSRF matrix from PRD §31.4 |
-| Public identity | `test:public-copy` | Forbidden competition language |
+| Layer           | Tool                          | Focus                                     |
+| --------------- | ----------------------------- | ----------------------------------------- |
+| Unit            | Vitest                        | Guard, scoring, redaction, schemas        |
+| Integration     | Vitest + Supertest + fixtures | API, DB, Redis, mocked DeepSeek/x402      |
+| E2E             | Playwright                    | Landing, form, report, badge, a11y basics |
+| Security        | Dedicated suite               | SSRF matrix from PRD §31.4                |
+| Public identity | `test:public-copy`            | Forbidden competition language            |
 
 Coverage targets per PRD: audit-engine high statement coverage; target-guard ~95% branch where practical.
 
@@ -202,13 +202,13 @@ Coverage targets per PRD: audit-engine high statement coverage; target-guard ~95
 
 ## 9. Rollback strategy
 
-| Layer | Rollback approach |
-|---|---|
-| Web (Vercel) | Redeploy previous deployment / git tag |
-| API (Railway/Render/Fly) | Redeploy previous image/commit; keep env vars |
-| Database | Forward-only Drizzle migrations; write reversible data jobs; backup before Phase 9 |
-| Feature flags | `X402_ENABLED`, `AI_ENRICHMENT_ENABLED`, audit kill switch |
-| Bad payment deploy | Disable paid mode; keep free preview + reports read-only if needed |
+| Layer                    | Rollback approach                                                                  |
+| ------------------------ | ---------------------------------------------------------------------------------- |
+| Web (Vercel)             | Redeploy previous deployment / git tag                                             |
+| API (Railway/Render/Fly) | Redeploy previous image/commit; keep env vars                                      |
+| Database                 | Forward-only Drizzle migrations; write reversible data jobs; backup before Phase 9 |
+| Feature flags            | `X402_ENABLED`, `AI_ENRICHMENT_ENABLED`, audit kill switch                         |
+| Bad payment deploy       | Disable paid mode; keep free preview + reports read-only if needed                 |
 
 Never run destructive DB drops in production without explicit operator approval.
 
@@ -226,18 +226,18 @@ Never run destructive DB drops in production without explicit operator approval.
 
 ## 11. Difficulty notes by phase
 
-| Phase | Why this difficulty |
-|---:|---|
-| 1 | Standard monorepo setup; Windows path/tooling friction possible |
-| 2 | Schema design must match scoring/report model carefully |
-| 3 | Security-critical; many IP edge cases |
-| 4 | Large check catalog + deterministic scoring |
-| 5 | Contained if Phase 4 solid; injection discipline required |
-| 6 | UX polish + a11y + identity copy under time pressure |
-| 7 | External SDK + credentials + real money path |
-| 8 | Breadth of ops features; can be MVP-thin |
-| 9 | Integration under real network conditions |
-| 10 | Non-code coordination; listing latency outside our control |
+| Phase | Why this difficulty                                             |
+| ----: | --------------------------------------------------------------- |
+|     1 | Standard monorepo setup; Windows path/tooling friction possible |
+|     2 | Schema design must match scoring/report model carefully         |
+|     3 | Security-critical; many IP edge cases                           |
+|     4 | Large check catalog + deterministic scoring                     |
+|     5 | Contained if Phase 4 solid; injection discipline required       |
+|     6 | UX polish + a11y + identity copy under time pressure            |
+|     7 | External SDK + credentials + real money path                    |
+|     8 | Breadth of ops features; can be MVP-thin                        |
+|     9 | Integration under real network conditions                       |
+|    10 | Non-code coordination; listing latency outside our control      |
 
 ---
 

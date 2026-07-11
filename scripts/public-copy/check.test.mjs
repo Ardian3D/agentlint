@@ -4,13 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import {
-  collectTargets,
-  isTextFile,
-  scanPublicCopy,
-  shouldExclude,
-  walk,
-} from "./check.mjs";
+import { collectTargets, isTextFile, scanPublicCopy, shouldExclude, walk } from "./check.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
@@ -73,10 +67,7 @@ test("scanPublicCopy passes on clean fixture tree", () => {
 test("scanPublicCopy fails when public surface contains forbidden term", () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "agentlint-public-copy-fail-"));
   try {
-    fs.writeFileSync(
-      path.join(tmp, "README.md"),
-      "AgentLint is a competition entry for judges.\n",
-    );
+    fs.writeFileSync(path.join(tmp, "README.md"), "AgentLint is a competition entry for judges.\n");
     const result = scanPublicCopy({
       rootDir: tmp,
       dictPath: path.join(__dirname, "forbidden-terms.json"),
@@ -86,8 +77,7 @@ test("scanPublicCopy fails when public surface contains forbidden term", () => {
     assert.ok(
       result.matches.some(
         (m) =>
-          m.term.toLowerCase().includes("competition") ||
-          m.term.toLowerCase().includes("judges"),
+          m.term.toLowerCase().includes("competition") || m.term.toLowerCase().includes("judges"),
       ),
     );
   } finally {

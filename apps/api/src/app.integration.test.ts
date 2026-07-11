@@ -13,7 +13,8 @@ import { createErrorHandler } from "./middleware/error-handler.js";
 const env = loadApiEnv({
   ...process.env,
   NODE_ENV: "test",
-  DATABASE_URL: process.env.DATABASE_URL ?? "postgresql://agentlint:agentlint@127.0.0.1:5432/agentlint",
+  DATABASE_URL:
+    process.env.DATABASE_URL ?? "postgresql://agentlint:agentlint@127.0.0.1:5432/agentlint",
   REDIS_URL: process.env.REDIS_URL ?? "redis://127.0.0.1:6379",
   PORT: "4000",
   LOG_LEVEL: "silent",

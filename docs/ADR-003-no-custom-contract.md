@@ -30,12 +30,12 @@ Optional on-chain report attestation (`IAuditAttestationRegistry` in PRD §18.5)
 
 ## Alternatives Considered
 
-| Alternative | Why rejected for MVP |
-|---|---|
-| Custom payment escrow contract | Reimplements what x402 + facilitator already provide; key management and audit burden |
-| On-chain score attestation registry | Nice-to-have for trust; not required for paid audits or marketplace listing |
-| Token / NFT / staking | Explicit non-goal; dilutes product focus |
-| Self-hosted payment verifier without OKX facilitator | Higher risk of settlement mismatch with OKX.AI agents |
+| Alternative                                          | Why rejected for MVP                                                                  |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Custom payment escrow contract                       | Reimplements what x402 + facilitator already provide; key management and audit burden |
+| On-chain score attestation registry                  | Nice-to-have for trust; not required for paid audits or marketplace listing           |
+| Token / NFT / staking                                | Explicit non-goal; dilutes product focus                                              |
+| Self-hosted payment verifier without OKX facilitator | Higher risk of settlement mismatch with OKX.AI agents                                 |
 
 ## Consequences
 
@@ -53,11 +53,11 @@ Optional on-chain report attestation (`IAuditAttestationRegistry` in PRD §18.5)
 
 ## Risks
 
-| Risk | Mitigation |
-|---|---|
-| Stakeholders request a contract “for demos” | Point to this ADR and PRD non-goals; use public report + badge for shareability |
-| Facilitator outage blocks paid path | Ops kill switch / clear error; free preview may remain available; health metrics |
-| Misunderstanding that AgentLint is “not on-chain enough” | Public docs explain x402 on X Layer as the payment rail |
+| Risk                                                     | Mitigation                                                                       |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Stakeholders request a contract “for demos”              | Point to this ADR and PRD non-goals; use public report + badge for shareability  |
+| Facilitator outage blocks paid path                      | Ops kill switch / clear error; free preview may remain available; health metrics |
+| Misunderstanding that AgentLint is “not on-chain enough” | Public docs explain x402 on X Layer as the payment rail                          |
 
 ## Status Rule
 

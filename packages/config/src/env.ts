@@ -1,14 +1,12 @@
 import { z } from "zod";
 
-const booleanFromString = z
-  .union([z.boolean(), z.string()])
-  .transform((value) => {
-    if (typeof value === "boolean") return value;
-    const normalized = value.trim().toLowerCase();
-    if (["1", "true", "yes", "on"].includes(normalized)) return true;
-    if (["0", "false", "no", "off", ""].includes(normalized)) return false;
-    throw new Error(`Invalid boolean value: ${value}`);
-  });
+const booleanFromString = z.union([z.boolean(), z.string()]).transform((value) => {
+  if (typeof value === "boolean") return value;
+  const normalized = value.trim().toLowerCase();
+  if (["1", "true", "yes", "on"].includes(normalized)) return true;
+  if (["0", "false", "no", "off", ""].includes(normalized)) return false;
+  throw new Error(`Invalid boolean value: ${value}`);
+});
 
 export const apiEnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -22,6 +20,12 @@ export const apiEnvSchema = z.object({
   CORS_ORIGINS: z.string().default("http://localhost:3000"),
   PUBLIC_PRODUCT_MODE: z.string().default("production"),
   X402_ENABLED: booleanFromString.default(false),
+  /** Optional until payment/token features are active; recommended in all environments. */
+  PERSISTENCE_HASH_SECRET: z.string().min(1).optional(),
+  DATABASE_POOL_MAX: z.coerce.number().int().positive().max(100).default(10),
+  DATABASE_IDLE_TIMEOUT_MS: z.coerce.number().int().nonnegative().default(10_000),
+  DATABASE_CONNECTION_TIMEOUT_MS: z.coerce.number().int().positive().default(5_000),
+  TEST_DATABASE_URL: z.string().optional(),
 });
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;

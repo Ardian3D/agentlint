@@ -4,13 +4,13 @@ This folder holds documentation intended for public product surfaces and deploym
 
 Planned contents (later phases):
 
-| Document | Purpose |
-|---|---|
-| `API.md` | A2MCP and public API contracts |
-| `SECURITY.md` | What AgentLint checks, what it does not, SSRF stance |
-| `PRIVACY.md` | Data retention and redaction |
-| `TERMS.md` | Terms of use |
-| `INTEGRATIONS.md` | OKX.AI, x402, X Layer integration guides |
+| Document          | Purpose                                              |
+| ----------------- | ---------------------------------------------------- |
+| `API.md`          | A2MCP and public API contracts                       |
+| `SECURITY.md`     | What AgentLint checks, what it does not, SSRF stance |
+| `PRIVACY.md`      | Data retention and redaction                         |
+| `TERMS.md`        | Terms of use                                         |
+| `INTEGRATIONS.md` | OKX.AI, x402, X Layer integration guides             |
 
 ## Rules
 
