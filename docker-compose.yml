@@ -1,0 +1,39 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: agentlint-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: agentlint
+      POSTGRES_PASSWORD: agentlint
+      POSTGRES_DB: agentlint
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - agentlint_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentlint -d agentlint"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    container_name: agentlint-redis
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - agentlint_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+volumes:
+  agentlint_pg_data:
+  agentlint_redis_data:

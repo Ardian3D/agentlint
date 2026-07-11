@@ -1,0 +1,51 @@
+import { loadApiEnv } from "@agentlint/config";
+import { createApp } from "./app.js";
+import { createDatabaseClient } from "./db.js";
+import { createLogger } from "./logger.js";
+import { createRedisClient } from "./redis.js";
+
+const env = loadApiEnv();
+const logger = createLogger(env.LOG_LEVEL);
+const db = createDatabaseClient(env.DATABASE_URL);
+const redis = createRedisClient(env.REDIS_URL);
+const app = createApp({ env, logger, db, redis, version: "0.1.0" });
+
+const server = app.listen(env.PORT, () => {
+  logger.info({ port: env.PORT }, "AgentLint API listening");
+});
+
+let shuttingDown = false;
+
+async function shutdown(signal: string) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logger.info({ signal }, "Shutting down AgentLint API");
+
+  const forceTimer = setTimeout(() => {
+    logger.error("Forced shutdown after timeout");
+    process.exit(1);
+  }, 10_000);
+  forceTimer.unref();
+
+  server.close(async (closeError) => {
+    if (closeError) {
+      logger.error({ err: closeError }, "Error closing HTTP server");
+    }
+
+    try {
+      await Promise.all([db.close(), redis.close()]);
+      logger.info("Connections closed");
+      process.exit(closeError ? 1 : 0);
+    } catch (error) {
+      logger.error({ err: error }, "Error during connection cleanup");
+      process.exit(1);
+    }
+  });
+}
+
+process.on("SIGINT", () => {
+  void shutdown("SIGINT");
+});
+process.on("SIGTERM", () => {
+  void shutdown("SIGTERM");
+});
