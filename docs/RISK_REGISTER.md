@@ -1,7 +1,7 @@
 ﻿# AgentLint Risk Register
 
-- **Version:** 1.1 (Phase 1)
-- **Date:** 2026-07-11 (updated Phase 1)
+- **Version:** 1.2 (Phase 3)
+- **Date:** 2026-07-12 (updated Phase 3 Target Safety Guard)
 - **Source:** PRD v1.1 Â§39 expanded for Phase 0 operations
 - **Owner model:** Component-level until a named operator is assigned
 
@@ -11,58 +11,63 @@ Probability and impact use: **Low | Medium | High | Critical**.
 
 ## R-001 SSRF via target URL
 
-| Field           | Detail                                                                                                                                                                                   |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Description** | Attackers submit URLs that resolve to internal networks, cloud metadata, or loopback, using AgentLint as a proxy.                                                                        |
-| **Probability** | Medium                                                                                                                                                                                   |
-| **Impact**      | Critical                                                                                                                                                                                 |
-| **Mitigation**  | Target safety guard (Phase 3): DNS validation, forbidden IP ranges, port 80/443 only, no credentials in URL, re-validate redirects, no request before validation. Release-blocking gate. |
-| **Detection**   | Security tests; metrics for blocked targets; alerts on repeated private-network attempts.                                                                                                |
-| **Owner**       | `packages/audit-engine` target-guard                                                                                                                                                     |
+| Field              | Detail                                                                                                                                                                                                                                        |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description**    | Attackers submit URLs that resolve to internal networks, cloud metadata, or loopback, using AgentLint as a proxy.                                                                                                                             |
+| **Probability**    | Medium                                                                                                                                                                                                                                        |
+| **Impact**         | Critical                                                                                                                                                                                                                                      |
+| **Mitigation**     | **Phase 3 implemented:** `TargetSafetyGuard` + `SafeHttpClient` — scheme/credential/port policy, IP classification, all-DNS validation, pin-to-public-IP connect, peer address check, manual redirects. Public audit route still not exposed. |
+| **Detection**      | `pnpm test:security`; guard error codes; future ops metrics on block rates.                                                                                                                                                                   |
+| **Owner**          | `packages/audit-engine` target-guard                                                                                                                                                                                                          |
+| **Phase 3 status** | Mitigated for library path; residual risk until Phase 4+ only uses this client for all outbound fetches.                                                                                                                                      |
 
 ## R-002 DNS rebinding
 
-| Field           | Detail                                                                                                                                                           |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Description** | Hostname first resolves to a public IP, then rebinds to a private IP on subsequent lookup or redirect.                                                           |
-| **Probability** | Medium                                                                                                                                                           |
-| **Impact**      | Critical                                                                                                                                                         |
-| **Mitigation**  | Resolve and validate all IPs before connect; re-resolve before each request and redirect; short DNS TTL cache; prefer connection hooks that verify peer address. |
-| **Detection**   | Dedicated security tests; logging of resolve-vs-connect mismatches.                                                                                              |
-| **Owner**       | target-guard / safe HTTP client                                                                                                                                  |
+| Field              | Detail                                                                                                                                                                    |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description**    | Hostname first resolves to a public IP, then rebinds to a private IP on subsequent lookup or redirect.                                                                    |
+| **Probability**    | Medium                                                                                                                                                                    |
+| **Impact**         | Critical                                                                                                                                                                  |
+| **Mitigation**     | **Phase 3 implemented:** re-resolve every hop; connect only to validated public IP with TLS SNI hostname; `remoteAddress` must match allowed set; mismatch → fail closed. |
+| **Detection**      | Unit tests for rebind + peer mismatch; `TARGET_DNS_REBINDING_DETECTED` / `TARGET_CONNECTION_ADDRESS_MISMATCH`.                                                            |
+| **Owner**          | target-guard / safe HTTP client                                                                                                                                           |
+| **Phase 3 status** | Mitigated with peer verification tests; no production private bypass flag.                                                                                                |
 
 ## R-003 Endpoint abuse / unauthorized scanning
 
-| Field           | Detail                                                                                                                                                                                               |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Description** | Attackers use AgentLint to probe third-party endpoints without consent at high volume.                                                                                                               |
-| **Probability** | Medium                                                                                                                                                                                               |
-| **Impact**      | High                                                                                                                                                                                                 |
-| **Mitigation**  | Passive public mode only; User-Agent identifies AgentLint; per-IP and per-target rate limits; daily host quotas; denylist; kill switch; ownership verification required for active tests (deferred). |
-| **Detection**   | Fan-out metrics; rate-limit hits; abuse reports.                                                                                                                                                     |
-| **Owner**       | API rate-limit middleware + ops dashboard                                                                                                                                                            |
+| Field              | Detail                                                                                                                                                                                    |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description**    | Attackers use AgentLint to probe third-party endpoints without consent at high volume.                                                                                                    |
+| **Probability**    | Medium                                                                                                                                                                                    |
+| **Impact**         | High                                                                                                                                                                                      |
+| **Mitigation**     | Guard enforces AgentLint User-Agent on safe client; passive public mode only (no public audit route yet). Rate limits / quotas remain Phase 7–8. Ownership-verified active mode deferred. |
+| **Detection**      | Fan-out metrics; rate-limit hits; abuse reports.                                                                                                                                          |
+| **Owner**          | API rate-limit middleware + ops dashboard                                                                                                                                                 |
+| **Phase 3 status** | Partial — network destination controls landed; volume abuse controls not yet.                                                                                                             |
 
 ## R-004 DDoS amplification
 
-| Field           | Detail                                                                                                                                        |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Description** | Many concurrent audit requests cause AgentLint to open many outbound connections, amplifying load against targets or exhausting our capacity. |
-| **Probability** | Medium                                                                                                                                        |
-| **Impact**      | High                                                                                                                                          |
-| **Mitigation**  | Global and per-host concurrency caps; max 3 samples; timeouts; payment gate for full audits; free-preview strict limits.                      |
-| **Detection**   | Outbound concurrency gauges; queue depth; latency SLOs.                                                                                       |
-| **Owner**       | audit orchestrator + Redis rate limits                                                                                                        |
+| Field              | Detail                                                                                                                                        |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description**    | Many concurrent audit requests cause AgentLint to open many outbound connections, amplifying load against targets or exhausting our capacity. |
+| **Probability**    | Medium                                                                                                                                        |
+| **Impact**         | High                                                                                                                                          |
+| **Mitigation**     | **Phase 3:** per-request timeouts + response size limits on safe client. Global/per-host concurrency and payment gates remain later phases.   |
+| **Detection**      | Outbound concurrency gauges; queue depth; latency SLOs.                                                                                       |
+| **Owner**          | audit orchestrator + Redis rate limits                                                                                                        |
+| **Phase 3 status** | Partial — timeout/size only.                                                                                                                  |
 
 ## R-005 Oversized response
 
-| Field           | Detail                                                                                                                    |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| **Description** | Target returns multi-GB or infinite stream responses, exhausting memory/disk.                                             |
-| **Probability** | Medium                                                                                                                    |
-| **Impact**      | High                                                                                                                      |
-| **Mitigation**  | Hard max response bytes (1 MB default); abort stream; reject compressed bombs with size limits; no full body persistence. |
-| **Detection**   | `TARGET_RESPONSE_TOO_LARGE` error rates; memory metrics.                                                                  |
-| **Owner**       | safe HTTP client                                                                                                          |
+| Field              | Detail                                                                                                                                                    |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description**    | Target returns multi-GB or infinite stream responses, exhausting memory/disk.                                                                             |
+| **Probability**    | Medium                                                                                                                                                    |
+| **Impact**         | High                                                                                                                                                      |
+| **Mitigation**     | **Phase 3 implemented:** `readBoundedBody` enforces `TARGET_MAX_RESPONSE_BYTES` (default 1 MiB); body timeouts; no full body persistence in this package. |
+| **Detection**      | `TARGET_RESPONSE_TOO_LARGE` unit tests; future metrics.                                                                                                   |
+| **Owner**          | safe HTTP client                                                                                                                                          |
+| **Phase 3 status** | Mitigated for safe-client path.                                                                                                                           |
 
 ## R-006 DeepSeek downtime
 
@@ -242,14 +247,15 @@ Probability and impact use: **Low | Medium | High | Critical**.
 
 ## R-022 Custom POST side effects
 
-| Field           | Detail                                                                                                       |
-| --------------- | ------------------------------------------------------------------------------------------------------------ |
-| **Description** | User-supplied POST body triggers state-changing actions on the target.                                       |
-| **Probability** | Medium                                                                                                       |
-| **Impact**      | High                                                                                                         |
-| **Mitigation**  | Clear safety notice; default GET; size limits; no automatic unsafe retries; passive mode only in public MVP. |
-| **Detection**   | Product copy + audit limitations list.                                                                       |
-| **Owner**       | product + orchestrator                                                                                       |
+| Field              | Detail                                                                                                                                                         |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description**    | User-supplied POST body triggers state-changing actions on the target.                                                                                         |
+| **Probability**    | Medium                                                                                                                                                         |
+| **Impact**         | High                                                                                                                                                           |
+| **Mitigation**     | **Phase 3:** safe client allowlists GET/POST only; body size cap; no automatic unsafe retries. Public UI notice still Phase 6. Default remains GET in product. |
+| **Detection**      | Product copy + audit limitations list.                                                                                                                         |
+| **Owner**          | product + orchestrator                                                                                                                                         |
+| **Phase 3 status** | Partial — method/body limits only.                                                                                                                             |
 
 ## R-023 Misrepresentation as security certification
 
@@ -273,14 +279,15 @@ Probability and impact use: **Low | Medium | High | Critical**.
 
 ## R-024 OpenAPI external reference SSRF
 
-| Field           | Detail                                                                                                                                                                                                                                                                                                                           |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Description** | OpenAPI or JSON Schema documents can contain `$ref` URLs. A naive parser that auto-fetches external references could turn AgentLint into an SSRF client against internal or metadata hosts.                                                                                                                                      |
-| **Probability** | Medium                                                                                                                                                                                                                                                                                                                           |
-| **Impact**      | Critical                                                                                                                                                                                                                                                                                                                         |
-| **Mitigation**  | Disable automatic external `$ref` resolution by default. Only fetch document roots that already passed the target safety guard. Reject or ignore remote `$ref` targets outside an allowlist. Never follow `$ref` to private networks, metadata IPs, or non-HTTP(S) schemes. Document this constraint for Phase 4 OpenAPI checks. |
-| **Detection**   | Parser unit tests with malicious external `$ref`; network egress metrics during schema parse; security test fixtures.                                                                                                                                                                                                            |
-| **Owner**       | `packages/audit-engine` docs/OpenAPI checks                                                                                                                                                                                                                                                                                      |
+| Field              | Detail                                                                                                                                                                                                                                  |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description**    | OpenAPI or JSON Schema documents can contain `$ref` URLs. A naive parser that auto-fetches external references could turn AgentLint into an SSRF client against internal or metadata hosts.                                             |
+| **Probability**    | Medium                                                                                                                                                                                                                                  |
+| **Impact**         | Critical                                                                                                                                                                                                                                |
+| **Mitigation**     | **Phase 3 implemented:** `assertOpenApiRefAllowed` / `assertOpenApiDocumentRefsSafe` deny `http(s)`, `file://`, and relative external refs; only same-document `#/` pointers allowed. Phase 4 must call this before any document fetch. |
+| **Detection**      | Unit tests with malicious external `$ref`; future egress metrics during schema parse.                                                                                                                                                   |
+| **Owner**          | `packages/audit-engine` openapi policy                                                                                                                                                                                                  |
+| **Phase 3 status** | Mitigated at policy layer (full OpenAPI parser still Phase 4).                                                                                                                                                                          |
 
 ## R-025 Persistent XSS through report evidence
 

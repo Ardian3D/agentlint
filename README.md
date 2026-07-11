@@ -19,7 +19,7 @@ Planned product capabilities:
 - Marketplace listing clarity feedback
 - Shareable report and badge
 
-**Current technical status:** Phase 2 data persistence foundation (schema, migrations, repositories). The audit engine, DeepSeek enrichment, and paid x402 routes are **not** available yet. Do not treat this repository as a production scanner until those phases ship.
+**Current technical status:** Phase 3 Target Safety Guard is implemented in `@agentlint/audit-engine` (SSRF controls, DNS/peer validation, safe HTTP foundation). Public audit endpoints, deterministic scoring, DeepSeek enrichment, and paid x402 routes are **not** available yet. Do not treat this repository as a production scanner until those phases ship and the target-safety release gate remains green.
 
 ## Monorepo structure
 
@@ -32,12 +32,13 @@ packages/
   config/              Zod environment validation
   database/            Drizzle schema, migrations, repositories
   ui/                  Design tokens and UI foundation
-  audit-engine/        Package shell only (no scanner yet)
+  audit-engine/        Target Safety Guard + safe HTTP (Phase 3)
 brand-assets/          Logo and brand assets
 docs/
   public/              Public product documentation
   internal/            Internal engineering docs (not public product surfaces)
   DATABASE.md          Persistence architecture
+  TARGET_SAFETY.md     SSRF / target guard documentation
 scripts/public-copy/   Public identity language scanner
 tests/                 Cross-cutting test notes
 ```
@@ -148,6 +149,7 @@ pnpm typecheck
 pnpm test
 pnpm test:unit
 pnpm test:integration
+pnpm test:security     # Target Safety Guard / SSRF suite
 pnpm test:public-copy
 pnpm format:check
 pnpm test:e2e          # requires Playwright browsers
@@ -177,11 +179,11 @@ Public surfaces must not include competition, award, or temporary-campaign frami
 
 ## Security warning
 
-- **No audit engine yet** — target safety guard, network scanning, and scoring are not implemented.
-- **No paid payment path** — x402 is not wired for production traffic.
-- **Do not point this stack at untrusted targets expecting protection** — SSRF controls arrive in a later phase.
-- **Do not deploy as a public scanner** until the target safety gate passes.
-- Persistence stores hashes of sensitive tokens, not raw secrets; still keep `PERSISTENCE_HASH_SECRET` private.
+- **Target Safety Guard (Phase 3)** is available as a library (`@agentlint/audit-engine`) with SSRF controls, DNS/peer checks, and a safe HTTP client foundation. See `docs/TARGET_SAFETY.md`.
+- **No public audit HTTP route yet** — callers must not expose unguarded outbound fetches.
+- **No deterministic scoring / DeepSeek / x402 payment path** in this phase.
+- **Do not deploy as a public scanner** until Phase 4+ product routes exclusively use the guard and the release gate remains green.
+- Persistence stores hashes of sensitive tokens, not raw secrets; keep `PERSISTENCE_HASH_SECRET` private.
 
 ## Integrations
 

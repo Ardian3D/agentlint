@@ -19,6 +19,7 @@
     "test:e2e": "pnpm --filter @agentlint/web test:e2e",
     "test:public-copy": "node scripts/public-copy/check.mjs",
     "test:public-copy:unit": "node --test scripts/public-copy/check.test.mjs",
+    "test:security": "pnpm --filter @agentlint/audit-engine test:security",
     "build": "turbo run build",
     "format": "prettier --write \"**/*.{ts,tsx,js,mjs,cjs,json,md,yml,yaml,css}\" --ignore-path .gitignore",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,cjs,json,md,yml,yaml,css}\" --ignore-path .gitignore",
