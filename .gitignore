@@ -1,0 +1,50 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+.next/
+.turbo/
+out/
+coverage/
+*.tsbuildinfo
+
+# Environment and secrets
+.env
+.env.local
+.env.*.local
+!.env.example
+*.pem
+*.key
+id_rsa*
+credentials.json
+service-account*.json
+
+# IDE and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Logs and temp
+logs/
+*.log
+tmp/
+temp/
+.cache/
+
+# Test artifacts
+playwright-report/
+test-results/
+.nyc_output/
+
+# Docker / local data
+docker-data/
+postgres-data/
+redis-data/
+
+# Optional object storage local mounts
+.storage/

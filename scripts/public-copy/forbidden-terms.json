@@ -1,0 +1,52 @@
+{
+  "$schema_comment": "Forbidden competition-language dictionary for public product surfaces.",
+  "version": 2,
+  "caseInsensitive": true,
+  "terms": [
+    "hackathon",
+    "hack-a-thon",
+    "genesis hackathon",
+    "built for genesis",
+    "built for a competition",
+    "competition entry",
+    "competition project",
+    "competition demo",
+    "submission project",
+    "award category",
+    "prize pool",
+    "prize-winning project",
+    "judges",
+    "demo for judges",
+    "project for judges",
+    "prototype for judges",
+    "campaign project",
+    "temporary campaign app",
+    "our hackathon project",
+    "for the judges"
+  ],
+  "phrasePatterns": [
+    "built for .+ hackathon",
+    "competes in the .+ category",
+    "hackathon (project|submission|entry)",
+    "award[- ]?(winning|category)",
+    "prize[- ]?winning"
+  ],
+  "excludePathSegments": [
+    "docs/internal",
+    "reports",
+    "submission-checklist",
+    "launch-notes/internal",
+    "scripts/public-copy",
+    "node_modules",
+    ".next",
+    "dist",
+    "coverage",
+    ".git",
+    "design-references"
+  ],
+  "notes": [
+    "Avoid bare word 'prize' alone if it causes large false positives outside competition framing.",
+    "User-submitted content quoted inside reports is out of scope for static scan.",
+    "Internal PRD and phase reports are excluded by path."
+  ]
+}
