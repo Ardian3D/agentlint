@@ -8,7 +8,7 @@
 | **Date**                | 2026-07-12                                                                                       |
 | **Local branch**        | `master`                                                                                         |
 | **Starting commit SHA** | `6b8d022e02a997d23c3fc22fbcff1000f9b71036` (`fix: finalize phase 1 infrastructure verification`) |
-| **Ending commit SHA**   | To be set after `feat: implement phase 2 data persistence`                                       |
+| **Ending commit SHA**   | `a3cc8dc1bf574875f66b7c93feca73e2cf483f4b` (`feat: implement phase 2 data persistence`)         |
 | **PRD version**         | 1.1 (`PRD_AGENTLINT.md`)                                                                         |
 | **Drizzle ORM**         | 0.44.x (`drizzle-orm@^0.44.2`, resolved 0.44.7)                                                  |
 | **Drizzle Kit**         | `^0.31.1`                                                                                        |
