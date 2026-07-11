@@ -29,9 +29,13 @@ async function main(): Promise<void> {
     throw new Error("DATABASE_URL is required for seed");
   }
 
+  if (!process.env.PERSISTENCE_HASH_SECRET?.trim()) {
+    throw new Error(
+      "PERSISTENCE_HASH_SECRET is required for seed. Set an explicit value in repository-root .env (see .env.example).",
+    );
+  }
   const hashSecret = assertSafeHashSecret({
-    secret: process.env.PERSISTENCE_HASH_SECRET ?? "agentlint-local-dev-persistence-hash-secret",
-    allowInsecureDevSecret: true,
+    secret: process.env.PERSISTENCE_HASH_SECRET,
     nodeEnv: process.env.NODE_ENV ?? "development",
   });
 

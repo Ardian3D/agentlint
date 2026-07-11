@@ -76,17 +76,17 @@ Production should inject configuration via the host platform — do not rely on 
 
 Key variables (see `.env.example` for the full list):
 
-| Variable                  | Required for local API | Description                                 |
-| ------------------------- | ---------------------- | ------------------------------------------- |
-| `DATABASE_URL`            | Yes                    | PostgreSQL connection string                |
-| `TEST_DATABASE_URL`       | For integration tests  | Isolated test DB (name must include `test`) |
-| `PERSISTENCE_HASH_SECRET` | Recommended            | HMAC secret for token/idempotency hashes    |
-| `REDIS_URL`               | Yes                    | Redis connection string                     |
-| `PORT`                    | No (default 4000)      | API listen port                             |
-| `CORS_ORIGINS`            | No                     | Comma-separated allowed origins             |
-| `WEB_BASE_URL`            | No                     | Public web base URL                         |
-| `API_BASE_URL`            | No                     | Public API base URL                         |
-| `LOG_LEVEL`               | No                     | Pino log level                              |
+| Variable                  | Required for local API                                                    | Description                                                                            |
+| ------------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `DATABASE_URL`            | Yes                                                                       | PostgreSQL connection string                                                           |
+| `TEST_DATABASE_URL`       | For integration tests                                                     | Isolated test DB (name must include `test`)                                            |
+| `PERSISTENCE_HASH_SECRET` | Required in production and whenever sensitive persistence hashing is used | HMAC secret for token/idempotency hashes (min 32 chars in production; no placeholders) |
+| `REDIS_URL`               | Yes                                                                       | Redis connection string                                                                |
+| `PORT`                    | No (default 4000)                                                         | API listen port                                                                        |
+| `CORS_ORIGINS`            | No                                                                        | Comma-separated allowed origins                                                        |
+| `WEB_BASE_URL`            | No                                                                        | Public web base URL                                                                    |
+| `API_BASE_URL`            | No                                                                        | Public API base URL                                                                    |
+| `LOG_LEVEL`               | No                                                                        | Pino log level                                                                         |
 
 Server-only secrets must never be prefixed with `NEXT_PUBLIC_`.
 

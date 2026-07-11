@@ -491,6 +491,7 @@ describe("persistence integration (PostgreSQL)", () => {
     });
     expect(pay.paymentReferenceHash).not.toContain("raw-payment");
     expect(pay.amount).toContain("0.01");
+    expect(typeof pay.amount).toBe("string");
 
     const enrichment = await ai.create({
       auditId: audit.id,
@@ -506,6 +507,54 @@ describe("persistence integration (PostgreSQL)", () => {
       properties: { source: "test" },
     });
     expect(event.eventName).toBe("audit.completed");
+  });
+
+  it("allows multiple payment events per audit (1:N) and rejects duplicate payment_reference_hash", async () => {
+    const { audit } = await createCompletedAudit("pay-multi");
+    const payments = new PaymentEventRepository(client.db, HASH_SECRET);
+
+    const first = await payments.create({
+      auditId: audit.id,
+      provider: "okx_x402",
+      network: "eip155:196",
+      asset: "USDT",
+      amount: "0.010000000000000000",
+      recipient: "0x0000000000000000000000000000000000000001",
+      paymentReference: "payment-ref-unique-1",
+      status: "pending",
+    });
+    const second = await payments.create({
+      auditId: audit.id,
+      provider: "okx_x402",
+      network: "eip155:196",
+      asset: "ETH",
+      amount: "0.001000000000000000",
+      recipient: "0x0000000000000000000000000000000000000001",
+      paymentReference: "payment-ref-unique-2",
+      status: "failed",
+    });
+
+    expect(first.id).not.toBe(second.id);
+    expect(first.auditId).toBe(audit.id);
+    expect(second.auditId).toBe(audit.id);
+
+    const listed = await client.db.execute(sql`
+      SELECT count(*)::int AS c FROM payment_events WHERE audit_id = ${audit.id}
+    `);
+    expect(Number((listed.rows[0] as { c: number }).c)).toBe(2);
+
+    await expect(
+      payments.create({
+        auditId: audit.id,
+        provider: "okx_x402",
+        network: "eip155:196",
+        asset: "USDT",
+        amount: "0.010000000000000000",
+        recipient: "0x0000000000000000000000000000000000000001",
+        paymentReference: "payment-ref-unique-1",
+        status: "pending",
+      }),
+    ).rejects.toMatchObject({ code: DomainErrorCode.DUPLICATE_PAYMENT_REFERENCE });
   });
 
   it("rolls back transaction when a child insert fails", async () => {

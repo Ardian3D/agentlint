@@ -8,7 +8,7 @@
 | **Date**                | 2026-07-12                                                                                       |
 | **Local branch**        | `master`                                                                                         |
 | **Starting commit SHA** | `6b8d022e02a997d23c3fc22fbcff1000f9b71036` (`fix: finalize phase 1 infrastructure verification`) |
-| **Ending commit SHA**   | `a3cc8dc1bf574875f66b7c93feca73e2cf483f4b` (`feat: implement phase 2 data persistence`)         |
+| **Ending commit SHA**   | `a3cc8dc1bf574875f66b7c93feca73e2cf483f4b` (`feat: implement phase 2 data persistence`)          |
 | **PRD version**         | 1.1 (`PRD_AGENTLINT.md`)                                                                         |
 | **Drizzle ORM**         | 0.44.x (`drizzle-orm@^0.44.2`, resolved 0.44.7)                                                  |
 | **Drizzle Kit**         | `^0.31.1`                                                                                        |
@@ -155,15 +155,15 @@ No full bodies, raw secrets, raw idempotency keys, raw payment proofs, raw badge
 
 ## 13. Environment Variables
 
-| Variable                         | Required               | Secret            | Description                         |
-| -------------------------------- | ---------------------- | ----------------- | ----------------------------------- |
-| `DATABASE_URL`                   | Yes (API/migrate/seed) | Yes (credentials) | Primary PostgreSQL URL              |
-| `TEST_DATABASE_URL`              | Integration tests      | Yes               | Isolated test DB (`agentlint_test`) |
-| `PERSISTENCE_HASH_SECRET`        | Recommended            | Yes               | HMAC secret for sensitive hashes    |
-| `DATABASE_POOL_MAX`              | No                     | No                | Pool size (default 10)              |
-| `DATABASE_IDLE_TIMEOUT_MS`       | No                     | No                | Idle timeout                        |
-| `DATABASE_CONNECTION_TIMEOUT_MS` | No                     | No                | Connect timeout                     |
-| `REDIS_URL`                      | Yes (API readiness)    | Context-dependent | Unchanged from Phase 1              |
+| Variable                         | Required                                                                  | Secret            | Description                                             |
+| -------------------------------- | ------------------------------------------------------------------------- | ----------------- | ------------------------------------------------------- |
+| `DATABASE_URL`                   | Yes (API/migrate/seed)                                                    | Yes (credentials) | Primary PostgreSQL URL                                  |
+| `TEST_DATABASE_URL`              | Integration tests                                                         | Yes               | Isolated test DB (`agentlint_test`)                     |
+| `PERSISTENCE_HASH_SECRET`        | Required in production and whenever sensitive persistence hashing is used | Yes               | HMAC secret for sensitive hashes (min 32 in production) |
+| `DATABASE_POOL_MAX`              | No                                                                        | No                | Pool size (default 10)                                  |
+| `DATABASE_IDLE_TIMEOUT_MS`       | No                                                                        | No                | Idle timeout                                            |
+| `DATABASE_CONNECTION_TIMEOUT_MS` | No                                                                        | No                | Connect timeout                                         |
+| `REDIS_URL`                      | Yes (API readiness)                                                       | Context-dependent | Unchanged from Phase 1                                  |
 
 ## 14. Security and Privacy Review
 
@@ -314,3 +314,118 @@ Open for later phases:
 ## 24. Recommended Next Phase
 
 **Phase 3: Target Safety Guard** — database contracts are in place; next blocking step for safe scanning is SSRF/target validation before any outbound audit traffic.
+
+---
+
+# Phase 2 Final Hardening Patch
+
+## Patch status
+
+| Field           | Value                                                                                        |
+| --------------- | -------------------------------------------------------------------------------------------- |
+| **Status**      | Completed                                                                                    |
+| **Date**        | 2026-07-12                                                                                   |
+| **Base commit** | `a3cc8dc` / report note `ab09cea`                                                            |
+| **Scope**       | Fail-closed Drizzle config, payment 1:N docs/relations, production hash-secret policy, tests |
+| **Phase 3**     | **Not started**                                                                              |
+
+## 1. Drizzle fail-closed configuration
+
+- Removed silent fallback `postgresql://agentlint:agentlint@127.0.0.1:5432/agentlint` from `packages/database/drizzle.config.ts`.
+- Config calls `loadRootEnvFile()` from `@agentlint/config` (hosting/shell env still wins).
+- Missing `DATABASE_URL` throws a clear error; URL is never logged.
+- Shared helper `requireDatabaseUrl` used by `db:migrate` (and unit-tested).
+- `pnpm db:generate` / `db:migrate` / `db:seed` / `db:studio` continue to work when `.env` or env provides `DATABASE_URL`.
+
+## 2. Payment event cardinality
+
+- Documented and modeled as **Audit 1 → N Payment Events** (`AUDITS ||--o{ PAYMENT_EVENTS : has`).
+- Drizzle `relations.ts` defines `paymentEvents: many(paymentEvents)`.
+- Integration test: multiple payment events per audit + duplicate `payment_reference_hash` rejected.
+- No x402/payment routes implemented.
+
+## 3. Production hash-secret policy
+
+- `assertPersistenceHashSecret` in `@agentlint/config`:
+  - **Production:** required, ≥32 characters, rejects placeholders and development-only values.
+  - **Development:** required non-empty; explicit local secret from `.env.example` allowed; safe warning without printing secret.
+  - **Test:** required explicit test secret; weak placeholders rejected.
+- Secrets are **not** randomly generated per startup.
+- `loadApiEnv` always validates and returns a non-optional `PERSISTENCE_HASH_SECRET`.
+- `/ready` config checks include hash-secret validity (detail only: configured / invalid_or_missing).
+- Docs/README/`.env.example` status: **Required in production and whenever sensitive persistence hashing is used.**
+
+## 4. Schema verification (implementation audit)
+
+| Check                                           | Result                                   |
+| ----------------------------------------------- | ---------------------------------------- |
+| `audits.idempotency_key_hash` partial unique    | Present in schema + migration            |
+| `reports.audit_id` unique                       | Present                                  |
+| `reports.public_slug` unique                    | Present                                  |
+| `payment_reference_hash` partial unique         | Present                                  |
+| Score 0–100 check                               | Present                                  |
+| Non-negative duration/bytes/penalty/tokens/cost | Present                                  |
+| FK delete policy vs ADR-004                     | Present (payment RESTRICT, etc.)         |
+| Payment amount numeric (not JS float)           | `numeric(36,18)` + string at boundary    |
+| Report JSON general update                      | **Not exposed** (visibility-only update) |
+| Raw tokens stored                               | **No** (hashes only)                     |
+
+No destructive migration required for this patch (relations/docs/config only; no table drops).
+
+## 5. Tests added/updated
+
+| Suite                               | Coverage                                            |
+| ----------------------------------- | --------------------------------------------------- |
+| `require-database-url.unit.test.ts` | Fail-closed missing `DATABASE_URL`                  |
+| `persistence-hash-secret.test.ts`   | Prod/dev/test secret rules                          |
+| `env.test.ts`                       | Production missing/placeholder secret; local/dev OK |
+| `hashing.unit.test.ts`              | Align with production min length                    |
+| `persistence.integration.test.ts`   | Multi payment events + duplicate reference hash     |
+| `app.integration.test.ts`           | Supplies test `PERSISTENCE_HASH_SECRET`             |
+
+## 6. Files changed (hardening)
+
+| File                                                            | Change                                         |
+| --------------------------------------------------------------- | ---------------------------------------------- |
+| `packages/database/drizzle.config.ts`                           | Fail-closed `DATABASE_URL` + `loadRootEnvFile` |
+| `packages/database/src/utils/require-database-url.ts`           | Shared fail-closed helper                      |
+| `packages/database/src/utils/require-database-url.unit.test.ts` | Unit tests                                     |
+| `packages/database/src/migrate.ts`                              | Uses `requireDatabaseUrl`                      |
+| `packages/database/src/seed.ts`                                 | Requires env secret (no silent default string) |
+| `packages/database/src/schema/relations.ts`                     | Explicit 1:N payment relations                 |
+| `packages/database/src/schema/payment-events.ts`                | Cardinality comments                           |
+| `packages/database/src/schema/index.ts`                         | Export relations                               |
+| `packages/database/src/utils/hashing.ts`                        | Delegates to config secret policy              |
+| `packages/database/src/persistence.integration.test.ts`         | Multi-payment tests                            |
+| `packages/config/src/persistence-hash-secret.ts`                | Secret policy module                           |
+| `packages/config/src/persistence-hash-secret.test.ts`           | Unit tests                                     |
+| `packages/config/src/env.ts`                                    | Enforce secret on load; ready checks           |
+| `packages/config/src/env.test.ts`                               | Production/dev/test cases                      |
+| `packages/config/src/index.ts`                                  | Exports                                        |
+| `apps/api/src/app.integration.test.ts`                          | Test secret                                    |
+| `docs/DATABASE.md`                                              | ERD 1:N, secret policy, drizzle fail-closed    |
+| `docs/ADR-004-delete-and-retention-policy.md`                   | Payment 1:N note                               |
+| `.env.example`                                                  | Required-in-production wording                 |
+| `README.md`                                                     | Env table status                               |
+| `reports/PHASE_2_REPORT.md`                                     | This hardening section                         |
+
+## 7. Exact command results (hardening validation)
+
+| Command                 | Exit Code | Result                                                        |
+| ----------------------- | --------: | ------------------------------------------------------------- |
+| `pnpm db:generate`      |         0 | Fail-closed config loads; no schema changes                   |
+| `pnpm db:migrate`       |         0 | Already applied; no destructive migration                     |
+| `pnpm db:seed` ×2       |         0 | Idempotent skip (marker found) both runs                      |
+| `pnpm lint`             |         0 | Pass                                                          |
+| `pnpm typecheck`        |         0 | Pass                                                          |
+| `pnpm test`             |         0 | Pass (database 32; config 24; shared 13; api 4; …)            |
+| `pnpm test:unit`        |         0 | Database unit 21; config 24                                   |
+| `pnpm test:integration` |         0 | Database integration 11                                       |
+| `pnpm test:public-copy` |         0 | PASS                                                          |
+| `pnpm format:check`     |         0 | Pass                                                          |
+| `pnpm build`            |         0 | Pass                                                          |
+| Docker Postgres/Redis   |   healthy | Up                                                            |
+| `GET /health`           |  HTTP 200 | `status: ok`                                                  |
+| `GET /ready`            |  HTTP 200 | `status: ready` (postgres + redis + config incl. hash secret) |
+| Git remote / push       |       n/a | **None** / **not performed**                                  |
+| Phase 3 work            |       n/a | **Not started**                                               |

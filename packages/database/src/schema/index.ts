@@ -8,6 +8,7 @@ export * from "./payment-events.js";
 export * from "./ai-enrichments.js";
 export * from "./ownership-challenges.js";
 export * from "./usage-events.js";
+export * from "./relations.js";
 
 import { auditTargets } from "./audit-targets.js";
 import { audits } from "./audits.js";
@@ -18,8 +19,9 @@ import { paymentEvents } from "./payment-events.js";
 import { aiEnrichments } from "./ai-enrichments.js";
 import { ownershipChallenges } from "./ownership-challenges.js";
 import { usageEvents } from "./usage-events.js";
+import * as relations from "./relations.js";
 
-/** Schema object for Drizzle client typing. */
+/** Schema object for Drizzle client typing (tables + relations). */
 export const schema = {
   auditTargets,
   audits,
@@ -30,4 +32,5 @@ export const schema = {
   aiEnrichments,
   ownershipChallenges,
   usageEvents,
+  ...relations,
 };

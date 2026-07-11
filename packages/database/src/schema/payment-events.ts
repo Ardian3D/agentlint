@@ -5,8 +5,10 @@ import { paymentStatusEnum } from "./enums.js";
 
 /**
  * Payment ledger rows for Phase 7.
+ * Cardinality: Audit 1 → N Payment Events (lifecycle history: pending → verified → settled, etc.).
  * RESTRICT delete from audits so financial history is not casually removed.
  * Amount is numeric/decimal (string at the driver boundary), never JS float math.
+ * payment_reference_hash is unique when present (partial unique index).
  */
 export const paymentEvents = pgTable(
   "payment_events",

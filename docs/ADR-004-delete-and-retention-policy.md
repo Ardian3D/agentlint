@@ -13,16 +13,20 @@ AgentLint stores audits, findings, reports, payment metadata, AI enrichment meta
 
 ### Foreign key delete actions
 
-| Parent          | Child                  | ON DELETE    |
-| --------------- | ---------------------- | ------------ |
-| `audit_targets` | `audits`               | **RESTRICT** |
-| `audit_targets` | `ownership_challenges` | **CASCADE**  |
-| `audits`        | `audit_runs`           | **CASCADE**  |
-| `audits`        | `findings`             | **CASCADE**  |
-| `audits`        | `reports`              | **CASCADE**  |
-| `audits`        | `ai_enrichments`       | **CASCADE**  |
-| `audits`        | `usage_events`         | **SET NULL** |
-| `audits`        | `payment_events`       | **RESTRICT** |
+| Parent          | Child                  | ON DELETE                                                        |
+| --------------- | ---------------------- | ---------------------------------------------------------------- |
+| `audit_targets` | `audits`               | **RESTRICT**                                                     |
+| `audit_targets` | `ownership_challenges` | **CASCADE**                                                      |
+| `audits`        | `audit_runs`           | **CASCADE**                                                      |
+| `audits`        | `findings`             | **CASCADE**                                                      |
+| `audits`        | `reports`              | **CASCADE**                                                      |
+| `audits`        | `ai_enrichments`       | **CASCADE**                                                      |
+| `audits`        | `usage_events`         | **SET NULL**                                                     |
+| `audits`        | `payment_events`       | **RESTRICT** (Audit **1 → N** payment events; financial history) |
+
+### Payment event cardinality
+
+`payment_events` is a **ledger of payment lifecycle rows** for an audit (pending, verified, settled, failed, not_required, refunded). An audit may have **zero or many** payment events. This is **not** a 1:1 relation.
 
 ### Product repository policy
 

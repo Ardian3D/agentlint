@@ -138,6 +138,8 @@ describe("findMonorepoRoot / loadRootEnvFile", () => {
         "NODE_ENV=development",
         "DATABASE_URL=postgresql://agentlint:agentlint@localhost:5432/agentlint",
         "REDIS_URL=redis://localhost:6379",
+        "PERSISTENCE_HASH_SECRET=agentlint-local-dev-persistence-hash-secret",
+        "LOG_LEVEL=silent",
       ].join("\n"),
     );
 
@@ -149,5 +151,6 @@ describe("findMonorepoRoot / loadRootEnvFile", () => {
     expect(env.DATABASE_URL).toContain("postgresql://");
     expect(env.REDIS_URL).toContain("redis://");
     expect(env.PORT).toBe(4000);
+    expect(env.PERSISTENCE_HASH_SECRET).toBe("agentlint-local-dev-persistence-hash-secret");
   });
 });

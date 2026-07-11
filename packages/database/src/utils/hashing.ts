@@ -1,51 +1,26 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-
-const UNSAFE_DEFAULT_SECRETS = new Set([
-  "",
-  "change-me",
-  "changeme",
-  "secret",
-  "dev-secret",
-  "persistence-hash-secret-change-me",
-  "agentlint-dev-persistence-hash-secret",
-]);
+import { assertPersistenceHashSecret, type NodeEnvName } from "@agentlint/config";
 
 export type HashSecretConfig = {
   secret: string;
+  /** @deprecated Prefer nodeEnv + assertPersistenceHashSecret rules. Kept for call-site clarity. */
   allowInsecureDevSecret?: boolean;
   nodeEnv?: string;
 };
 
 /**
  * Validate PERSISTENCE_HASH_SECRET.
- * Production (and any non-dev/test without allow flag) rejects known-insecure defaults.
+ * Production requires ≥32 chars and rejects placeholders / development-only values.
+ * Never generates a random secret per process (must be stable across restarts).
  */
 export function assertSafeHashSecret(config: HashSecretConfig): string {
-  const secret = config.secret;
-  const nodeEnv = config.nodeEnv ?? process.env.NODE_ENV ?? "development";
-  const isProd = nodeEnv === "production";
-  const insecure = UNSAFE_DEFAULT_SECRETS.has(secret) || secret.length < 16;
+  const nodeEnv = (config.nodeEnv ?? process.env.NODE_ENV ?? "development") as NodeEnvName;
+  const env: NodeEnvName =
+    nodeEnv === "production" || nodeEnv === "test" || nodeEnv === "development"
+      ? nodeEnv
+      : "development";
 
-  if (isProd && insecure) {
-    throw new Error(
-      "PERSISTENCE_HASH_SECRET is missing or uses an insecure default; refuse to start in production",
-    );
-  }
-
-  if (
-    insecure &&
-    !config.allowInsecureDevSecret &&
-    nodeEnv !== "test" &&
-    nodeEnv !== "development"
-  ) {
-    throw new Error("PERSISTENCE_HASH_SECRET is insecure for this environment");
-  }
-
-  if (!secret) {
-    throw new Error("PERSISTENCE_HASH_SECRET is required");
-  }
-
-  return secret;
+  return assertPersistenceHashSecret(config.secret, env).secret;
 }
 
 /** Deterministic SHA-256 hex digest for deduplication of normalized content. */

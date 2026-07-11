@@ -16,6 +16,8 @@ const env = loadApiEnv({
   DATABASE_URL:
     process.env.DATABASE_URL ?? "postgresql://agentlint:agentlint@127.0.0.1:5432/agentlint",
   REDIS_URL: process.env.REDIS_URL ?? "redis://127.0.0.1:6379",
+  PERSISTENCE_HASH_SECRET:
+    process.env.PERSISTENCE_HASH_SECRET ?? "test-persistence-hash-secret-value",
   PORT: "4000",
   LOG_LEVEL: "silent",
 });

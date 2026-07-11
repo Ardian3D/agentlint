@@ -57,3 +57,4 @@ export {
   requireSafeTestDatabaseUrl,
   parseDatabaseUrl,
 } from "./utils/test-database-safety.js";
+export { requireDatabaseUrl, MissingDatabaseUrlError } from "./utils/require-database-url.js";

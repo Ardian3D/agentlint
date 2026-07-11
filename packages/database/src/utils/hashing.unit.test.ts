@@ -37,15 +37,30 @@ describe("hashing", () => {
   });
 
   it("rejects insecure secrets in production", () => {
-    expect(() => assertSafeHashSecret({ secret: "change-me", nodeEnv: "production" })).toThrow(
-      /insecure|refuse/i,
-    );
+    expect(() => assertSafeHashSecret({ secret: "change-me", nodeEnv: "production" })).toThrow();
+    expect(() =>
+      assertSafeHashSecret({
+        secret: "agentlint-local-dev-persistence-hash-secret",
+        nodeEnv: "production",
+      }),
+    ).toThrow(/placeholder|development-only|refuse/i);
+  });
+
+  it("accepts explicit local development secret", () => {
     expect(
       assertSafeHashSecret({
         secret: "agentlint-local-dev-persistence-hash-secret",
         nodeEnv: "development",
-        allowInsecureDevSecret: true,
       }),
-    ).toBeTruthy();
+    ).toBe("agentlint-local-dev-persistence-hash-secret");
+  });
+
+  it("requires at least 32 characters in production", () => {
+    expect(() =>
+      assertSafeHashSecret({
+        secret: "only-twenty-four-chars-ok!",
+        nodeEnv: "production",
+      }),
+    ).toThrow(/at least 32/i);
   });
 });

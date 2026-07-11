@@ -15,7 +15,7 @@ erDiagram
     AUDITS ||--o{ AUDIT_RUNS : contains
     AUDITS ||--o{ FINDINGS : produces
     AUDITS ||--|| REPORTS : generates
-    AUDITS ||--o| PAYMENT_EVENTS : paid_by
+    AUDITS ||--o{ PAYMENT_EVENTS : has
     AUDITS ||--o{ USAGE_EVENTS : emits
     AUDIT_TARGETS ||--o{ OWNERSHIP_CHALLENGES : verifies
     AUDITS ||--o| AI_ENRICHMENTS : enriched_by
@@ -158,7 +158,7 @@ erDiagram
 | `audit_runs`           | Sample request **metadata only** (zero-based `sample_index`) |
 | `findings`             | Stable `finding_key` per audit                               |
 | `reports`              | One finalized immutable JSON snapshot per audit              |
-| `payment_events`       | Payment ledger stubs for Phase 7                             |
+| `payment_events`       | Payment ledger history for Phase 7 (**Audit 1 → N** events)  |
 | `ai_enrichments`       | One enrichment metadata row per audit (MVP)                  |
 | `ownership_challenges` | Future ownership verification tokens (hashed)                |
 | `usage_events`         | Bounded product analytics events                             |
@@ -236,6 +236,20 @@ Redis locks are **not** implemented in Phase 2.
 | Public slug / raw tokens                                         | `crypto.randomBytes` (base64url)           |
 
 Never log raw inputs while hashing. Never store raw keys/tokens/payment proofs.
+
+### `PERSISTENCE_HASH_SECRET` policy
+
+| Environment     | Rule                                                                                                              |
+| --------------- | ----------------------------------------------------------------------------------------------------------------- |
+| **Production**  | **Required.** Minimum 32 characters. Placeholders and development-only values rejected. Startup fails if invalid. |
+| **Development** | Required and must not be empty. Explicit local secret from `.env.example` is allowed (not valid for production).  |
+| **Test**        | Required explicit test-only secret. Weak placeholders rejected.                                                   |
+
+Required in production and whenever sensitive persistence hashing is used. Secrets are **not** auto-generated at process startup (must be stable across restarts).
+
+### Drizzle Kit fail-closed config
+
+`packages/database/drizzle.config.ts` loads the repository-root `.env` via `@agentlint/config` (`loadRootEnvFile`) and **requires** `DATABASE_URL`. There is no hard-coded connection string fallback. Hosting/shell environment variables still take priority over `.env`.
 
 ## Public slug strategy
 

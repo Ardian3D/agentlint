@@ -5,6 +5,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
 import { loadRootEnvFile } from "@agentlint/config";
+import { requireDatabaseUrl } from "./utils/require-database-url.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -25,10 +26,7 @@ function resolveMigrationsFolder(): string {
 
 async function main(): Promise<void> {
   loadRootEnvFile();
-  const databaseUrl = process.env.DATABASE_URL;
-  if (!databaseUrl) {
-    throw new Error("DATABASE_URL is required for migrations");
-  }
+  const databaseUrl = requireDatabaseUrl(process.env, { context: "db:migrate" });
 
   const migrationsFolder = resolveMigrationsFolder();
   const journalPath = join(migrationsFolder, "meta", "_journal.json");

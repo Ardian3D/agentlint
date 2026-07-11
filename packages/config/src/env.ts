@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { assertPersistenceHashSecret, type NodeEnvName } from "./persistence-hash-secret.js";
 
 const booleanFromString = z.union([z.boolean(), z.string()]).transform((value) => {
   if (typeof value === "boolean") return value;
@@ -20,15 +21,22 @@ export const apiEnvSchema = z.object({
   CORS_ORIGINS: z.string().default("http://localhost:3000"),
   PUBLIC_PRODUCT_MODE: z.string().default("production"),
   X402_ENABLED: booleanFromString.default(false),
-  /** Optional until payment/token features are active; recommended in all environments. */
-  PERSISTENCE_HASH_SECRET: z.string().min(1).optional(),
+  /**
+   * Required in production and whenever sensitive persistence hashing is used
+   * (idempotency keys, badge tokens, ownership tokens, payment references).
+   * Validated by assertPersistenceHashSecret after parse.
+   */
+  PERSISTENCE_HASH_SECRET: z.string().optional(),
   DATABASE_POOL_MAX: z.coerce.number().int().positive().max(100).default(10),
   DATABASE_IDLE_TIMEOUT_MS: z.coerce.number().int().nonnegative().default(10_000),
   DATABASE_CONNECTION_TIMEOUT_MS: z.coerce.number().int().positive().default(5_000),
   TEST_DATABASE_URL: z.string().optional(),
 });
 
-export type ApiEnv = z.infer<typeof apiEnvSchema>;
+export type ApiEnv = z.infer<typeof apiEnvSchema> & {
+  /** Always present after loadApiEnv validation. */
+  PERSISTENCE_HASH_SECRET: string;
+};
 
 export const webPublicEnvSchema = z.object({
   NEXT_PUBLIC_APP_NAME: z.string().default("AgentLint"),
@@ -45,7 +53,19 @@ export function loadApiEnv(source: NodeJS.ProcessEnv = process.env): ApiEnv {
       .join("; ");
     throw new Error(`Invalid API environment configuration: ${details}`);
   }
-  return parsed.data;
+
+  const nodeEnv = parsed.data.NODE_ENV as NodeEnvName;
+  const hashResult = assertPersistenceHashSecret(parsed.data.PERSISTENCE_HASH_SECRET, nodeEnv);
+
+  if (hashResult.warning && nodeEnv === "development" && source.LOG_LEVEL !== "silent") {
+    // Safe warning only — never print the secret.
+    console.warn(`[agentlint/config] ${hashResult.warning}`);
+  }
+
+  return {
+    ...parsed.data,
+    PERSISTENCE_HASH_SECRET: hashResult.secret,
+  };
 }
 
 export function loadWebPublicEnv(source: NodeJS.ProcessEnv = process.env): WebPublicEnv {
@@ -59,10 +79,23 @@ export function loadWebPublicEnv(source: NodeJS.ProcessEnv = process.env): WebPu
   return parsed.data;
 }
 
-export function getRequiredConfigStatus(env: Pick<ApiEnv, "DATABASE_URL" | "REDIS_URL" | "PORT">): {
+export function getRequiredConfigStatus(
+  env: Pick<ApiEnv, "DATABASE_URL" | "REDIS_URL" | "PORT" | "PERSISTENCE_HASH_SECRET" | "NODE_ENV">,
+): {
   ok: boolean;
   checks: { name: string; ok: boolean; detail: string }[];
 } {
+  let hashOk = false;
+  let hashDetail = "missing";
+  try {
+    assertPersistenceHashSecret(env.PERSISTENCE_HASH_SECRET, env.NODE_ENV ?? "development");
+    hashOk = true;
+    hashDetail = "configured";
+  } catch {
+    hashOk = false;
+    hashDetail = "invalid_or_missing";
+  }
+
   const checks = [
     {
       name: "DATABASE_URL",
@@ -78,6 +111,11 @@ export function getRequiredConfigStatus(env: Pick<ApiEnv, "DATABASE_URL" | "REDI
       name: "PORT",
       ok: Number.isFinite(env.PORT) && env.PORT > 0,
       detail: Number.isFinite(env.PORT) ? String(env.PORT) : "invalid",
+    },
+    {
+      name: "PERSISTENCE_HASH_SECRET",
+      ok: hashOk,
+      detail: hashDetail,
     },
   ];
 
