@@ -7,7 +7,7 @@
 | **Status**               | **Completed** (peer-address verification implemented and unit-tested) |
 | **Date**                 | 2026-07-12                                                            |
 | **Starting commit SHA**  | `b6caf1c9555391651adffecb452326881cbc12b5`                            |
-| **Ending commit SHA**    | _(set after phase commit)_                                            |
+| **Ending commit SHA**    | `33ecb99ad0a2e9b31458906cb008ae921920303f`                            |
 | **Node version**         | 22.x (engines `>=20.9.0 <23`)                                         |
 | **Audit-engine version** | `0.1.0` (package phase marker = 3)                                    |
 | **Local branch**         | `master`                                                              |
