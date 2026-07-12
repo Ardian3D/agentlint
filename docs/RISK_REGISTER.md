@@ -1,7 +1,7 @@
 ﻿# AgentLint Risk Register
 
-- **Version:** 1.6 (Phase 5 product-owner AI review accepted; Phase 6 UX notes)
-- **Date:** 2026-07-13 (Phase 5 manual AI sign-off)
+- **Version:** 1.7 (Phase 6 web product + public reports implemented; manual web review pending)
+- **Date:** 2026-07-13 (Phase 6 automated validation)
 - **Source:** PRD v1.1 §39 expanded for Phase 0 operations
 - **Owner model:** Component-level until a named operator is assigned
 
@@ -36,15 +36,16 @@ Probability and impact use: **Low | Medium | High | Critical**.
 
 ## R-003 Endpoint abuse / unauthorized scanning
 
-| Field              | Detail                                                                                                                                                                                    |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Description**    | Attackers use AgentLint to probe third-party endpoints without consent at high volume.                                                                                                    |
-| **Probability**    | Medium                                                                                                                                                                                    |
-| **Impact**         | High                                                                                                                                                                                      |
-| **Mitigation**     | Guard enforces AgentLint User-Agent on safe client; passive public mode only (no public audit route yet). Rate limits / quotas remain Phase 7–8. Ownership-verified active mode deferred. |
-| **Detection**      | Fan-out metrics; rate-limit hits; abuse reports.                                                                                                                                          |
-| **Owner**          | API rate-limit middleware + ops dashboard                                                                                                                                                 |
-| **Phase 3 status** | Partial — network destination controls landed; volume abuse controls not yet.                                                                                                             |
+| Field              | Detail                                                                                                                                                                                                                                                                                               |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description**    | Attackers use AgentLint to probe third-party endpoints without consent at high volume.                                                                                                                                                                                                               |
+| **Probability**    | Medium                                                                                                                                                                                                                                                                                               |
+| **Impact**         | High                                                                                                                                                                                                                                                                                                 |
+| **Mitigation**     | Guard enforces AgentLint User-Agent on safe client; passive public mode only. **Phase 6:** Redis rate limits on audit create (per hashed IP + target host), status poll, and report read; opaque unlisted handles; no fixture/private bypass on public API. Ownership-verified active mode deferred. |
+| **Detection**      | Fan-out metrics; rate-limit hits; abuse reports.                                                                                                                                                                                                                                                     |
+| **Owner**          | API rate-limit middleware + ops dashboard                                                                                                                                                                                                                                                            |
+| **Phase 3 status** | Partial — network destination controls landed; volume abuse controls not yet.                                                                                                                                                                                                                        |
+| **Phase 6 status** | Partial — create/poll/read rate limits + hashed abuse keys; residual fail-open if Redis errors during limit check.                                                                                                                                                                                   |
 
 ## R-004 DDoS amplification
 
@@ -81,6 +82,7 @@ Probability and impact use: **Low | Medium | High | Critical**.
 | **Detection**      | AI failure rate; timeout metrics; fixture suite for timeout/429.                                                                                                                           |
 | **Owner**          | `@agentlint/ai-enrichment`                                                                                                                                                                 |
 | **Phase 5 status** | Mitigated for library path; public orchestration still later.                                                                                                                              |
+| **Phase 6 status** | Mitigated for public path — optional post-complete enrichment; AI failure does not change audit/report status or score.                                                                    |
 
 ## R-007 DeepSeek prompt injection
 
@@ -163,14 +165,15 @@ Probability and impact use: **Low | Medium | High | Critical**.
 
 ## R-014 Public report privacy
 
-| Field           | Detail                                                                                                                                                     |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Description** | Unlisted reports guessed or sensitive query strings exposed; private findings become public.                                                               |
-| **Probability** | Medium                                                                                                                                                     |
-| **Impact**      | High                                                                                                                                                       |
-| **Mitigation**  | Cryptographically unguessable slugs; default visibility unlisted; `noindex`; redact secrets; no full bodies; avoid sensitive query strings in display URL. |
-| **Detection**   | Access logs; privacy review of sample reports.                                                                                                             |
-| **Owner**       | reports package + web report pages                                                                                                                         |
+| Field              | Detail                                                                                                                                                                                       |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description**    | Unlisted reports guessed or sensitive query strings exposed; private findings become public.                                                                                                 |
+| **Probability**    | Medium                                                                                                                                                                                       |
+| **Impact**         | High                                                                                                                                                                                         |
+| **Mitigation**     | Cryptographically unguessable slugs; default visibility unlisted; `noindex`; redact secrets; no full bodies; avoid sensitive query strings in display URL.                                   |
+| **Detection**      | Access logs; privacy review of sample reports.                                                                                                                                               |
+| **Owner**          | reports package + web report pages                                                                                                                                                           |
+| **Phase 6 status** | Mitigated for public routes — 128-bit `public_handle`, unlisted default, private → 404, `X-Robots-Tag: noindex`, redacted public DTO. Residual: product-owner manual privacy review pending. |
 
 ## R-015 Scope creep
 
@@ -238,6 +241,7 @@ Probability and impact use: **Low | Medium | High | Critical**.
 | **Detection**      | Product-owner Phase 6 UI review; public-copy scanner for forbidden internal marketing claims.                                                                                                                                  |
 | **Owner**          | web UI (Phase 6)                                                                                                                                                                                                               |
 | **Phase 5 status** | Non-blocking residual from product-owner sign-off 2026-07-13 (offline mock review accepted).                                                                                                                                   |
+| **Phase 6 status** | Mitigated in presentation mapping (info as optional improvement; advisory AI labels; technical details expandable). Product-owner UI review still pending.                                                                     |
 
 ## R-020 Deadline risk
 

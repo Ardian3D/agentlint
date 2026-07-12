@@ -19,7 +19,7 @@ Planned product capabilities:
 - Marketplace listing clarity feedback
 - Shareable report and badge
 
-**Current technical status:** Phase 4 deterministic audit engine is implemented in `@agentlint/audit-engine` (orchestrator, checks, score-v1, fixtures). Phase 5 constrained DeepSeek enrichment is implemented in `@agentlint/ai-enrichment` (disabled by default; offline fixtures via `pnpm ai:fixture`). Public audit HTTP endpoints, public AI routes, product UI report pages, and paid x402 routes are **not** available yet. Do not treat this repository as a production scanner until those phases ship and the target-safety release gate remains green.
+**Current technical status:** Phases 1–6 are implemented. Phase 4 deterministic audit engine (`@agentlint/audit-engine`), Phase 5 constrained DeepSeek enrichment (`@agentlint/ai-enrichment`, disabled by default), and Phase 6 public web product + public/unlisted report APIs (`apps/web`, `apps/api`) are available. Paid x402 routes, ownership verification, and admin/team workspaces are **not** available yet. Do not treat paid marketplace integration as shipped until Phase 7+.
 
 ## Monorepo structure
 
@@ -42,6 +42,8 @@ docs/
   TARGET_SAFETY.md     SSRF / target guard documentation
   AUDIT_ENGINE.md      Deterministic engine
   AI_ENRICHMENT.md     AI enrichment architecture and invariants
+  WEB_PRODUCT.md       Public web product and API (Phase 6)
+  PUBLIC_REPORTS.md    Public/unlisted report model (Phase 6)
 scripts/public-copy/   Public identity language scanner
 tests/                 Cross-cutting test notes
 ```
@@ -163,6 +165,9 @@ pnpm test:security        # Target Safety Guard / SSRF suite
 pnpm test:architecture    # engine + AI isolation boundaries
 pnpm test:engine          # deterministic engine suite
 pnpm test:ai              # AI enrichment unit/integration (mock provider)
+pnpm test:web             # web unit tests (validation, polling)
+pnpm test:api             # API unit + integration
+pnpm test:accessibility   # Playwright accessibility baseline
 pnpm test:public-copy
 pnpm format:check
 pnpm audit:fixture        # offline Phase 4 scoring fixtures
@@ -202,9 +207,10 @@ Public surfaces must not include competition, award, or temporary-campaign frami
 
 - **Target Safety Guard (Phase 3)** and **deterministic audit engine (Phase 4)** are available as a library (`@agentlint/audit-engine`). See `docs/TARGET_SAFETY.md` and `docs/AUDIT_ENGINE.md`. Run offline fixtures with `pnpm audit:fixture`.
 - **Constrained AI enrichment (Phase 5)** is available as `@agentlint/ai-enrichment`. AI is **disabled by default**, never changes scores/findings, and stores output only in `ai_enrichments`. See `docs/AI_ENRICHMENT.md`. Offline: `pnpm ai:fixture`.
-- **No public audit HTTP route yet** — callers must not expose unguarded outbound fetches.
-- **No public AI enrichment route, product report UI, or x402 payment path** in this phase.
-- **Do not deploy as a public scanner** until product routes exclusively use the guard and the release gate remains green.
+- **Public web product (Phase 6)** exposes `POST/GET /api/v1/audits` and `GET /api/v1/reports/:handle` with rate limits, opaque public handles, and unlisted default visibility. See `docs/WEB_PRODUCT.md` and `docs/PUBLIC_REPORTS.md`.
+- **No public DeepSeek mutation route** — callers cannot submit AI output; enrichment is server-orchestrated and optional.
+- **No x402 payment path** yet (Phase 7+).
+- Public product routes use the Target Safety Guard only; private-target bypass and fixture mode are not available on the public API.
 - Persistence stores hashes of sensitive tokens, not raw secrets; keep `PERSISTENCE_HASH_SECRET` private. Never put DeepSeek keys in client bundles.
 
 ## Integrations

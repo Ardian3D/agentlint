@@ -27,6 +27,12 @@ export const audits = pgTable(
     source: auditSourceEnum("source").notNull(),
     status: auditStatusEnum("status").notNull().default("pending"),
     auditMode: auditModeEnum("audit_mode").notNull().default("passive_public"),
+    /**
+     * Opaque public share/status handle (128-bit base64url).
+     * Never sequential; not derivable from audit UUID.
+     * Used for unlisted status polling and report access.
+     */
+    publicHandle: text("public_handle").notNull(),
     scoreVersion: text("score_version"),
     engineVersion: text("engine_version"),
     overallScore: integer("overall_score"),
@@ -51,6 +57,7 @@ export const audits = pgTable(
     index("audits_created_at_idx").on(table.createdAt),
     index("audits_request_fingerprint_idx").on(table.requestFingerprint),
     index("audits_idempotency_key_hash_idx").on(table.idempotencyKeyHash),
+    uniqueIndex("audits_public_handle_uidx").on(table.publicHandle),
     uniqueIndex("audits_idempotency_key_hash_uidx")
       .on(table.idempotencyKeyHash)
       .where(sql`${table.idempotencyKeyHash} IS NOT NULL`),

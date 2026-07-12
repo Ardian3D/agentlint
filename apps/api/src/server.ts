@@ -16,7 +16,17 @@ const db = createDatabaseClient(env.DATABASE_URL, {
   connectionTimeoutMillis: env.DATABASE_CONNECTION_TIMEOUT_MS,
 });
 const redis = createRedisClient(env.REDIS_URL);
-const app = createApp({ env, logger, db, redis, version: "0.1.0" });
+const trustProxy = process.env.TRUST_PROXY === "true" || process.env.TRUST_PROXY === "1";
+const app = createApp({
+  env,
+  logger,
+  db,
+  redis,
+  version: "0.1.0",
+  trustProxy,
+  startWorker: true,
+  aiEnabled: process.env.AI_ENRICHMENT_ENABLED === "true",
+});
 
 const server = app.listen(env.PORT, () => {
   logger.info({ port: env.PORT }, "AgentLint API listening");
@@ -34,6 +44,13 @@ async function shutdown(signal: string) {
     process.exit(1);
   }, 10_000);
   forceTimer.unref();
+
+  // Stop audit worker before closing connections
+  try {
+    await app.locals.jobQueue?.stop();
+  } catch {
+    // best effort
+  }
 
   server.close(async (closeError) => {
     if (closeError) {

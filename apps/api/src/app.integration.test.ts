@@ -25,7 +25,19 @@ const env = loadApiEnv({
 const logger = createLogger("silent");
 const db = createDatabaseClient(env.DATABASE_URL);
 const redis = createRedisClient(env.REDIS_URL);
-const app = createApp({ env, logger, db, redis, version: "0.1.0" });
+const app = createApp({
+  env,
+  logger,
+  db,
+  redis,
+  version: "0.1.0",
+  startWorker: false,
+  jobQueue: {
+    enqueue: async () => ({ enqueued: true }),
+    start: () => undefined,
+    stop: async () => undefined,
+  } as never,
+});
 
 afterAll(async () => {
   await db.close();

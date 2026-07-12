@@ -55,6 +55,8 @@ export type AuditRunMetadata = z.infer<typeof auditRunMetadataSchema>;
 
 export const deterministicAuditResultSchema = z.object({
   auditId: z.string().uuid(),
+  /** Opaque public handle for status/report share links (not the audit UUID). */
+  publicHandle: z.string().min(16).max(128),
   target: z.object({
     /** Privacy-safe display URL (no sensitive query). */
     normalizedUrl: z.string().min(1).max(2048),
@@ -80,3 +82,20 @@ export const deterministicAuditResultSchema = z.object({
   inProgress: z.boolean().optional(),
 });
 export type DeterministicAuditResult = z.infer<typeof deterministicAuditResultSchema>;
+
+/** Result of creating a pending audit without executing network samples. */
+export const preparedAuditSchema = z.object({
+  auditId: z.string().uuid(),
+  publicHandle: z.string().min(16).max(128),
+  created: z.boolean(),
+  status: auditStatusSchema,
+  /** Full request URL kept only in memory / short-lived job payload — not for logs. */
+  requestUrl: z.string().min(1).max(2048),
+  displayUrl: z.string().min(1).max(2048),
+  hostname: z.string().min(1).max(255),
+  source: auditSourceSchema,
+  startedAt: z.string().datetime().nullable(),
+  completedAt: z.string().datetime().nullable(),
+  inProgress: z.boolean(),
+});
+export type PreparedAudit = z.infer<typeof preparedAuditSchema>;

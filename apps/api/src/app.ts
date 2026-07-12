@@ -6,9 +6,15 @@ import type { Logger } from "./logger.js";
 import type { DatabaseClient } from "./db.js";
 import type { RedisClient } from "./redis.js";
 import { requestIdMiddleware } from "./middleware/request-id.js";
-import { createErrorHandler, notFoundHandler } from "./middleware/error-handler.js";
+import { createErrorHandler, notFoundHandler, HttpError } from "./middleware/error-handler.js";
 import { createHealthRouter } from "./routes/health.js";
 import { createReadyRouter } from "./routes/ready.js";
+import { createAuditsRouter } from "./routes/audits.js";
+import { createReportsRouter } from "./routes/reports.js";
+import { RateLimiter } from "./services/rate-limit.js";
+import { AuditJobQueue } from "./services/audit-job-queue.js";
+import { PublicAuditApplicationService } from "./services/public-audit-application.js";
+import { DomainError, DomainErrorCode } from "@agentlint/shared";
 
 export type CreateAppOptions = {
   env: ApiEnv;
@@ -16,27 +22,134 @@ export type CreateAppOptions = {
   db: DatabaseClient;
   redis: RedisClient;
   version?: string;
+  /** Injected job queue (tests may provide a stub). When omitted, created and started. */
+  jobQueue?: AuditJobQueue;
+  /** When false, do not start the background worker (tests). Default true. */
+  startWorker?: boolean;
+  trustProxy?: boolean;
+  aiEnabled?: boolean;
 };
 
-export function createApp(options: CreateAppOptions): Express {
-  const { env, logger, db, redis, version = "0.1.0" } = options;
-  const app = express();
+export type AppWithServices = Express & {
+  locals: Express["locals"] & {
+    jobQueue?: AuditJobQueue;
+    auditService?: PublicAuditApplicationService;
+  };
+};
+
+export function createApp(options: CreateAppOptions): AppWithServices {
+  const {
+    env,
+    logger,
+    db,
+    redis,
+    version = "0.1.0",
+    startWorker = true,
+    trustProxy = false,
+    aiEnabled = process.env.AI_ENRICHMENT_ENABLED === "true",
+  } = options;
+  const app = express() as AppWithServices;
 
   app.disable("x-powered-by");
-  app.use(helmet());
+  if (trustProxy) {
+    app.set("trust proxy", 1);
+  }
+
+  app.use(
+    helmet({
+      contentSecurityPolicy: false, // API returns JSON only
+      crossOriginResourcePolicy: { policy: "same-site" },
+      referrerPolicy: { policy: "no-referrer" },
+    }),
+  );
   app.use(
     cors({
       origin: env.CORS_ORIGINS.split(",")
         .map((value) => value.trim())
         .filter(Boolean),
       credentials: false,
+      methods: ["GET", "POST", "OPTIONS"],
+      allowedHeaders: ["Content-Type", "Idempotency-Key", "X-Request-Id"],
+      maxAge: 600,
     }),
   );
-  app.use(express.json({ limit: "32kb" }));
+  app.use(express.json({ limit: "16kb" }));
   app.use(requestIdMiddleware);
+
+  // Security headers for all responses
+  app.use((_req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    next();
+  });
+
+  const rateLimiter = new RateLimiter(redis, env.PERSISTENCE_HASH_SECRET, logger, true);
+  const jobQueue =
+    options.jobQueue ??
+    new AuditJobQueue({
+      redis,
+      db,
+      hashSecret: env.PERSISTENCE_HASH_SECRET,
+      logger,
+      aiEnabled,
+    });
+
+  if (startWorker && !options.jobQueue) {
+    jobQueue.start();
+  }
+
+  const auditService = new PublicAuditApplicationService({
+    db,
+    hashSecret: env.PERSISTENCE_HASH_SECRET,
+    logger,
+    rateLimiter,
+    jobQueue,
+    trustProxy,
+    webBaseUrl: env.WEB_BASE_URL,
+  });
+
+  app.locals.jobQueue = jobQueue;
+  app.locals.auditService = auditService;
 
   app.use(createHealthRouter(version));
   app.use(createReadyRouter({ env, db, redis }));
+
+  // PRD §23.4 / §23.6 public API (versioned under /api/v1)
+  app.use("/api/v1/audits", createAuditsRouter(auditService));
+  app.use("/api/v1/reports", createReportsRouter(auditService));
+
+  // Map domain errors that escape services
+  app.use(
+    (err: unknown, _req: express.Request, _res: express.Response, next: express.NextFunction) => {
+      if (err instanceof DomainError) {
+        if (
+          err.code === DomainErrorCode.NOT_FOUND ||
+          err.code === DomainErrorCode.AUDIT_NOT_FOUND
+        ) {
+          next(new HttpError(404, "NOT_FOUND", "Resource not found."));
+          return;
+        }
+        if (err.code === DomainErrorCode.IDEMPOTENCY_CONFLICT) {
+          next(new HttpError(409, "IDEMPOTENCY_CONFLICT", err.message));
+          return;
+        }
+        next(new HttpError(400, "INVALID_REQUEST", "Invalid request."));
+        return;
+      }
+      // Body parser size errors
+      if (
+        err &&
+        typeof err === "object" &&
+        "type" in err &&
+        (err as { type?: string }).type === "entity.too.large"
+      ) {
+        next(new HttpError(400, "REQUEST_BODY_TOO_LARGE", "Request body is too large."));
+        return;
+      }
+      next(err);
+    },
+  );
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));

@@ -11,9 +11,12 @@
     "test": "vitest run",
     "test:unit": "vitest run",
     "test:integration": "vitest run --passWithNoTests",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:accessibility": "playwright test e2e/accessibility.spec.ts",
+    "test:web": "vitest run"
   },
   "dependencies": {
+    "@agentlint/shared": "workspace:*",
     "@agentlint/ui": "workspace:*",
     "next": "^16.0.0",
     "react": "^19.1.0",

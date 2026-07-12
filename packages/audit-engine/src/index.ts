@@ -27,7 +27,7 @@ export function getAuditEngineStatus(): AuditEngineStatus {
     deterministicChecks: true,
     scoring: true,
     message:
-      "Target Safety Guard, Safe HTTP client, deterministic checks, and scoring are available. AI enrichment and public audit routes are not implemented yet.",
+      "Target Safety Guard, Safe HTTP client, deterministic checks, and scoring are available for production orchestrator use.",
   };
 }
 

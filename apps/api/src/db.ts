@@ -4,10 +4,10 @@ import {
 } from "@agentlint/database";
 
 /**
- * API readiness uses the shared database client foundation (pool + ping + close).
- * Response contract for /ready remains unchanged.
+ * Full shared database client (pool + db + transaction + ping + close).
+ * Phase 6 public audit routes need db/transaction for repositories.
  */
-export type DatabaseClient = Pick<AgentLintDatabaseClient, "pool" | "ping" | "close">;
+export type DatabaseClient = AgentLintDatabaseClient;
 
 export function createDatabaseClient(
   databaseUrl: string,

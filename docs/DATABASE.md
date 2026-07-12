@@ -33,6 +33,7 @@ erDiagram
     AUDITS {
       uuid id PK
       uuid target_id FK
+      text public_handle
       text source
       text status
       text audit_mode
@@ -246,7 +247,34 @@ Migrations: `0001_ai_enrichment_lease.sql`, `0002_ai_enrichment_attempt_updated.
 
 AI enrichment must not update `audits`, `findings`, or `reports.report_json`. Public report composition (Phase 6) merges deterministic snapshot + optional enrichment at read time.
 
-Integration tests for `@agentlint/ai-enrichment` use dedicated database `agentlint_ai_test` (created by `ensureTestDatabaseExists` / `docker/postgres/init-test-db.sql`) so parallel package tests do not deadlock on shared TRUNCATE.
+Integration tests use isolated databases so parallel package suites do not deadlock on shared TRUNCATE:
+
+| Database             | Consumer                                      |
+| -------------------- | --------------------------------------------- |
+| `agentlint_test`     | `@agentlint/database` persistence integration |
+| `agentlint_ai_test`  | `@agentlint/ai-enrichment` integration        |
+| `agentlint_api_test` | `apps/api` public audit integration           |
+
+Created by `docker/postgres/init-test-db.sql` (first volume init) or helper scripts such as `packages/database/scripts/ensure-api-test-db.mjs`.
+
+## Public handle (Phase 6)
+
+Migration: `0003_audit_public_handle.sql` (forward-only).
+
+| Column / index              | Notes                                                                              |
+| --------------------------- | ---------------------------------------------------------------------------------- |
+| `audits.public_handle`      | Opaque URL-safe token (128-bit randomness at create; backfilled for existing rows) |
+| `audits_public_handle_uidx` | Unique index — status and report public routes resolve by handle only              |
+
+Rules:
+
+- Generated at audit **prepare** time (before network execution) so status URLs work immediately.
+- Not sequential; not derived from audit UUID; not the same as ownership/payment/idempotency tokens.
+- Report `public_slug` is aligned to the same handle on finalize for share-link consistency.
+- Default report visibility remains `unlisted`. Private reports return 404 on public routes.
+- Logs may include a short handle **prefix** only — never the full token.
+
+Public read model composes `reports.report_json` + optional `ai_enrichments` at read time without writing to either store.
 
 ## Idempotency strategy
 
@@ -264,7 +292,7 @@ Redis locks are **not** implemented in Phase 2.
 | ---------------------------------------------------------------- | ------------------------------------------ |
 | Target hash / request fingerprint                                | SHA-256 of versioned normalized input      |
 | Idempotency key, badge token, ownership token, payment reference | HMAC-SHA256 with `PERSISTENCE_HASH_SECRET` |
-| Public slug / raw tokens                                         | `crypto.randomBytes` (base64url)           |
+| Public slug / public handle / raw tokens                         | `crypto.randomBytes` (base64url, ≥128-bit) |
 
 Never log raw inputs while hashing. Never store raw keys/tokens/payment proofs.
 

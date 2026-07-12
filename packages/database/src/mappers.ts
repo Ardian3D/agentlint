@@ -35,6 +35,7 @@ export function mapAuditRow(row: AuditRow): AuditDomain {
     source: row.source,
     status: row.status,
     auditMode: row.auditMode,
+    publicHandle: row.publicHandle,
     scoreVersion: row.scoreVersion,
     engineVersion: row.engineVersion,
     overallScore: row.overallScore,

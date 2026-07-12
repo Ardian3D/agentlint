@@ -119,18 +119,30 @@ describe("deterministic engine must not import AI", () => {
     }
   });
 
-  it("apps/api has no public enrichment route", () => {
+  it("apps/api has no public AI mutation route (server-side orchestration OK)", () => {
     const apiSrc = join(monorepoRoot, "apps/api/src");
-    const files = walk(apiSrc);
-    for (const file of files) {
-      const text = readFileSync(file, "utf8");
-      expect(text).not.toMatch(/ai-enrichment/);
-      expect(text).not.toMatch(/\/enrich/);
-      expect(text).not.toMatch(/DeepSeek/);
-    }
-    const routes = readdirSync(join(apiSrc, "routes"));
-    expect(routes).toEqual(expect.arrayContaining(["health.ts", "ready.ts"]));
+    const routesDir = join(apiSrc, "routes");
+    const routes = readdirSync(routesDir);
+    // Phase 6 public routes: health, ready, audits, reports — never a client-facing enrich endpoint
+    expect(routes).toEqual(
+      expect.arrayContaining(["health.ts", "ready.ts", "audits.ts", "reports.ts"]),
+    );
     expect(routes).not.toContain("enrichment.ts");
+    expect(routes).not.toContain("ai.ts");
     expect(routes).not.toContain("audit.ts");
+
+    const app = readFileSync(join(apiSrc, "app.ts"), "utf8");
+    expect(app).not.toMatch(/\/ai\/enrich/);
+    expect(app).not.toMatch(/\/enrichment/);
+    expect(app).not.toMatch(/createDeepSeekClient/);
+
+    // Public HTTP route modules must not call the AI provider or accept AI body fields as input
+    for (const routeFile of ["audits.ts", "reports.ts", "health.ts", "ready.ts"]) {
+      const text = readFileSync(join(routesDir, routeFile), "utf8");
+      expect(text, routeFile).not.toMatch(/AiEnrichmentService/);
+      expect(text, routeFile).not.toMatch(/createDeepSeekClient/);
+      expect(text, routeFile).not.toMatch(/DeepSeek/);
+      expect(text, routeFile).not.toMatch(/from ["']@agentlint\/ai-enrichment["']/);
+    }
   });
 });

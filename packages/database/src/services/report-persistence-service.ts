@@ -22,6 +22,8 @@ export type FinalizeReportOptions = {
   visibility?: ReportVisibility;
   publish?: boolean;
   emitUsageEvent?: boolean;
+  /** Align report publicSlug with audit publicHandle when provided. */
+  publicSlug?: string;
   /**
    * When provided, runs inside the caller's transaction (no nested BEGIN).
    * Audit must already be `completed` in this transaction.
@@ -62,6 +64,7 @@ export class ReportPersistenceService {
         reportSnapshot,
         visibility: options.visibility,
         publish: options.publish,
+        publicSlug: options.publicSlug,
       });
 
       if (options.emitUsageEvent !== false) {

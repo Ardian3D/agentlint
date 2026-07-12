@@ -19,6 +19,7 @@ import { audits } from "../schema/audits.js";
 import { mapAuditRow } from "../mappers.js";
 import { mapDatabaseError } from "../utils/errors.js";
 import { hashIdempotencyKey } from "../utils/hashing.js";
+import { generatePublicHandle } from "../utils/public-slug.js";
 
 export type CreateAuditInput = {
   targetId: string;
@@ -28,6 +29,8 @@ export type CreateAuditInput = {
   inputSnapshot: AuditInputSnapshotInput;
   /** Raw key — will be hashed; never stored. */
   idempotencyKey?: string;
+  /** Optional pre-generated public handle (tests); otherwise generated securely. */
+  publicHandle?: string;
   scoreVersion?: string | null;
   engineVersion?: string | null;
   status?: Extract<AuditStatus, "pending" | "rejected">;
@@ -53,6 +56,19 @@ export class AuditRepository {
   async findById(id: string): Promise<AuditDomain | null> {
     try {
       const rows = await this.db.select().from(audits).where(eq(audits.id, id)).limit(1);
+      return rows[0] ? mapAuditRow(rows[0]) : null;
+    } catch (error) {
+      throw mapDatabaseError(error);
+    }
+  }
+
+  async findByPublicHandle(publicHandle: string): Promise<AuditDomain | null> {
+    try {
+      const rows = await this.db
+        .select()
+        .from(audits)
+        .where(eq(audits.publicHandle, publicHandle))
+        .limit(1);
       return rows[0] ? mapAuditRow(rows[0]) : null;
     } catch (error) {
       throw mapDatabaseError(error);
@@ -93,6 +109,7 @@ export class AuditRepository {
       const idempotencyKeyHash = input.idempotencyKey
         ? hashIdempotencyKey(this.hashSecret, input.idempotencyKey)
         : null;
+      const publicHandle = input.publicHandle ?? generatePublicHandle();
 
       const inserted = await this.db
         .insert(audits)
@@ -101,6 +118,7 @@ export class AuditRepository {
           source: input.source,
           auditMode: input.auditMode,
           status: input.status ?? "pending",
+          publicHandle,
           requestFingerprint: input.requestFingerprint,
           idempotencyKeyHash,
           inputSnapshot,

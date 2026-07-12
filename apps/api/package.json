@@ -14,6 +14,7 @@
     "test:integration": "vitest run integration.test"
   },
   "dependencies": {
+    "@agentlint/ai-enrichment": "workspace:*",
     "@agentlint/audit-engine": "workspace:*",
     "@agentlint/config": "workspace:*",
     "@agentlint/database": "workspace:*",

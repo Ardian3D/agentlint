@@ -21,6 +21,11 @@ export type FinalizeReportInput = {
   visibility?: ReportVisibility;
   /** When true (default for public visibility), set publishedAt now. */
   publish?: boolean;
+  /**
+   * Optional opaque public slug. When omitted, a new 128-bit slug is generated.
+   * Phase 6 passes the audit publicHandle so status and report share one token.
+   */
+  publicSlug?: string;
 };
 
 export type FinalizeReportResult = {
@@ -85,7 +90,13 @@ export class ReportRepository {
         );
       }
 
-      const publicSlug = generatePublicSlug();
+      const publicSlug = input.publicSlug ?? generatePublicSlug();
+      if (publicSlug.length < 16 || publicSlug.length > 128) {
+        throw new DomainError(
+          DomainErrorCode.INVALID_INPUT,
+          "publicSlug must be between 16 and 128 characters",
+        );
+      }
       const badgeToken = generateBadgeToken();
       const badgeTokenHash = hashBadgeToken(this.hashSecret, badgeToken);
       const visibility = input.visibility ?? "unlisted";

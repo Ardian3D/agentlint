@@ -1,0 +1,366 @@
+# Phase 6 Report: Web Product and Public Reports
+
+## 1. Phase Status
+
+| Field                            | Value                                                                                    |
+| -------------------------------- | ---------------------------------------------------------------------------------------- |
+| **Status**                       | **Completed (automated validation green)** — product-owner manual web review **pending** |
+| **Date**                         | 2026-07-13                                                                               |
+| **Starting SHA**                 | `208ab8c22fa1c38ba48377aaa7fddebc9f36f9cd` (`docs: accept phase 5 manual ai review`)     |
+| **Ending SHA**                   | _(set after commit; see §32)_                                                            |
+| **Public API version**           | `/api/v1` (`POST/GET /api/v1/audits`, `GET /api/v1/reports/:publicHandle`)               |
+| **Public report schema version** | `public-report-v1`                                                                       |
+| **Public status schema version** | `public-audit-status-v1`                                                                 |
+| **Score / engine versions**      | `score-v1` / `audit-engine-v1` (unchanged from Phase 4)                                  |
+| **PRD version**                  | v1.1                                                                                     |
+| **Local branch**                 | `master`                                                                                 |
+| **Migration**                    | `0003_audit_public_handle`                                                               |
+
+## 2. Objective
+
+Build the production web product end-to-end for:
+
+1. Submitting public passive audits
+2. Monitoring audit status
+3. Reading unlisted/public reports with safe share links
+4. Read-time composition of immutable deterministic results + optional AI guidance
+
+Without payment (x402), wallets, blockchain, complex auth, admin dashboards, or Phase 7 scope.
+
+## 3. Starting Condition
+
+- Phases 1–5 accepted; Phase 5 sign-off at `208ab8c`.
+- Phase 4 fixture scores locked:
+  - healthy_json 99/A
+  - invalid_json 65/D
+  - secret_leak 39/F
+  - stack_trace 69/D
+  - inconsistent_status 89/B
+  - unreachable 40/F
+- Phase 5 invariants: AI does not change score, grade, findings, or `report_json`; AI optional; read-time composition deferred to Phase 6.
+- Working tree clean at start; no remote; no push; Docker volumes retained.
+
+## 4. Architecture
+
+```text
+Browser (apps/web Next.js 16)
+  → POST /api/v1/audits
+  → GET  /api/v1/audits/:publicHandle
+  → GET  /api/v1/reports/:publicHandle
+
+apps/api (Express)
+  → PublicAuditApplicationService
+  → RateLimiter (Redis, hashed subjects)
+  → AuditOrchestrator.prepare()        // pending + publicHandle
+  → AuditJobQueue (Redis list)         // bounded worker
+  → AuditOrchestrator.executePrepared()
+  → optional AiEnrichmentService       // non-blocking after completed
+  → PublicReportReadService            // read-time composition only
+```
+
+Boundaries enforced by architecture tests:
+
+- Web does not import `@agentlint/database` or `@agentlint/audit-engine`.
+- Public routes do not call `AuditOrchestrator` or AI provider directly.
+- No public AI mutation route; no fixture mode on public API.
+- Report read model does not write `report_json`.
+- Phase 1 x402 spike is compile-only and not imported by `app`/`server`.
+
+## 5. Web Routes
+
+| Path                          | Purpose                                                         |
+| ----------------------------- | --------------------------------------------------------------- |
+| `/`                           | Landing page (hero, how it works, checks, safety, preview, CTA) |
+| `/audit`                      | Full audit form                                                 |
+| `/audits/[publicHandle]`      | Status polling page                                             |
+| `/reports/[publicHandle]`     | Public/unlisted report page                                     |
+| `/api/health`                 | Web process health                                              |
+| `error.tsx` / `not-found.tsx` | Safe error / 404 surfaces                                       |
+
+## 6. API Routes
+
+| Method | Path                            | Behavior                                                       |
+| ------ | ------------------------------- | -------------------------------------------------------------- |
+| `POST` | `/api/v1/audits`                | Create audit (202 processing; 200 idempotent completed replay) |
+| `GET`  | `/api/v1/audits/:publicHandle`  | Status polling DTO                                             |
+| `GET`  | `/api/v1/reports/:publicHandle` | Public report DTO                                              |
+| `GET`  | `/health`                       | Process health                                                 |
+| `GET`  | `/ready`                        | Dependency readiness                                           |
+
+Strict Zod body; forbidden keys (`fixtureName`, `reportJson`, AI output, private flags) rejected before parse.
+
+## 7. Audit Submission
+
+Form fields: public URL (required), optional service name/description, consent checkbox.
+
+Client validation (UX only): required, scheme, credentials, length.  
+Server is security authority: `parseTargetUrl` + Target Safety Guard + rate limits.
+
+States: idle → validating → submitting → accepted | rejected | rate_limited | server_error.
+
+## 8. Execution Model
+
+1. `prepare()` creates pending audit + opaque `public_handle` without holding HTTP open for network sampling.
+2. Job payload is safe identifiers + request URL for sampling (not secrets).
+3. Worker runs `executePrepared()` with bounded retries; no permanent running state design.
+4. DB transaction is not held across outbound target HTTP.
+5. Optional AI starts only after deterministic completion when `AI_ENRICHMENT_ENABLED=true`.
+
+Tradeoff: short async delay vs synchronous MVP; HTTP remains bounded and crash-aware.
+
+## 9. Audit Status Polling
+
+Product statuses: `processing | completed | failed | rejected | timed_out`.
+
+Client polling: initial ~1.5s, backoff up to 8s, max ~80 attempts; stops on terminal status and unmount; does not re-create audits or re-trigger AI.
+
+## 10. Public Handle and Visibility
+
+- Migration `0003_audit_public_handle`: NOT NULL unique `audits.public_handle`.
+- 128-bit URL-safe randomness (`generatePublicHandle`).
+- Report `public_slug` aligned to handle on finalize.
+- Default visibility `unlisted`; `private` → public route 404; no searchable directory.
+- Logs use handle **prefix** only.
+
+## 11. Public Report Read Model
+
+`PublicReportView` (`schemaVersion: "public-report-v1"`):
+
+- Safe target display + hostname
+- Deterministic score/grade/breakdown or null while processing
+- Public findings (no penalty / row IDs)
+- Limitations + sampling summary
+- AI block: `not_requested | pending | completed | failed | skipped`
+
+Never exposes: internal audit UUID, DB ids, stacks, raw bodies, raw evidence secrets, idempotency hashes, claim leases, provider errors, raw prompts, payment tokens.
+
+## 12. Deterministic and AI Composition
+
+1. Load audit by `public_handle`
+2. Load immutable `report_json` when completed
+3. Load optional AI enrichment row
+4. Compose DTO — **no writes** to `report_json`
+5. AI labeled advisory / non-scoring in UI presentation mapping
+
+## 13. Landing Page
+
+Sections implemented: hero + CTA, how it works, what is checked, safety, example report preview, limitations/trust, final CTA. Public copy passes `pnpm test:public-copy` (no competition language).
+
+## 14. Report Page
+
+Header (safe target, date, score, grade, status), score overview with deterministic statement, findings, limitations, AI guidance (separated), share copy, footer trust statement.
+
+Presentation mapping: severity `info` as optional improvement; “affected endpoint” wording; technical `findingKey` in expandable details only.
+
+## 15. Error and Terminal States
+
+| State     | User message intent                                        |
+| --------- | ---------------------------------------------------------- |
+| Rejected  | Target cannot be audited under public-target safety policy |
+| Timed out | Audit did not complete within the safe time limit          |
+| Failed    | Audit could not be completed; no unsafe retry              |
+
+No internal stack traces on public surfaces.
+
+## 16. Rate Limiting
+
+Redis counters with hashed subjects:
+
+| Scope                      | Default      |
+| -------------------------- | ------------ |
+| Audit create / IP          | 10 / hour    |
+| Audit create / target host | 5 / hour     |
+| Status poll                | 60 / minute  |
+| Report read                | 120 / minute |
+
+Fail-open if Redis errors during check (logged warning). `Retry-After` on 429. `TRUST_PROXY` explicit; arbitrary `X-Forwarded-For` ignored when false.
+
+## 17. Security Headers
+
+Web: CSP, nosniff, referrer policy, permissions policy, frame deny, HSTS (prod), `noindex` on `/reports/*` and `/audits/*`.
+
+API: Helmet + nosniff + frame deny; status/report responses `Cache-Control: no-store` / private and `X-Robots-Tag: noindex, nofollow`.
+
+## 18. Privacy and Logging
+
+Structured logs with request ID; handle prefix only; no raw query strings, full bodies, full report JSON, AI payloads, full share tokens, or API keys in product logs.
+
+## 19. Accessibility
+
+Semantic landmarks/headings, labeled controls, focus-visible styles, ARIA live status, score/grade as text (not color alone). Playwright accessibility baseline green.
+
+## 20. Responsive Design
+
+Mobile (~360px), tablet, desktop layouts; long URLs break safely; flexible score cards.
+
+## 21. Fixtures
+
+- Offline Phase 4 fixtures still via `pnpm audit:fixture` only (not public API).
+- Offline Phase 5 AI fixtures via `pnpm ai:fixture`.
+- Public API never accepts `fixtureName` or report snapshots.
+- E2E report presentation uses an in-browser fixture page, not production fixture mode.
+
+## 22. Tests Added
+
+| Area             | Coverage                                                                       |
+| ---------------- | ------------------------------------------------------------------------------ |
+| API integration  | POST validation, idempotency, status, report redaction, private 404, body size |
+| API unit         | rate limit, public report read model                                           |
+| API architecture | Phase 6 boundaries (no x402 routes, no fixtures, no public AI mutation)        |
+| Web unit         | URL validation, polling                                                        |
+| Web e2e          | landing, form keyboard, report presentation                                    |
+| Web a11y         | landmarks, form error association                                              |
+| Shared           | public presentation helpers, `public-report-v1` schemas                        |
+| Database         | `generatePublicHandle` unit tests                                              |
+| AI isolation     | updated for server-side orchestration without public enrich route              |
+
+Isolated test DB: `agentlint_api_test` (avoids TRUNCATE races with `agentlint_test`).
+
+## 23. Exact Command Results
+
+| Command                   | Exit Code | Result                                      |
+| ------------------------- | --------- | ------------------------------------------- |
+| `pnpm lint`               | 0         | Pass                                        |
+| `pnpm typecheck`          | 0         | Pass                                        |
+| `pnpm test`               | 0         | Pass                                        |
+| `pnpm test:integration`   | 0         | Pass                                        |
+| `pnpm test:security`      | 0         | Pass                                        |
+| `pnpm test:architecture`  | 0         | Pass                                        |
+| `pnpm test:engine`        | 0         | Pass                                        |
+| `pnpm test:ai`            | 0         | Pass                                        |
+| `pnpm test:web`           | 0         | Pass (9 tests)                              |
+| `pnpm test:api`           | 0         | Pass (29 tests)                             |
+| `pnpm test:e2e`           | 0         | Pass (5 tests)                              |
+| `pnpm test:accessibility` | 0         | Pass (2 tests)                              |
+| `pnpm test:public-copy`   | 0         | Pass (18 files scanned)                     |
+| `pnpm format:check`       | 0         | Pass                                        |
+| `pnpm build`              | 0         | Pass                                        |
+| `pnpm audit:fixture`      | 0         | Phase 4 scores locked (see §26)             |
+| `GET /health`             | 200       | `status: ok`                                |
+| `GET /ready`              | 200       | `status: ready` (postgres + redis + config) |
+
+## 24. API Test Matrix
+
+| Case                                   | Result |
+| -------------------------------------- | ------ |
+| Valid public URL → 202 + opaque handle | Pass   |
+| Invalid URL → 400                      | Pass   |
+| Credentialed URL rejected              | Pass   |
+| `fixtureName` rejected                 | Pass   |
+| Report snapshot rejected               | Pass   |
+| AI output injection rejected           | Pass   |
+| Idempotency-Key reuse same handle      | Pass   |
+| Body size limit                        | Pass   |
+| Status by handle                       | Pass   |
+| Report without secrets/internal ids    | Pass   |
+| Unknown handle → 404                   | Pass   |
+| Private report → 404                   | Pass   |
+
+## 25. Browser Test Matrix
+
+| Case                                                        | Result |
+| ----------------------------------------------------------- | ------ |
+| Landing identity + sections                                 | Pass   |
+| Forbidden competition terms absent                          | Pass   |
+| Form keyboard focus + validation error                      | Pass   |
+| Accessibility landmarks + labeled controls                  | Pass   |
+| Form error associated (role=alert in form)                  | Pass   |
+| Report fixture: score, findings, limitations, AI separation | Pass   |
+
+## 26. Phase 4 Score Regression
+
+| Fixture             | Score | Grade | Deterministic |
+| ------------------- | ----- | ----- | ------------- |
+| healthy_json        | 99    | A     | true          |
+| invalid_json        | 65    | D     | true          |
+| secret_leak         | 39    | F     | true          |
+| stack_trace         | 69    | D     | true          |
+| inconsistent_status | 89    | B     | true          |
+| unreachable         | 40    | F     | true          |
+
+Unchanged from Phase 4 lock.
+
+## 27. Phase 5 AI Regression
+
+- AI package tests: 100 passed.
+- Isolation: audit-engine still has no AI imports.
+- Public routes still do not accept or expose AI mutation.
+- Server worker may call `AiEnrichmentService` only after completed deterministic audit when enabled.
+- Score/grade/`report_json` immutability invariants remain.
+
+## 28. Database Verification
+
+- Migration `0003_audit_public_handle.sql` applied to main, `agentlint_test`, and `agentlint_api_test`.
+- `audits.public_handle` NOT NULL + unique index.
+- Existing rows backfilled with opaque handles.
+- Report finalize can align `public_slug` to handle.
+- No destructive volume deletes performed.
+
+## 29. Security Review
+
+| Control                                    | Status                                      |
+| ------------------------------------------ | ------------------------------------------- |
+| Private targets rejected by guard          | Enforced (server)                           |
+| No public fixture bypass                   | Enforced                                    |
+| No private-target flag on public API       | Enforced                                    |
+| Opaque unlisted handles                    | Enforced                                    |
+| Private visibility → 404                   | Enforced                                    |
+| Rate limits                                | Enforced (fail-open residual if Redis down) |
+| No raw bodies/secrets in public DTO        | Enforced                                    |
+| noindex on unlisted status/report          | Enforced                                    |
+| Security headers                           | Enforced                                    |
+| No x402 / wallet / blockchain product path | Enforced                                    |
+| No public DeepSeek mutation route          | Enforced                                    |
+
+## 30. Manual Validation Status
+
+**Pending product-owner manual review**
+
+Checklist: `docs/internal/PHASE_6_MANUAL_TEST.md`
+
+Do **not** start Phase 7 until product-owner accepts the web product review.
+
+## 31. Risk Register Changes
+
+Updated to **v1.7**:
+
+- **R-003** Phase 6 partial — create/poll/read rate limits + hashed abuse keys; residual fail-open.
+- **R-006** Phase 6 mitigated for public optional AI orchestration.
+- **R-014** Phase 6 mitigated for public routes (opaque handle, noindex, redacted DTO); residual manual privacy review.
+- **R-019b** Phase 6 presentation mapping mitigations; residual product-owner UI review.
+
+## 32. Git Status
+
+- Starting: clean `master` at `208ab8c`.
+- Ending commit message: `feat: implement phase 6 web product and public reports`
+- Ending SHA: filled after commit in this session.
+- No remote created; no `git push`.
+
+## 33. Known Issues
+
+1. Rate-limit fail-open when Redis is unavailable during the limit check (documented residual abuse risk).
+2. Integration tests require migrated isolated DBs (`agentlint_test`, `agentlint_api_test`, `agentlint_ai_test`).
+3. Playwright may show Next.js `allowedDevOrigins` HMR warnings for `127.0.0.1` (mitigated in `next.config.ts`; does not fail tests).
+4. Product-owner manual web review still pending.
+
+## 34. Deviations from PRD
+
+- None material. Paths follow PRD `POST/GET /api/v1/audits` and `GET /api/v1/reports/:slug` (slug = opaque public handle).
+- Redis list queue used for bounded async execution (PRD-compatible; no large new queue framework).
+
+## 35. Blockers and Uncertainties
+
+- None blocking automated acceptance.
+- Manual product-owner review is the remaining gate before Phase 7 planning.
+
+## 36. Remaining Work
+
+1. Product-owner completes `docs/internal/PHASE_6_MANUAL_TEST.md`.
+2. Address any UI/copy feedback from that review.
+3. Only then plan Phase 7 (x402 / payments) if accepted.
+
+## 37. Recommended Next Phase
+
+**Do not start Phase 7 until product-owner manual web review is accepted.**
+
+After acceptance: Phase 7 payment readiness (x402) per PRD — not started in this phase.

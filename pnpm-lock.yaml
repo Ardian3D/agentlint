@@ -19,6 +19,9 @@ importers:
 
   apps/api:
     dependencies:
+      "@agentlint/ai-enrichment":
+        specifier: workspace:*
+        version: link:../../packages/ai-enrichment
       "@agentlint/audit-engine":
         specifier: workspace:*
         version: link:../../packages/audit-engine
@@ -101,6 +104,9 @@ importers:
 
   apps/web:
     dependencies:
+      "@agentlint/shared":
+        specifier: workspace:*
+        version: link:../../packages/shared
       "@agentlint/ui":
         specifier: workspace:*
         version: link:../../packages/ui

@@ -46,9 +46,11 @@ export {
 } from "./utils/hashing.js";
 export {
   generatePublicSlug,
+  generatePublicHandle,
   generateBadgeToken,
   generateOwnershipToken,
   PUBLIC_SLUG_BYTES,
+  PUBLIC_HANDLE_BYTES,
   BADGE_TOKEN_BYTES,
   entropyBitsFromByteLength,
 } from "./utils/public-slug.js";

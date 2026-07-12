@@ -1,0 +1,382 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import request from "supertest";
+import pg from "pg";
+import { loadApiEnv } from "@agentlint/config";
+import {
+  AuditRepository,
+  AuditTargetRepository,
+  ReportRepository,
+  createDatabaseClient,
+  hashRequestFingerprint,
+  requireSafeTestDatabaseUrl,
+} from "@agentlint/database";
+import { createApp } from "./app.js";
+import { createLogger } from "./logger.js";
+import { createRedisClient } from "./redis.js";
+import type { AuditJobQueue } from "./services/audit-job-queue.js";
+
+/**
+ * Isolated DB so package database TRUNCATE on agentlint_test cannot race API tests.
+ * Create once: packages/database/scripts/ensure-api-test-db.mjs
+ * Migrate: DATABASE_URL=...agentlint_api_test pnpm db:migrate
+ */
+const API_TEST_DB_URL =
+  process.env.API_TEST_DATABASE_URL ??
+  "postgresql://agentlint:agentlint@127.0.0.1:5432/agentlint_api_test";
+
+async function ensureTestDatabaseExists(adminUrl: string, testDbName: string): Promise<void> {
+  const pool = new pg.Pool({ connectionString: adminUrl, max: 1 });
+  try {
+    const exists = await pool.query("SELECT 1 FROM pg_database WHERE datname = $1", [testDbName]);
+    if (exists.rowCount === 0) {
+      await pool.query(`CREATE DATABASE ${testDbName}`);
+    }
+  } finally {
+    await pool.end();
+  }
+}
+
+const testUrl = requireSafeTestDatabaseUrl(API_TEST_DB_URL);
+
+const env = loadApiEnv({
+  ...process.env,
+  NODE_ENV: "test",
+  DATABASE_URL: testUrl,
+  REDIS_URL: process.env.REDIS_URL ?? "redis://127.0.0.1:6379",
+  PERSISTENCE_HASH_SECRET:
+    process.env.PERSISTENCE_HASH_SECRET ?? "test-persistence-hash-secret-value",
+  PORT: "4000",
+  LOG_LEVEL: "silent",
+  WEB_BASE_URL: "http://localhost:3000",
+  CORS_ORIGINS: "http://localhost:3000",
+});
+
+const logger = createLogger("silent");
+const db = createDatabaseClient(env.DATABASE_URL);
+const redis = createRedisClient(env.REDIS_URL);
+
+const stubQueue: AuditJobQueue = {
+  enqueue: async () => ({ enqueued: true }),
+  start: () => undefined,
+  stop: async () => undefined,
+} as unknown as AuditJobQueue;
+
+const app = createApp({
+  env,
+  logger,
+  db,
+  redis,
+  version: "0.1.0",
+  jobQueue: stubQueue,
+  startWorker: false,
+  trustProxy: false,
+  aiEnabled: false,
+});
+
+async function flushRateLimitKeys(): Promise<void> {
+  try {
+    if (redis.client.status !== "ready") {
+      await redis.client.connect().catch(() => undefined);
+    }
+    const keys = await redis.client.keys("rl:*");
+    if (keys.length > 0) await redis.client.del(...keys);
+  } catch {
+    // ignore when redis is unavailable in CI isolation
+  }
+}
+
+beforeAll(async () => {
+  const adminUrl =
+    process.env.DATABASE_URL ?? "postgresql://agentlint:agentlint@127.0.0.1:5432/agentlint";
+  await ensureTestDatabaseExists(adminUrl, "agentlint_api_test");
+  // Schema must already be migrated (see file header comments).
+  await redis.client.connect().catch(() => undefined);
+  await flushRateLimitKeys();
+}, 120_000);
+
+afterAll(async () => {
+  await db.close();
+  await redis.close();
+});
+
+describe("POST /api/v1/audits", () => {
+  beforeEach(async () => {
+    await flushRateLimitKeys();
+  });
+
+  it("accepts a valid public URL and returns 202 with opaque handle", async () => {
+    const response = await request(app)
+      .post("/api/v1/audits")
+      .send({ targetUrl: "https://example.com/agent" });
+    expect(response.status).toBe(202);
+    expect(response.body.data.publicHandle).toMatch(/^[A-Za-z0-9_-]{16,}$/);
+    expect(response.body.data.status).toBe("processing");
+    expect(response.body.data.created).toBe(true);
+    expect(response.body.data.statusUrl).toContain(response.body.data.publicHandle);
+    expect(response.body.data.reportUrl).toContain(response.body.data.publicHandle);
+    expect(JSON.stringify(response.body.data)).not.toMatch(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,
+    );
+  });
+
+  it("rejects invalid URL", async () => {
+    const response = await request(app).post("/api/v1/audits").send({ targetUrl: "not-a-url" });
+    expect(response.status).toBe(400);
+  });
+
+  it("rejects credentialed URL", async () => {
+    const response = await request(app)
+      .post("/api/v1/audits")
+      .send({ targetUrl: "https://user:pass@example.com/" });
+    expect([400, 403, 422]).toContain(response.status);
+  });
+
+  it("rejects fixtureName field", async () => {
+    const response = await request(app)
+      .post("/api/v1/audits")
+      .send({ targetUrl: "https://example.com/", fixtureName: "healthy_json" });
+    expect(response.status).toBe(400);
+  });
+
+  it("rejects unknown fields and report snapshots", async () => {
+    const response = await request(app)
+      .post("/api/v1/audits")
+      .send({
+        targetUrl: "https://example.com/",
+        reportJson: { overallScore: 100 },
+      });
+    expect(response.status).toBe(400);
+  });
+
+  it("rejects AI output injection", async () => {
+    const response = await request(app)
+      .post("/api/v1/audits")
+      .send({
+        targetUrl: "https://example.com/",
+        aiOutput: { executiveSummary: "injected" },
+      });
+    expect(response.status).toBe(400);
+  });
+
+  it("supports idempotency key reuse", async () => {
+    const key = `test-idem-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const body = { targetUrl: "https://example.com/idem-agent" };
+    const first = await request(app).post("/api/v1/audits").set("Idempotency-Key", key).send(body);
+    const second = await request(app).post("/api/v1/audits").set("Idempotency-Key", key).send(body);
+
+    expect([200, 202]).toContain(first.status);
+    expect([200, 202]).toContain(second.status);
+    expect(first.body.data.publicHandle).toBe(second.body.data.publicHandle);
+  }, 15_000);
+
+  it("enforces body size limit", async () => {
+    const response = await request(app)
+      .post("/api/v1/audits")
+      .send({ targetUrl: "https://example.com/", serviceDescription: "x".repeat(50_000) });
+    expect([400, 413]).toContain(response.status);
+  });
+});
+
+describe("GET /api/v1/audits/:publicHandle and reports", () => {
+  let publicHandle = "";
+
+  beforeAll(async () => {
+    const targets = new AuditTargetRepository(db.db);
+    const audits = new AuditRepository(db.db, env.PERSISTENCE_HASH_SECRET);
+    const reports = new ReportRepository(db.db, env.PERSISTENCE_HASH_SECRET);
+
+    const { target } = await targets.createOrGet({
+      normalizedUrl: "https://example.com/phase6-report",
+      hostname: "example.com",
+    });
+
+    const audit = await audits.create({
+      targetId: target.id,
+      source: "web",
+      auditMode: "passive_public",
+      requestFingerprint: hashRequestFingerprint(`phase6-${Date.now()}`),
+      inputSnapshot: {
+        targetUrl: "https://example.com/phase6-report",
+        serviceName: "Phase6 Fixture",
+        requestMethod: "GET",
+        auditMode: "passive_public",
+        source: "web",
+      },
+      scoreVersion: "score-v1",
+      engineVersion: "audit-engine-v1",
+    });
+    publicHandle = audit.publicHandle;
+
+    await audits.markRunning(audit.id);
+    await audits.markCompleted(audit.id, {
+      overallScore: 99,
+      grade: "A",
+      scoreVersion: "score-v1",
+      engineVersion: "audit-engine-v1",
+      scoreBreakdown: {
+        reliability: 30,
+        apiCorrectness: 20,
+        securityHygiene: 20,
+        agentUsability: 15,
+        marketplaceReadiness: 14,
+        capsApplied: [],
+        scoreVersion: "score-v1",
+      },
+      limitations: ["Passive public audit only."],
+    });
+
+    await reports.finalize({
+      auditId: audit.id,
+      publicSlug: publicHandle,
+      visibility: "unlisted",
+      reportSnapshot: {
+        schemaVersion: "report-v1",
+        auditId: audit.id,
+        generatedAt: new Date().toISOString(),
+        scoreVersion: "score-v1",
+        engineVersion: "audit-engine-v1",
+        status: "completed",
+        overallScore: 99,
+        grade: "A",
+        scoreBreakdown: {
+          reliability: 30,
+          apiCorrectness: 20,
+          securityHygiene: 20,
+          agentUsability: 15,
+          marketplaceReadiness: 14,
+          capsApplied: [],
+          scoreVersion: "score-v1",
+        },
+        target: {
+          hostname: "example.com",
+          displayUrl: "https://example.com/phase6-report",
+        },
+        input: {
+          targetUrl: "https://example.com/phase6-report",
+          serviceName: "Phase6 Fixture",
+          requestMethod: "GET",
+          requestBodyPresent: false,
+          jsonSchemaPresent: false,
+          auditMode: "passive_public",
+          source: "web",
+        },
+        findings: [],
+        limitations: ["Passive public audit only."],
+        metrics: { sampleCount: 1, medianTotalMs: 10, p95TotalMs: 10 },
+        aiEnrichment: { status: "skipped" },
+        visibility: "unlisted",
+      },
+    });
+  }, 30_000);
+
+  it("returns public status by opaque handle", async () => {
+    const response = await request(app).get(`/api/v1/audits/${publicHandle}`);
+    expect(response.status).toBe(200);
+    expect(response.body.data.publicHandle).toBe(publicHandle);
+    expect(response.body.data.status).toBe("completed");
+    expect(response.headers["x-robots-tag"]).toMatch(/noindex/i);
+    // data payload must not expose internal audit UUID (requestId in meta may be UUID)
+    expect(JSON.stringify(response.body.data)).not.toMatch(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,
+    );
+  });
+
+  it("returns public report without secrets or internal ids", async () => {
+    const response = await request(app).get(`/api/v1/reports/${publicHandle}`);
+    expect(response.status).toBe(200);
+    expect(response.body.data.score.overall).toBe(99);
+    expect(response.body.data.score.grade).toBe("A");
+    expect(response.body.data.score.deterministic).toBe(true);
+    expect(response.headers["x-robots-tag"]).toMatch(/noindex/i);
+    const body = JSON.stringify(response.body);
+    expect(body).not.toMatch(/password|api[_-]?key|authorization/i);
+    expect(body).not.toContain("report_json");
+  });
+
+  it("returns 404 for unknown handle", async () => {
+    const response = await request(app).get("/api/v1/reports/this-handle-does-not-exist-xx");
+    expect(response.status).toBe(404);
+  });
+
+  it("denies private reports", async () => {
+    const targets = new AuditTargetRepository(db.db);
+    const audits = new AuditRepository(db.db, env.PERSISTENCE_HASH_SECRET);
+    const reports = new ReportRepository(db.db, env.PERSISTENCE_HASH_SECRET);
+    const { target } = await targets.createOrGet({
+      normalizedUrl: "https://example.com/private-report",
+      hostname: "example.com",
+    });
+    const audit = await audits.create({
+      targetId: target.id,
+      source: "web",
+      auditMode: "passive_public",
+      requestFingerprint: hashRequestFingerprint(`priv-${Date.now()}`),
+      inputSnapshot: {
+        targetUrl: "https://example.com/private-report",
+        requestMethod: "GET",
+        auditMode: "passive_public",
+        source: "web",
+      },
+    });
+    await audits.markRunning(audit.id);
+    await audits.markCompleted(audit.id, {
+      overallScore: 50,
+      grade: "D",
+      scoreVersion: "score-v1",
+      engineVersion: "audit-engine-v1",
+      scoreBreakdown: {
+        reliability: 10,
+        apiCorrectness: 10,
+        securityHygiene: 10,
+        agentUsability: 10,
+        marketplaceReadiness: 10,
+        capsApplied: [],
+        scoreVersion: "score-v1",
+      },
+    });
+    await reports.finalize({
+      auditId: audit.id,
+      publicSlug: audit.publicHandle,
+      visibility: "private",
+      reportSnapshot: {
+        schemaVersion: "report-v1",
+        auditId: audit.id,
+        generatedAt: new Date().toISOString(),
+        scoreVersion: "score-v1",
+        engineVersion: "audit-engine-v1",
+        status: "completed",
+        overallScore: 50,
+        grade: "D",
+        scoreBreakdown: {
+          reliability: 10,
+          apiCorrectness: 10,
+          securityHygiene: 10,
+          agentUsability: 10,
+          marketplaceReadiness: 10,
+          capsApplied: [],
+          scoreVersion: "score-v1",
+        },
+        target: {
+          hostname: "example.com",
+          displayUrl: "https://example.com/private-report",
+        },
+        input: {
+          targetUrl: "https://example.com/private-report",
+          requestMethod: "GET",
+          requestBodyPresent: false,
+          jsonSchemaPresent: false,
+          auditMode: "passive_public",
+          source: "web",
+        },
+        findings: [],
+        limitations: [],
+        metrics: { sampleCount: 1, medianTotalMs: null, p95TotalMs: null },
+        aiEnrichment: { status: "skipped" },
+        visibility: "private",
+      },
+    });
+
+    const response = await request(app).get(`/api/v1/reports/${audit.publicHandle}`);
+    expect(response.status).toBe(404);
+  });
+});

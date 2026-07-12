@@ -220,7 +220,7 @@ export const usageEventPropertiesSchema = z
   );
 export type UsageEventProperties = z.infer<typeof usageEventPropertiesSchema>;
 
-/** Public-facing report DTO (never a raw DB row). */
+/** Public-facing report DTO (never a raw DB row). Legacy/internal composition helper. */
 export const publicReportDtoSchema = z.object({
   publicSlug: z.string().min(16).max(128),
   visibility: reportVisibilitySchema,
@@ -229,6 +229,93 @@ export const publicReportDtoSchema = z.object({
 });
 export type PublicReportDto = z.infer<typeof publicReportDtoSchema>;
 
+/**
+ * Safe public finding for product surfaces.
+ * Omits penalty and internal row IDs. Evidence must already be redacted.
+ */
+export const publicFindingSchema = z.object({
+  findingKey: z.string().min(1).max(128),
+  checkId: z.string().min(1).max(128),
+  severity: severitySchema,
+  category: findingCategorySchema,
+  title: z.string().min(1).max(300),
+  summary: z.string().min(1).max(2000),
+  evidence: findingEvidenceSchema,
+  remediation: z.string().min(1).max(4000),
+  confidence: confidenceSchema,
+  source: findingSourceSchema,
+  references: z.array(z.string().max(500)).max(20).optional().default([]),
+});
+export type PublicFinding = z.output<typeof publicFindingSchema>;
+
+/** Optional AI advisory block composed at read time — never a score source. */
+export const publicAiViewSchema = z.object({
+  status: z.enum(["not_requested", "pending", "completed", "failed", "skipped"]),
+  output: aiValidatedOutputSchema.optional(),
+  label: z.literal("advisory_non_scoring").default("advisory_non_scoring"),
+});
+export type PublicAiView = z.output<typeof publicAiViewSchema>;
+
+/**
+ * Public report read model (Phase 6).
+ * Read-time composition of immutable deterministic snapshot + optional AI enrichment.
+ * Never includes internal audit UUID, DB row IDs, raw bodies, or secrets.
+ */
+export const publicReportViewSchema = z.object({
+  schemaVersion: z.literal("public-report-v1"),
+  publicHandle: z.string().min(16).max(128),
+  status: z.enum(["processing", "completed", "failed", "rejected", "timed_out"]),
+  auditStatus: auditStatusSchema,
+  visibility: reportVisibilitySchema,
+  target: z.object({
+    displayUrl: z.string().min(1).max(2048),
+    hostname: z.string().min(1).max(255),
+    serviceName: z.string().max(200).optional(),
+  }),
+  score: z
+    .object({
+      overall: z.number().int().min(0).max(100),
+      grade: gradeSchema,
+      breakdown: scoreBreakdownSchema,
+      engineVersion: z.string().min(1).max(64),
+      scoreVersion: z.string().min(1).max(64),
+      deterministic: z.literal(true),
+    })
+    .nullable(),
+  findings: z.array(publicFindingSchema).max(200),
+  limitations: auditLimitationsSchema,
+  samplingSummary: z
+    .object({
+      sampleCount: z.number().int().nonnegative().max(10),
+      medianTotalMs: z.number().nonnegative().nullable(),
+      p95TotalMs: z.number().nonnegative().nullable(),
+    })
+    .nullable(),
+  ai: publicAiViewSchema,
+  generatedAt: z.string().datetime().optional(),
+  createdAt: z.string().datetime(),
+  completedAt: z.string().datetime().nullable(),
+  errorCode: z.string().max(128).nullable().optional(),
+});
+export type PublicReportView = z.infer<typeof publicReportViewSchema>;
+
+/** Lightweight public audit status for polling. */
+export const publicAuditStatusViewSchema = z.object({
+  schemaVersion: z.literal("public-audit-status-v1"),
+  publicHandle: z.string().min(16).max(128),
+  status: z.enum(["processing", "completed", "failed", "rejected", "timed_out"]),
+  auditStatus: auditStatusSchema,
+  target: z.object({
+    displayUrl: z.string().min(1).max(2048),
+    hostname: z.string().min(1).max(255),
+  }),
+  createdAt: z.string().datetime(),
+  completedAt: z.string().datetime().nullable(),
+  reportReady: z.boolean(),
+  errorCode: z.string().max(128).nullable().optional(),
+});
+export type PublicAuditStatusView = z.infer<typeof publicAuditStatusViewSchema>;
+
 /** Audit domain model for internal services. */
 export const auditDomainSchema = z.object({
   id: z.string().uuid(),
@@ -236,6 +323,8 @@ export const auditDomainSchema = z.object({
   source: auditSourceSchema,
   status: auditStatusSchema,
   auditMode: auditModeSchema,
+  /** Opaque public handle — safe to expose in share links; never log full value in production. */
+  publicHandle: z.string().min(16).max(128),
   scoreVersion: z.string().nullable(),
   engineVersion: z.string().nullable(),
   overallScore: z.number().int().min(0).max(100).nullable(),
