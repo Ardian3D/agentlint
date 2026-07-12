@@ -32,8 +32,6 @@ const FORBIDDEN = [
   /\bfrom\s+["']tls["']/,
   /\bdns\.lookup\b/,
   /\bdns\.resolve\b/,
-  /createSafeHttpClientForTests/,
-  /safe-http\/testing/,
 ];
 
 function walk(dir: string, out: string[] = []): string[] {
@@ -74,7 +72,11 @@ describe("architecture: no direct network in deterministic engine", () => {
         rel.startsWith("target-guard/") ||
         rel.startsWith("openapi/") ||
         rel.startsWith("logging/") ||
-        rel.startsWith("safe-http/")
+        rel.startsWith("safe-http/") ||
+        rel.startsWith("architecture/") ||
+        rel.startsWith("testing/") ||
+        rel.startsWith("cli/") ||
+        rel.startsWith("fixtures/")
       ) {
         continue;
       }

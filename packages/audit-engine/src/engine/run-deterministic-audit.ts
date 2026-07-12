@@ -9,15 +9,14 @@ export type RunDeterministicAuditDeps = {
 };
 
 /**
- * Public entry for running a Phase 4 deterministic audit.
- * Live sampling always goes through createSafeHttpClient inside the orchestrator
- * (unless fixtureName is set for offline fixture mode).
+ * Production entry for Phase 4 deterministic audits.
+ * Always uses createSafeHttpClient — no fixtureName, no SampleExecutor injection.
  */
 export async function runDeterministicAudit(
   request: DeterministicAuditRequest,
   deps: RunDeterministicAuditDeps,
 ): Promise<DeterministicAuditResult> {
-  const orchestrator = new AuditOrchestrator({
+  const orchestrator = AuditOrchestrator.create({
     db: deps.db,
     hashSecret: deps.hashSecret,
     now: deps.now,

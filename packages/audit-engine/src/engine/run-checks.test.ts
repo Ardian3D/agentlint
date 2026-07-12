@@ -27,12 +27,33 @@ async function runFixture(name: string) {
 }
 
 describe("deterministic checks on fixtures", () => {
-  it("registers unique versioned check ids", () => {
+  it("registers unique versioned check ids including https downgrade", () => {
     const ids = listDeterministicChecks().map((c) => c.id);
     expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toContain("transport.redirect.https_downgrade.v1");
     for (const id of ids) {
       expect(id).toMatch(/\.v\d+$/);
     }
+  });
+
+  it("detects https downgrade on samples", async () => {
+    const url = "https://fixture.example.com/health";
+    const samples = getFixtureSamples("healthy_json", url).map((s) => ({
+      ...s,
+      finalProtocol: "http:" as const,
+    }));
+    const ctx = {
+      targetUrl: url,
+      hostname: "fixture.example.com",
+      normalizedUrl: url,
+      protocol: "https:" as const,
+      samples,
+    };
+    const check = listDeterministicChecks().find(
+      (c) => c.id === "transport.redirect.https_downgrade.v1",
+    )!;
+    const result = await check.run(ctx);
+    expect(result.findings.some((f) => f.checkId.includes("https_downgrade"))).toBe(true);
   });
 
   it("healthy_json scores high without critical findings", async () => {

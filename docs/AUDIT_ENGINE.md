@@ -3,39 +3,165 @@
 - **Package:** `@agentlint/audit-engine`
 - **Engine version:** `audit-engine-v1`
 - **Score version:** `score-v1`
-- **PRD:** v1.1 §11–14, §12 scoring
+- **PRD:** v1.1 §11–14
 
-## Entry points
+## 1. Architecture
 
-```ts
-import { runDeterministicAudit, createSafeHttpClient } from "@agentlint/audit-engine";
-
-const result = await runDeterministicAudit(
-  {
-    targetUrl: "https://api.example.com/health",
-    source: "internal",
-    mode: "passive_public",
-    idempotencyKey: "…",
-  },
-  { db, hashSecret },
-);
+```
+engine/     orchestrator, contracts, URL privacy, error mapping
+checks/     frozen versioned registry
+scoring/    pure score-v1
+findings/   catalog + stable keys + redacted evidence
+sampling/   max 3 GET via createSafeHttpClient
+report/     snapshot builder + limitations
+fixtures/   offline samples (CLI only; not package-root export)
+testing/    test orchestrator factory (excluded from production build)
 ```
 
-Live sampling always uses `createSafeHttpClient()` (never test transport).
+## 2. Audit lifecycle
 
-Offline fixtures (internal only):
+1. Parse request (production schema — **no** `fixtureName`).
+2. Split `requestUrl` (memory) vs `displayUrl` (no query — persisted).
+3. Create/get target; create audit idempotently.
+4. If existing **pending/running** → return `inProgress` (no re-sample).
+5. If existing terminal → return stored result.
+6. Live: TargetSafetyGuard pre-flight → may reject / timed_out.
+7. `pending → running`.
+8. Sample (max 3) **outside** DB transactions.
+9. Run checks; pure score.
+10. Build + validate report snapshot in memory.
+11. **One** DB transaction: runs + findings + completed + report finalize.
+12. Return `DeterministicAuditResult`.
 
-```ts
-await runDeterministicAudit(
-  {
-    targetUrl: "https://fixture.example.com/x",
-    source: "internal",
-    mode: "passive_public",
-    fixtureName: "healthy_json",
-  },
-  { db, hashSecret },
-);
-```
+## 3. Safe HTTP boundary
+
+- Live path: `createLiveSampleExecutor(createSafeHttpClient())` only.
+- Architecture tests forbid `fetch` / axios / undici / `node:http|https|net|tls` / `dns.*` in engine modules (Phase 3 safe-http/target-guard excluded).
+- No `ALLOW_PRIVATE_TARGETS`.
+
+## 4. Production vs fixture boundary
+
+| Surface | Production                           | Fixture CLI/tests                                 |
+| ------- | ------------------------------------ | ------------------------------------------------- |
+| Request | `DeterministicAuditRequest` (strict) | Clean request + internal hooks                    |
+| Entry   | `runDeterministicAudit`              | `runDeterministicFixtureAudit` (not package root) |
+| Network | Always SafeHttpClient                | In-memory samples                                 |
+| Guard   | Always                               | Skipped offline                                   |
+| Export  | Package root                         | CLI / `src/fixtures` / `src/testing` only         |
+
+## 5. Sampling policy
+
+- Max **3** GET samples (PRD §11.4).
+- primary + reliability repeat + discovery (allowlist) or third repeat.
+- No credentials/cookies/authorization headers.
+- Bodies inspected in memory only — never persisted.
+
+## 6–8. Check registry / catalog / evidence
+
+See `listDeterministicCheckIds()` (frozen snapshot in architecture tests).  
+Finding keys: `<check-id>:<normalized-evidence-key>`.  
+Evidence passes Phase 2 redaction guard; secrets store **type**, not value.
+
+### Implemented checks (17)
+
+| Check ID                                | Category              |
+| --------------------------------------- | --------------------- |
+| `http.reachable.v1`                     | reliability           |
+| `transport.https.enabled.v1`            | security_hygiene      |
+| `transport.redirect.https_downgrade.v1` | security_hygiene      |
+| `http.content_type.present.v1`          | api_correctness       |
+| `http.content_type.match.v1`            | api_correctness       |
+| `response.json.valid.v1`                | api_correctness       |
+| `http.status.success.v1`                | reliability           |
+| `http.status.consistent.v1`             | reliability           |
+| `response.shape.consistent.v1`          | api_correctness       |
+| `reliability.latency.v1`                | reliability           |
+| `response.error.machine_readable.v1`    | agent_usability       |
+| `security.secret_pattern.v1`            | security_hygiene      |
+| `security.stack_trace.v1`               | security_hygiene      |
+| `security.internal_path.v1`             | security_hygiene      |
+| `security.headers.v1`                   | security_hygiene      |
+| `observability.request_id.v1`           | agent_usability       |
+| `docs.openapi.hint.v1`                  | marketplace_readiness |
+
+## 10–13. Scoring
+
+**Formula:** category scores start at 100; unique finding-key penalties subtract; weighted average (PRD weights); apply caps; clamp 0–100; grade.
+
+| Category              |      Weight |
+| --------------------- | ----------: |
+| Reliability           |          25 |
+| API Correctness       |          20 |
+| Security Hygiene      |          25 |
+| Agent Usability       |          15 |
+| Marketplace Readiness |          15 |
+| Payment Readiness     | 0 (Phase 7) |
+
+|  Score | Grade |
+| -----: | ----- |
+| 90–100 | A     |
+|  80–89 | B     |
+|  70–79 | C     |
+|  50–69 | D     |
+|   0–49 | F     |
+
+**Caps:** critical→49; ≥2 high→69; unreachable→40; invalid JSON→65; secret→39.
+
+**Confidence:** metadata only (no penalty scaling).
+
+## 15–16. Persistence transaction
+
+Atomic completion:
+
+1. Insert runs
+2. Insert findings
+3. Mark completed
+4. Finalize immutable report (+ usage event)
+
+All in **one** transaction via `ReportPersistenceService.finalizeReport(..., { tx })`.  
+Failure rolls back — no completed audit without report.
+
+## 18. Idempotency and concurrency
+
+- Same key + fingerprint → existing audit.
+- If existing **pending/running** → `inProgress: true`, **no** outbound/sampling.
+- Same key + different fingerprint → `IDEMPOTENCY_CONFLICT`.
+
+## 20. Error mapping
+
+| Class                       | Status                                                |
+| --------------------------- | ----------------------------------------------------- |
+| Private/blocked/policy SSRF | `rejected`                                            |
+| DNS / total / body timeout  | `timed_out` (`pending→running→timed_out` when needed) |
+| TLS / oversized / internal  | `failed`                                              |
+
+## 21. Privacy rules
+
+- Persist/report URL: **no query string** (`toPersistedDisplayUrl`).
+- Fingerprint may hash canonical full request URL (including query) without storing it.
+- Never log full bodies or raw secrets.
+
+## 22. Performance limits
+
+Inherited from Phase 3: total deadline 15s, 1 MiB body, max 3 redirects, max 3 samples.
+
+## 23. Test matrix
+
+| Suite            | Command                                |
+| ---------------- | -------------------------------------- |
+| Unit engine      | `pnpm test:engine`                     |
+| Architecture     | `pnpm test:architecture`               |
+| Security Phase 3 | `pnpm test:security`                   |
+| Fixtures         | `pnpm audit:fixture`                   |
+| Integration      | `pnpm test:integration` (DATABASE_URL) |
+
+## 24. Non-goals
+
+- DeepSeek / AI findings
+- Public audit HTTP routes
+- x402
+- Active/ownership-verified mode
+- YAML OpenAPI
 
 ## Scripts
 
@@ -45,9 +171,13 @@ pnpm test:architecture
 pnpm audit:fixture
 ```
 
-## Non-goals (later phases)
+## Production entry
 
-- DeepSeek AI enrichment
-- Public `/audits` HTTP API
-- x402 payment verification
-- Active / ownership-verified modes
+```ts
+import { runDeterministicAudit } from "@agentlint/audit-engine";
+
+await runDeterministicAudit(
+  { targetUrl: "https://api.example.com/health", source: "internal", mode: "passive_public" },
+  { db, hashSecret },
+);
+```

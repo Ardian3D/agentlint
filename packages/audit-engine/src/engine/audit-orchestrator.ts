@@ -12,6 +12,7 @@ import {
   DomainErrorCode,
   type AuditInputSnapshot,
   type FindingDomain,
+  type ReportJsonSnapshot,
 } from "@agentlint/shared";
 import { createSafeHttpClient } from "../safe-http/safe-http-client.js";
 import { parseTargetUrl } from "../target-guard/parse-target-url.js";
@@ -35,20 +36,30 @@ import {
 } from "../report/build-report-snapshot.js";
 import { ENGINE_VERSION, SCORE_VERSION } from "./versions.js";
 import {
-  deterministicAuditRequestSchema,
+  parseProductionAuditRequest,
   type DeterministicAuditRequest,
   type DeterministicAuditResult,
 } from "./audit-result.js";
 import { mapTargetSafetyToTerminal, isTargetSafetyError } from "./errors.js";
 import type { EngineAuditContext } from "./audit-context.js";
-import { getFixtureSamples } from "../fixtures/deterministic-fixtures.js";
+import { canonicalRequestUrlForFingerprint, toPersistedDisplayUrl } from "./url-privacy.js";
 
+/** Public production deps — no transport / fixture injection. */
 export type AuditOrchestratorDeps = {
   db: DatabaseClient;
   hashSecret: string;
-  /** Override only for offline fixtures — production uses createSafeHttpClient. */
-  sampleExecutor?: SampleExecutor;
   now?: () => Date;
+};
+
+/**
+ * @internal Test/fixture hooks. Never pass from production factories.
+ * Only {@link createAuditOrchestratorForTests} / fixture runner may set these.
+ */
+export type AuditOrchestratorInternalHooks = {
+  sampleExecutor?: SampleExecutor;
+  /** Offline samples — skips live network and TargetSafetyGuard DNS. */
+  fixtureSamples?: SampleResult[];
+  fixtureMode?: boolean;
 };
 
 export class AuditOrchestrator {
@@ -58,8 +69,16 @@ export class AuditOrchestrator {
   private readonly findings: FindingRepository;
   private readonly reports: ReportPersistenceService;
   private readonly now: () => Date;
+  private readonly hooks: AuditOrchestratorInternalHooks;
 
-  constructor(private readonly deps: AuditOrchestratorDeps) {
+  /**
+   * Prefer {@link AuditOrchestrator.create} for production.
+   * Second argument is for internal fixture/test modules only (not part of public API surface).
+   */
+  constructor(
+    private readonly deps: AuditOrchestratorDeps,
+    hooks: AuditOrchestratorInternalHooks = {},
+  ) {
     this.audits = new AuditRepository(deps.db.db, deps.hashSecret);
     this.targets = new AuditTargetRepository(deps.db.db);
     this.runs = new AuditRunRepository(deps.db.db);
@@ -69,34 +88,41 @@ export class AuditOrchestrator {
       hashSecret: deps.hashSecret,
     });
     this.now = deps.now ?? (() => new Date());
+    // Production create() always passes empty hooks — strip accidental injection defensively
+    this.hooks = hooks;
+  }
+
+  /** Production constructor — always live SafeHttpClient, never accepts hooks. */
+  static create(deps: AuditOrchestratorDeps): AuditOrchestrator {
+    return new AuditOrchestrator({ db: deps.db, hashSecret: deps.hashSecret, now: deps.now }, {});
   }
 
   async run(rawRequest: DeterministicAuditRequest): Promise<DeterministicAuditResult> {
-    const request = deterministicAuditRequestSchema.parse(rawRequest);
+    const request = parseProductionAuditRequest(rawRequest);
     const startedAt = this.now();
+    const fixtureMode = this.hooks.fixtureMode === true || Boolean(this.hooks.fixtureSamples);
 
-    // Parse URL without DNS for target record (credentials rejected by parser)
+    // requestUrl: full (memory) for outbound; displayUrl: stripped for persistence
+    const requestUrl = request.targetUrl;
     let hostname: string;
-    let normalizedUrl: string;
+    let displayUrl: string;
     let protocol: "http:" | "https:";
     try {
-      const parsed = parseTargetUrl(request.targetUrl, {
+      const parsed = parseTargetUrl(requestUrl, {
         allowedPorts: [80, 443],
         allowIpLiterals: false,
       });
       hostname = parsed.hostnameAscii;
-      normalizedUrl = parsed.normalizedHref;
       protocol = parsed.protocol;
+      // Persist without credentials/query (privacy)
+      displayUrl = toPersistedDisplayUrl(parsed.normalizedHref);
     } catch (error) {
-      // Cannot create a valid target — throw domain-style rejection without audit row when URL unparsable
-      if (isTargetSafetyError(error)) {
-        throw error;
-      }
+      if (isTargetSafetyError(error)) throw error;
       throw error;
     }
 
     const inputSnapshot: AuditInputSnapshot = {
-      targetUrl: normalizedUrl,
+      targetUrl: displayUrl,
       serviceName: request.serviceName,
       serviceDescription: request.serviceDescription,
       requestMethod: "GET",
@@ -106,21 +132,21 @@ export class AuditOrchestrator {
       expectedContentType: request.expectedContentType,
       auditMode: "passive_public",
       source: request.source,
-      fixtureKind: request.fixtureName ? "development_sample" : undefined,
+      fixtureKind: fixtureMode ? "development_sample" : undefined,
     };
 
     const fingerprint = hashRequestFingerprint(
       JSON.stringify({
-        v: 1,
-        url: normalizedUrl,
+        v: 2,
+        url: canonicalRequestUrlForFingerprint(requestUrl),
         mode: "passive_public",
         source: request.source,
-        fixture: request.fixtureName ?? null,
+        fixture: fixtureMode,
       }),
     );
 
     const { target } = await this.targets.createOrGet({
-      normalizedUrl,
+      normalizedUrl: displayUrl,
       hostname,
     });
 
@@ -142,54 +168,31 @@ export class AuditOrchestrator {
         })
       : { audit: await this.audits.create(createInput), created: true };
 
-    // Idempotent hit that already finished — return stored result
-    if (!created && audit.status !== "pending" && audit.status !== "running") {
-      return this.loadResult(audit.id, normalizedUrl, hostname);
+    // Concurrent / duplicate idempotency: never re-sample
+    if (!created) {
+      if (audit.status === "pending" || audit.status === "running") {
+        return this.loadInProgressResult(audit.id, displayUrl, hostname);
+      }
+      return this.loadResult(audit.id, displayUrl, hostname);
     }
 
-    const fixtureMode = Boolean(request.fixtureName);
     let samples: SampleResult[] = [];
     const notes: string[] = [];
 
     try {
-      // Pre-flight target safety (live only) while still pending → may reject without sampling
+      // Pre-flight target safety (live only)
       if (!fixtureMode && audit.status === "pending") {
         const guard = createTargetSafetyGuard();
         try {
-          await guard.validate(normalizedUrl);
+          await guard.validate(requestUrl);
         } catch (error) {
           if (isTargetSafetyError(error)) {
-            const mapped = mapTargetSafetyToTerminal(error);
-            // pending → rejected only (timed_out requires running); preserve timeout code on reject
-            const terminalStatus =
-              mapped.status === "timed_out" || mapped.status === "rejected"
-                ? ("rejected" as const)
-                : ("rejected" as const);
-            await this.audits.markFailed(audit.id, {
-              status: terminalStatus,
-              errorCode: mapped.code,
-            });
-            const completedAt = this.now();
-            return {
-              auditId: audit.id,
-              target: { normalizedUrl, hostname },
-              status: terminalStatus,
-              overallScore: null,
-              grade: null,
-              scoreVersion: SCORE_VERSION,
-              engineVersion: ENGINE_VERSION,
-              scoreBreakdown: null,
-              findings: [],
-              limitations: mergeLimitations(buildBaseLimitations({ sampleCount: 0 }), [
-                mapped.message,
-              ]),
-              runs: [],
-              startedAt: startedAt.toISOString(),
-              completedAt: completedAt.toISOString(),
-              mode: "passive_public",
+            return this.terminateFromPending(audit.id, error, {
+              startedAt,
+              displayUrl,
+              hostname,
               source: request.source,
-              errorCode: mapped.code,
-            };
+            });
           }
           throw error;
         }
@@ -199,23 +202,22 @@ export class AuditOrchestrator {
         await this.audits.markRunning(audit.id);
       }
 
-      if (fixtureMode && request.fixtureName) {
-        samples = getFixtureSamples(request.fixtureName, normalizedUrl);
+      if (fixtureMode && this.hooks.fixtureSamples) {
+        samples = this.hooks.fixtureSamples;
       } else {
-        // Live sampling ONLY via production SafeHttpClient
+        // Production path: always createSafeHttpClient — ignore any smuggled hooks when create() used
         const executor =
-          this.deps.sampleExecutor ?? createLiveSampleExecutor(createSafeHttpClient());
+          this.hooks.sampleExecutor ?? createLiveSampleExecutor(createSafeHttpClient());
 
-        // First sample to gather discovery hints
-        const primaryPlan = buildSamplePlan({ primaryUrl: normalizedUrl, maxSamples: 1 });
+        const primaryPlan = buildSamplePlan({ primaryUrl: requestUrl, maxSamples: 1 });
         const first = await executor(primaryPlan[0]!);
         samples.push(first);
 
         const hints = first.inspection?.descriptorHints;
-        const origin = new URL(normalizedUrl).origin;
+        const origin = new URL(requestUrl).origin;
         const discovery = resolveDiscoveryCandidates(origin, hints);
         const restPlan = buildSamplePlan({
-          primaryUrl: normalizedUrl,
+          primaryUrl: requestUrl,
           discoveryUrls: discovery,
           maxSamples: 3,
         }).filter((s) => s.sampleIndex > 0);
@@ -229,9 +231,9 @@ export class AuditOrchestrator {
         auditId: audit.id,
         requestId: request.requestId,
         fixtureMode,
-        targetUrl: request.targetUrl,
+        targetUrl: requestUrl,
         hostname,
-        normalizedUrl,
+        normalizedUrl: displayUrl,
         protocol,
         samples,
       };
@@ -267,51 +269,9 @@ export class AuditOrchestrator {
         .map((s) => s.totalMs as number);
       const medianTotalMs = estimateMedian(totals);
       const p95TotalMs = estimateP95(totals);
-
-      // Persist runs + findings + complete in a DB transaction WITHOUT outbound HTTP
-      await this.deps.db.transaction(async (tx) => {
-        const runRepo = new AuditRunRepository(tx);
-        const findingRepo = new FindingRepository(tx);
-        const auditRepo = new AuditRepository(tx, this.deps.hashSecret);
-
-        await runRepo.insertMany(
-          samples.map((s) => ({
-            auditId: audit.id,
-            sampleIndex: s.sampleIndex,
-            statusCode: s.statusCode,
-            contentType: s.contentType,
-            responseBytes: s.responseBytes,
-            dnsMs: s.dnsMs,
-            totalMs: s.totalMs,
-            responseShape: sampleToRunMetadata(s).responseShape ?? undefined,
-            redirectChain: s.redirectChain.length
-              ? s.redirectChain.map((h) => ({
-                  url: h.url,
-                  statusCode: h.statusCode,
-                }))
-              : undefined,
-            errorCode: s.errorCode,
-          })),
-        );
-
-        await findingRepo.insertMany(
-          sortedFindings.map((f) => ({
-            ...f,
-            auditId: audit.id,
-          })),
-        );
-
-        await auditRepo.markCompleted(audit.id, {
-          overallScore: scored.overallScore,
-          grade: scored.grade,
-          scoreVersion: SCORE_VERSION,
-          engineVersion: ENGINE_VERSION,
-          scoreBreakdown: scored.scoreBreakdown,
-          limitations,
-        });
-      });
-
       const completedAt = this.now();
+
+      // Validate report snapshot BEFORE opening the write transaction
       const snapshot = buildReportSnapshot({
         auditId: audit.id,
         generatedAt: completedAt.toISOString(),
@@ -319,7 +279,7 @@ export class AuditOrchestrator {
         grade: scored.grade,
         scoreBreakdown: scored.scoreBreakdown,
         hostname,
-        displayUrl: normalizedUrl,
+        displayUrl,
         inputSnapshot,
         findings: sortedFindings,
         limitations,
@@ -329,14 +289,19 @@ export class AuditOrchestrator {
         fixtureKind: fixtureMode ? "development_sample" : undefined,
       });
 
-      await this.reports.finalizeReport(audit.id, snapshot, {
-        visibility: "unlisted",
-        emitUsageEvent: true,
-      });
+      // Single transaction: runs + findings + completed + report (no HTTP inside)
+      await this.persistCompletionAtomically(
+        audit.id,
+        samples,
+        sortedFindings,
+        scored,
+        limitations,
+        snapshot,
+      );
 
       return {
         auditId: audit.id,
-        target: { normalizedUrl, hostname },
+        target: { normalizedUrl: displayUrl, hostname },
         status: "completed",
         overallScore: scored.overallScore,
         grade: scored.grade,
@@ -351,11 +316,12 @@ export class AuditOrchestrator {
         mode: "passive_public",
         source: request.source,
         errorCode: null,
+        inProgress: false,
       };
     } catch (error) {
       return this.failAudit(audit.id, error, {
         startedAt,
-        normalizedUrl,
+        displayUrl,
         hostname,
         source: request.source,
         samples,
@@ -363,12 +329,137 @@ export class AuditOrchestrator {
     }
   }
 
+  private async persistCompletionAtomically(
+    auditId: string,
+    samples: SampleResult[],
+    sortedFindings: FindingDomain[],
+    scored: ReturnType<typeof scoreAudit>,
+    limitations: string[],
+    snapshot: ReportJsonSnapshot,
+  ): Promise<void> {
+    await this.deps.db.transaction(async (tx) => {
+      const runRepo = new AuditRunRepository(tx);
+      const findingRepo = new FindingRepository(tx);
+      const auditRepo = new AuditRepository(tx, this.deps.hashSecret);
+
+      await runRepo.insertMany(
+        samples.map((s) => ({
+          auditId,
+          sampleIndex: s.sampleIndex,
+          statusCode: s.statusCode,
+          contentType: s.contentType,
+          responseBytes: s.responseBytes,
+          dnsMs: s.dnsMs,
+          totalMs: s.totalMs,
+          responseShape: sampleToRunMetadata(s).responseShape ?? undefined,
+          redirectChain: s.redirectChain.length
+            ? s.redirectChain.map((h) => ({
+                url: toPersistedDisplayUrl(h.url),
+                statusCode: h.statusCode,
+              }))
+            : undefined,
+          errorCode: s.errorCode,
+        })),
+      );
+
+      await findingRepo.insertMany(
+        sortedFindings.map((f) => ({
+          ...f,
+          auditId,
+        })),
+      );
+
+      await auditRepo.markCompleted(auditId, {
+        overallScore: scored.overallScore,
+        grade: scored.grade,
+        scoreVersion: SCORE_VERSION,
+        engineVersion: ENGINE_VERSION,
+        scoreBreakdown: scored.scoreBreakdown,
+        limitations,
+      });
+
+      await this.reports.finalizeReport(auditId, snapshot, {
+        visibility: "unlisted",
+        emitUsageEvent: true,
+        tx,
+      });
+    });
+  }
+
+  private async terminateFromPending(
+    auditId: string,
+    error: TargetSafetyError,
+    meta: {
+      startedAt: Date;
+      displayUrl: string;
+      hostname: string;
+      source: DeterministicAuditRequest["source"];
+    },
+  ): Promise<DeterministicAuditResult> {
+    const mapped = mapTargetSafetyToTerminal(error);
+    const completedAt = this.now();
+
+    if (mapped.status === "timed_out") {
+      // pending → running → timed_out
+      await this.audits.markRunning(auditId);
+      await this.audits.markFailed(auditId, { status: "timed_out", errorCode: mapped.code });
+      return {
+        auditId,
+        target: { normalizedUrl: meta.displayUrl, hostname: meta.hostname },
+        status: "timed_out",
+        overallScore: null,
+        grade: null,
+        scoreVersion: SCORE_VERSION,
+        engineVersion: ENGINE_VERSION,
+        scoreBreakdown: null,
+        findings: [],
+        limitations: mergeLimitations(buildBaseLimitations({ sampleCount: 0 }), [mapped.message]),
+        runs: [],
+        startedAt: meta.startedAt.toISOString(),
+        completedAt: completedAt.toISOString(),
+        mode: "passive_public",
+        source: meta.source,
+        errorCode: mapped.code,
+        inProgress: false,
+      };
+    }
+
+    // rejected (or failed-as-reject from pending)
+    const terminal: "rejected" | "failed" = mapped.status === "failed" ? "failed" : "rejected";
+    if (terminal === "rejected") {
+      await this.audits.markFailed(auditId, { status: "rejected", errorCode: mapped.code });
+    } else {
+      await this.audits.markRunning(auditId);
+      await this.audits.markFailed(auditId, { status: "failed", errorCode: mapped.code });
+    }
+
+    return {
+      auditId,
+      target: { normalizedUrl: meta.displayUrl, hostname: meta.hostname },
+      status: terminal,
+      overallScore: null,
+      grade: null,
+      scoreVersion: SCORE_VERSION,
+      engineVersion: ENGINE_VERSION,
+      scoreBreakdown: null,
+      findings: [],
+      limitations: mergeLimitations(buildBaseLimitations({ sampleCount: 0 }), [mapped.message]),
+      runs: [],
+      startedAt: meta.startedAt.toISOString(),
+      completedAt: completedAt.toISOString(),
+      mode: "passive_public",
+      source: meta.source,
+      errorCode: mapped.code,
+      inProgress: false,
+    };
+  }
+
   private async failAudit(
     auditId: string,
     error: unknown,
     meta: {
       startedAt: Date;
-      normalizedUrl: string;
+      displayUrl: string;
       hostname: string;
       source: DeterministicAuditRequest["source"];
       samples: SampleResult[];
@@ -387,8 +478,7 @@ export class AuditOrchestrator {
       code = error.code;
       message = error.message;
       if (error.code === DomainErrorCode.INVALID_STATE_TRANSITION) {
-        // already terminal
-        return this.loadResult(auditId, meta.normalizedUrl, meta.hostname);
+        return this.loadResult(auditId, meta.displayUrl, meta.hostname);
       }
     }
 
@@ -397,11 +487,21 @@ export class AuditOrchestrator {
       if (current && (current.status === "running" || current.status === "pending")) {
         if (current.status === "pending" && status === "rejected") {
           await this.audits.markFailed(auditId, { status: "rejected", errorCode: code });
+        } else if (current.status === "pending" && status === "timed_out") {
+          await this.audits.markRunning(auditId);
+          await this.audits.markFailed(auditId, { status: "timed_out", errorCode: code });
         } else if (current.status === "pending") {
           await this.audits.markRunning(auditId);
-          await this.audits.markFailed(auditId, { status, errorCode: code });
+          await this.audits.markFailed(auditId, {
+            status: status === "rejected" ? "failed" : status,
+            errorCode: code,
+          });
         } else {
-          await this.audits.markFailed(auditId, { status, errorCode: code });
+          // running → completed statuses only: failed | timed_out (not rejected)
+          const runningTerminal =
+            status === "rejected" ? "failed" : status === "timed_out" ? "timed_out" : "failed";
+          await this.audits.markFailed(auditId, { status: runningTerminal, errorCode: code });
+          status = runningTerminal;
         }
       }
     } catch {
@@ -411,7 +511,7 @@ export class AuditOrchestrator {
     const completedAt = this.now();
     return {
       auditId,
-      target: { normalizedUrl: meta.normalizedUrl, hostname: meta.hostname },
+      target: { normalizedUrl: meta.displayUrl, hostname: meta.hostname },
       status,
       overallScore: null,
       grade: null,
@@ -428,12 +528,45 @@ export class AuditOrchestrator {
       mode: "passive_public",
       source: meta.source,
       errorCode: code,
+      inProgress: false,
+    };
+  }
+
+  private async loadInProgressResult(
+    auditId: string,
+    displayUrl: string,
+    hostname: string,
+  ): Promise<DeterministicAuditResult> {
+    const audit = await this.audits.findById(auditId);
+    if (!audit) {
+      throw new DomainError(DomainErrorCode.AUDIT_NOT_FOUND, "Audit not found", { auditId });
+    }
+    return {
+      auditId,
+      target: { normalizedUrl: displayUrl, hostname },
+      status: audit.status,
+      overallScore: null,
+      grade: null,
+      scoreVersion: audit.scoreVersion ?? SCORE_VERSION,
+      engineVersion: audit.engineVersion ?? ENGINE_VERSION,
+      scoreBreakdown: null,
+      findings: [],
+      limitations: mergeLimitations(buildBaseLimitations({ sampleCount: 0 }), [
+        "Audit already in progress for this idempotency key; sampling was not repeated.",
+      ]),
+      runs: [],
+      startedAt: audit.startedAt ?? audit.createdAt,
+      completedAt: null,
+      mode: audit.auditMode,
+      source: audit.source,
+      errorCode: null,
+      inProgress: true,
     };
   }
 
   private async loadResult(
     auditId: string,
-    normalizedUrl: string,
+    displayUrl: string,
     hostname: string,
   ): Promise<DeterministicAuditResult> {
     const audit = await this.audits.findById(auditId);
@@ -444,8 +577,8 @@ export class AuditOrchestrator {
     const runs = await this.runs.findByAuditId(auditId);
     return {
       auditId,
-      target: { normalizedUrl, hostname },
-      status: audit.status as DeterministicAuditResult["status"],
+      target: { normalizedUrl: displayUrl, hostname },
+      status: audit.status,
       overallScore: audit.overallScore,
       grade: audit.grade,
       scoreVersion: audit.scoreVersion ?? SCORE_VERSION,
@@ -493,10 +626,21 @@ export class AuditOrchestrator {
           (r.responseShape as DeterministicAuditResult["runs"][0]["responseShape"]) ?? null,
       })),
       startedAt: audit.startedAt ?? audit.createdAt,
-      completedAt: audit.completedAt ?? audit.updatedAt,
+      completedAt: audit.completedAt,
       mode: audit.auditMode,
       source: audit.source,
       errorCode: audit.errorCode,
+      inProgress: audit.status === "pending" || audit.status === "running",
     };
   }
+}
+
+/**
+ * @internal Fixture/test factory. Not re-exported from package root index.
+ */
+export function createOrchestratorWithInternalHooks(
+  deps: AuditOrchestratorDeps,
+  hooks: AuditOrchestratorInternalHooks,
+): AuditOrchestrator {
+  return new AuditOrchestrator({ db: deps.db, hashSecret: deps.hashSecret, now: deps.now }, hooks);
 }

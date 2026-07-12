@@ -276,3 +276,80 @@ None blocking automated Phase 4 completion. Product-owner manual fixture review 
 
 **Do not start Phase 5 until product-owner completes manual fixture validation.**  
 After acceptance: **Phase 5 — DeepSeek enrichment** (constrained, non-scoring).
+
+---
+
+# Phase 4 Final Closure Patch
+
+## Patch status
+
+| Field                           | Value                                  |
+| ------------------------------- | -------------------------------------- |
+| **Status**                      | **Completed** (automated)              |
+| **Date**                        | 2026-07-12                             |
+| **Commit**                      | `fix: close phase 4 audit engine gaps` |
+| **Phase 5**                     | **Not started**                        |
+| **Product-owner manual review** | **Pending**                            |
+
+## Changes
+
+### 1. Fixture / production boundary
+
+- Production `DeterministicAuditRequest` is **strict** and rejects `fixtureName`.
+- `AuditOrchestratorDeps` has **no** `sampleExecutor`.
+- `AuditOrchestrator.create()` always uses empty hooks + live `createSafeHttpClient`.
+- Fixture runner: `runDeterministicFixtureAudit` in `src/fixtures/` (CLI only; not package root).
+- Test factory: `src/testing/` excluded from production `tsc` build.
+- Architecture tests prove package root does not export fixture/test factories.
+
+### 2. Concurrent idempotency
+
+- Existing `pending`/`running` → return `inProgress: true` **without** re-sampling.
+- Concurrent integration test: shared idempotency key; sample executor ≤ 3 calls; one audit id.
+- Same key + different fingerprint → `IDEMPOTENCY_CONFLICT`.
+
+### 3. Atomic completion + report
+
+- Report snapshot built/validated **before** the write transaction.
+- Single transaction: runs + findings + `markCompleted` + `finalizeReport({ tx })`.
+- `ReportPersistenceService` accepts optional `tx` for nested transaction participation.
+- Completed audit always has exactly one report (duplicate finalize rejected).
+
+### 4. Query privacy
+
+- `toPersistedDisplayUrl` strips query/fragment for target row, input snapshot, report display.
+- Fingerprint may hash canonical full request URL without persisting query.
+- Integration test: `?api_key=secret-value` never appears in result/report JSON.
+
+### 5. Terminal status mapping
+
+| Condition                  | Status                                    |
+| -------------------------- | ----------------------------------------- |
+| Private/blocked policy     | `rejected`                                |
+| DNS/total timeout          | `timed_out` (`pending→running→timed_out`) |
+| TLS / oversized / internal | `failed`                                  |
+
+No coercion of `timed_out` → `rejected`.
+
+### 6. Registry alignment
+
+- **17** checks; includes dedicated `transport.redirect.https_downgrade.v1`.
+- Frozen ID snapshot test in architecture suite.
+- Report table matches source registry.
+
+## Validation
+
+| Command                                            | Result                                      |
+| -------------------------------------------------- | ------------------------------------------- |
+| `pnpm lint` / `typecheck` / `test`                 | Pass                                        |
+| `pnpm test:unit` / `integration` / `security`      | Pass                                        |
+| `pnpm test:architecture` / `test:engine`           | Pass                                        |
+| `pnpm test:public-copy` / `format:check` / `build` | Pass                                        |
+| `pnpm audit:fixture` (×2 each fixture)             | All `"deterministic": true`                 |
+| audit-engine tests                                 | **127** (integration requires DATABASE_URL) |
+
+## Confirmations
+
+- No git remote / no push.
+- Phase 5 not started.
+- Manual product-owner review remains pending (`docs/internal/PHASE_4_MANUAL_TEST.md`).

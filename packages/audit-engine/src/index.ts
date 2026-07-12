@@ -2,7 +2,7 @@
  * @agentlint/audit-engine
  *
  * Phase 4: Deterministic Audit Engine + Phase 3 Target Safety / Safe HTTP.
- * AI enrichment (DeepSeek) and public audit routes are later phases.
+ * Fixture runners and test factories are NOT exported from this root.
  */
 
 export const AUDIT_ENGINE_PACKAGE = "@agentlint/audit-engine" as const;
@@ -61,7 +61,7 @@ export {
 
 export { ENGINE_VERSION, SCORE_VERSION, MAX_SAMPLE_REQUESTS } from "./engine/versions.js";
 export { runDeterministicAudit } from "./engine/run-deterministic-audit.js";
-export { AuditOrchestrator } from "./engine/audit-orchestrator.js";
+export { AuditOrchestrator, type AuditOrchestratorDeps } from "./engine/audit-orchestrator.js";
 export type {
   DeterministicAuditRequest,
   DeterministicAuditResult,
@@ -70,10 +70,15 @@ export type {
 export {
   deterministicAuditRequestSchema,
   deterministicAuditResultSchema,
+  parseProductionAuditRequest,
 } from "./engine/audit-result.js";
 export { scoreAudit } from "./scoring/scoring-engine.js";
 export { gradeFromScore } from "./scoring/grade.js";
-export { listDeterministicChecks, getCheckById } from "./checks/index.js";
+export {
+  listDeterministicChecks,
+  listDeterministicCheckIds,
+  getCheckById,
+} from "./checks/index.js";
 export type {
   DeterministicCheckDefinition,
   AuditCheckContext,
@@ -83,4 +88,8 @@ export { buildFinding } from "./findings/finding-builder.js";
 export { buildStableFindingKey } from "./findings/stable-key.js";
 export { FINDING_CATALOG } from "./findings/catalog.js";
 export { buildReportSnapshot } from "./report/build-report-snapshot.js";
-export { FIXTURE_NAMES, getFixtureSamples } from "./fixtures/deterministic-fixtures.js";
+export { toPersistedDisplayUrl } from "./engine/url-privacy.js";
+
+// Intentionally NOT exported from this root:
+// fixture runners, offline sample loaders, and test-only orchestrator factories.
+// Production callers use runDeterministicAudit + AuditOrchestrator.create only.

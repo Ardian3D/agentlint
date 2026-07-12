@@ -1,11 +1,10 @@
 /**
- * Internal fixture runner for Phase 4 manual/CI verification.
+ * Internal fixture runner for Phase 4 verification.
  * Usage: pnpm audit:fixture [fixtureName]
- * Runs twice and asserts deterministic score/findings keys.
  */
 import { createDatabaseClientFromEnv } from "@agentlint/database";
 import { assertPersistenceHashSecret } from "@agentlint/config";
-import { runDeterministicAudit } from "../engine/run-deterministic-audit.js";
+import { runDeterministicFixtureAudit } from "../fixtures/run-fixture-audit.js";
 import { FIXTURE_NAMES, type FixtureName } from "../fixtures/deterministic-fixtures.js";
 
 function loadEnv(): { DATABASE_URL: string; PERSISTENCE_HASH_SECRET: string } {
@@ -28,17 +27,14 @@ async function runOne(fixture: FixtureName, secret: string, dbUrl: string) {
     PERSISTENCE_HASH_SECRET: secret,
   });
   try {
-    const result = await runDeterministicAudit(
+    return await runDeterministicFixtureAudit(
       {
-        targetUrl: "https://fixture.example.com/api/health",
-        source: "internal",
-        mode: "passive_public",
         fixtureName: fixture,
+        targetUrl: "https://fixture.example.com/api/health",
         idempotencyKey: `fixture-${fixture}-${Date.now()}-${Math.random().toString(16).slice(2)}`,
       },
       { db: client, hashSecret: secret },
     );
-    return result;
   } finally {
     await client.close();
   }

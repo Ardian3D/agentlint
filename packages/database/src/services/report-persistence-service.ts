@@ -4,7 +4,7 @@ import {
   type ReportJsonSnapshot,
   type ReportVisibility,
 } from "@agentlint/shared";
-import type { DatabaseClient } from "../client.js";
+import type { Database, DatabaseClient } from "../client.js";
 import { AuditRepository } from "../repositories/audit-repository.js";
 import {
   ReportRepository,
@@ -18,9 +18,19 @@ export type ReportPersistenceServiceDeps = {
   hashSecret: string;
 };
 
+export type FinalizeReportOptions = {
+  visibility?: ReportVisibility;
+  publish?: boolean;
+  emitUsageEvent?: boolean;
+  /**
+   * When provided, runs inside the caller's transaction (no nested BEGIN).
+   * Audit must already be `completed` in this transaction.
+   */
+  tx?: Database;
+};
+
 /**
- * Finalizes immutable report snapshots inside a transaction after validating
- * that the audit is completed and no report exists yet.
+ * Finalizes immutable report snapshots after validating audit is completed.
  */
 export class ReportPersistenceService {
   constructor(private readonly deps: ReportPersistenceServiceDeps) {}
@@ -28,12 +38,12 @@ export class ReportPersistenceService {
   async finalizeReport(
     auditId: string,
     reportSnapshot: ReportJsonSnapshot,
-    options: { visibility?: ReportVisibility; publish?: boolean; emitUsageEvent?: boolean } = {},
+    options: FinalizeReportOptions = {},
   ): Promise<FinalizeReportResult> {
-    return this.deps.client.transaction(async (tx) => {
-      const audits = new AuditRepository(tx, this.deps.hashSecret);
-      const reports = new ReportRepository(tx, this.deps.hashSecret);
-      const usage = new UsageEventRepository(tx);
+    const run = async (db: Database): Promise<FinalizeReportResult> => {
+      const audits = new AuditRepository(db, this.deps.hashSecret);
+      const reports = new ReportRepository(db, this.deps.hashSecret);
+      const usage = new UsageEventRepository(db);
 
       const audit = await audits.findById(auditId);
       if (!audit) {
@@ -66,7 +76,12 @@ export class ReportPersistenceService {
       }
 
       return result;
-    });
+    };
+
+    if (options.tx) {
+      return run(options.tx);
+    }
+    return this.deps.client.transaction((tx) => run(tx));
   }
 
   async updateVisibility(

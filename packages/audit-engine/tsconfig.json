@@ -6,5 +6,10 @@
     "composite": true
   },
   "include": ["src/**/*"],
-  "exclude": ["src/**/*.test.ts", "src/**/testing/**"]
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/**/testing/**",
+    "src/cli/**",
+    "src/fixtures/run-fixture-audit.ts"
+  ]
 }

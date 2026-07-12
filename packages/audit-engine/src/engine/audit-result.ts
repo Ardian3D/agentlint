@@ -8,20 +8,31 @@ import {
   auditModeSchema,
 } from "@agentlint/shared";
 
-export const deterministicAuditRequestSchema = z.object({
-  targetUrl: z.string().min(1).max(2048),
-  source: auditSourceSchema,
-  mode: z.literal("passive_public"),
-  idempotencyKey: z.string().min(1).max(256).optional(),
-  requestId: z.string().min(1).max(128).optional(),
-  serviceName: z.string().max(200).optional(),
-  serviceDescription: z.string().max(4000).optional(),
-  expectedStatusCode: z.number().int().min(100).max(599).optional(),
-  expectedContentType: z.string().max(200).optional(),
-  /** Internal offline fixture name — never a public product surface. */
-  fixtureName: z.string().max(64).optional(),
-});
+/**
+ * Production audit request — no fixtureName, no transport hooks.
+ */
+export const deterministicAuditRequestSchema = z
+  .object({
+    targetUrl: z.string().min(1).max(2048),
+    source: auditSourceSchema,
+    mode: z.literal("passive_public"),
+    idempotencyKey: z.string().min(1).max(256).optional(),
+    requestId: z.string().min(1).max(128).optional(),
+    serviceName: z.string().max(200).optional(),
+    serviceDescription: z.string().max(4000).optional(),
+    expectedStatusCode: z.number().int().min(100).max(599).optional(),
+    expectedContentType: z.string().max(200).optional(),
+  })
+  .strict();
 export type DeterministicAuditRequest = z.infer<typeof deterministicAuditRequestSchema>;
+
+/** Reject unknown keys like fixtureName at the boundary. */
+export function parseProductionAuditRequest(input: unknown): DeterministicAuditRequest {
+  if (input && typeof input === "object" && "fixtureName" in input) {
+    throw new Error("fixtureName is not allowed on production DeterministicAuditRequest");
+  }
+  return deterministicAuditRequestSchema.parse(input);
+}
 
 export const auditRunMetadataSchema = z.object({
   sampleIndex: z.number().int().nonnegative(),
@@ -45,10 +56,12 @@ export type AuditRunMetadata = z.infer<typeof auditRunMetadataSchema>;
 export const deterministicAuditResultSchema = z.object({
   auditId: z.string().uuid(),
   target: z.object({
+    /** Privacy-safe display URL (no sensitive query). */
     normalizedUrl: z.string().min(1).max(2048),
     hostname: z.string().min(1).max(255),
   }),
-  status: auditStatusSchema.exclude(["pending", "running"]),
+  /** Includes pending/running for concurrent idempotency in-progress responses. */
+  status: auditStatusSchema,
   overallScore: z.number().int().min(0).max(100).nullable(),
   grade: gradeSchema.nullable(),
   scoreVersion: z.string().min(1).max(64),
@@ -58,9 +71,12 @@ export const deterministicAuditResultSchema = z.object({
   limitations: z.array(z.string().min(1).max(500)).max(50),
   runs: z.array(auditRunMetadataSchema).max(10),
   startedAt: z.string().datetime(),
-  completedAt: z.string().datetime(),
+  /** Null while audit is still pending/running. */
+  completedAt: z.string().datetime().nullable(),
   mode: auditModeSchema,
   source: auditSourceSchema,
   errorCode: z.string().max(128).nullable().optional(),
+  /** True when another worker holds the idempotent audit in progress. */
+  inProgress: z.boolean().optional(),
 });
 export type DeterministicAuditResult = z.infer<typeof deterministicAuditResultSchema>;

@@ -27,12 +27,14 @@ export function mapTargetSafetyToTerminal(error: TargetSafetyError): {
   message: string;
 } {
   const code = error.code;
+  // Timeouts (DNS / connect / headers / body / total)
   if (
     code === TargetSafetyErrorCode.TARGET_TIMEOUT ||
     code === TargetSafetyErrorCode.TARGET_DNS_TIMEOUT
   ) {
     return { status: "timed_out", code, message: error.message };
   }
+  // Policy / SSRF / blocked destinations → rejected
   if (
     code === TargetSafetyErrorCode.TARGET_RESOLVES_TO_PRIVATE_ADDRESS ||
     code === TargetSafetyErrorCode.TARGET_HOST_NOT_ALLOWED ||
@@ -45,10 +47,17 @@ export function mapTargetSafetyToTerminal(error: TargetSafetyError): {
     code === TargetSafetyErrorCode.TARGET_CONNECTION_ADDRESS_MISMATCH ||
     code === TargetSafetyErrorCode.TARGET_REDIRECT_BLOCKED ||
     code === TargetSafetyErrorCode.TARGET_REDIRECT_LOOP ||
-    code === TargetSafetyErrorCode.TARGET_REDIRECT_LIMIT
+    code === TargetSafetyErrorCode.TARGET_REDIRECT_LIMIT ||
+    code === TargetSafetyErrorCode.TARGET_DNS_EMPTY ||
+    code === TargetSafetyErrorCode.TARGET_DNS_RESOLUTION_FAILED ||
+    code === TargetSafetyErrorCode.TARGET_HEADER_NOT_ALLOWED ||
+    code === TargetSafetyErrorCode.TARGET_METHOD_NOT_ALLOWED ||
+    code === TargetSafetyErrorCode.TARGET_POST_REDIRECT_NOT_ALLOWED ||
+    code === TargetSafetyErrorCode.TARGET_CONTENT_ENCODING_NOT_ALLOWED
   ) {
     return { status: "rejected", code, message: error.message };
   }
+  // TLS / oversized / other transport failures → failed
   return { status: "failed", code, message: error.message };
 }
 
