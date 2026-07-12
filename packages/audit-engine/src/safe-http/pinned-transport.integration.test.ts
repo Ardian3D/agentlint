@@ -5,15 +5,26 @@
  */
 import http from "node:http";
 import https from "node:https";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { performPinnedRequest } from "./pinned-transport.js";
 import { TargetSafetyError, TargetSafetyErrorCode } from "../target-guard/errors.js";
 import type { ResolvedAddress } from "../target-guard/types.js";
 import { readBoundedBody } from "./bounded-response-reader.js";
+
+const fixturesDir = join(dirname(fileURLToPath(import.meta.url)), "testing", "fixtures");
+
+/** Committed self-signed material — always available; never skip when missing. */
+function loadSelfSignedFixture(): { key: string; cert: string } {
+  const key = readFileSync(join(fixturesDir, "self-signed-key.pem"), "utf8");
+  const cert = readFileSync(join(fixturesDir, "self-signed-cert.pem"), "utf8");
+  if (!key.includes("PRIVATE KEY") || !cert.includes("BEGIN CERTIFICATE")) {
+    throw new Error("TLS test fixtures are missing or corrupt under testing/fixtures");
+  }
+  return { key, cert };
+}
 
 const loopbackAllowed: ResolvedAddress[] = [
   { address: "127.0.0.1", family: 4, classification: "loopback" },
@@ -30,7 +41,6 @@ function testPeerVerify(peer: string, allowed: ResolvedAddress[]): void {
 }
 
 let servers: Array<http.Server | https.Server> = [];
-let tempDirs: string[] = [];
 
 afterEach(async () => {
   await Promise.all(
@@ -42,14 +52,6 @@ afterEach(async () => {
     ),
   );
   servers = [];
-  for (const dir of tempDirs) {
-    try {
-      rmSync(dir, { recursive: true, force: true });
-    } catch {
-      // ignore
-    }
-  }
-  tempDirs = [];
   delete process.env.HTTP_PROXY;
   delete process.env.HTTPS_PROXY;
   delete process.env.http_proxy;
@@ -65,37 +67,6 @@ function listen(server: http.Server | https.Server): Promise<number> {
       else reject(new Error("no port"));
     });
   });
-}
-
-function tryCreateSelfSigned(): { key: string; cert: string } | null {
-  try {
-    const dir = mkdtempSync(join(tmpdir(), "agentlint-tls-"));
-    tempDirs.push(dir);
-    const keyPath = join(dir, "key.pem");
-    const certPath = join(dir, "cert.pem");
-    execFileSync(
-      "openssl",
-      [
-        "req",
-        "-x509",
-        "-newkey",
-        "rsa:2048",
-        "-keyout",
-        keyPath,
-        "-out",
-        certPath,
-        "-days",
-        "1",
-        "-nodes",
-        "-subj",
-        "/CN=localhost",
-      ],
-      { stdio: "ignore", timeout: 10_000 },
-    );
-    return { key: readFileSync(keyPath, "utf8"), cert: readFileSync(certPath, "utf8") };
-  } catch {
-    return null;
-  }
 }
 
 describe("pinned transport real sockets", () => {
@@ -145,7 +116,6 @@ describe("pinned transport real sockets", () => {
         port,
         method: "GET",
         headers: { host: `127.0.0.1:${port}`, "user-agent": "AgentLint/1.0" },
-        // Pin connect to loopback, but peer verify always rejects (mismatch simulation)
         allowedAddresses: loopbackAllowed,
         connectTimeoutMs: 2000,
         headersTimeoutMs: 2000,
@@ -160,12 +130,8 @@ describe("pinned transport real sockets", () => {
     ).rejects.toMatchObject({ code: TargetSafetyErrorCode.TARGET_CONNECTION_ADDRESS_MISMATCH });
   });
 
-  it("rejects untrusted/self-signed TLS (SNI hostname preserved)", async () => {
-    const material = tryCreateSelfSigned();
-    if (!material) {
-      // openssl not available — skip without failing CI
-      return;
-    }
+  it("rejects untrusted/self-signed TLS with SNI hostname (deterministic fixture)", async () => {
+    const material = loadSelfSignedFixture();
     const server = https.createServer({ key: material.key, cert: material.cert }, (_req, res) => {
       res.end("secure");
     });
@@ -175,7 +141,7 @@ describe("pinned transport real sockets", () => {
       performPinnedRequest({
         targetHref: `https://127.0.0.1:${port}/`,
         protocol: "https:",
-        hostname: "localhost", // SNI
+        hostname: "localhost", // SNI must remain original hostname
         port,
         method: "GET",
         headers: { host: `localhost:${port}`, "user-agent": "AgentLint/1.0" },
@@ -185,7 +151,7 @@ describe("pinned transport real sockets", () => {
         requestTimeoutMs: 3000,
         verifyPeer: testPeerVerify,
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/certificate|TLS|self.?signed|UNABLE_TO_VERIFY|DEPTH_ZERO|alert/i);
   });
 
   it("does not honor HTTP_PROXY / HTTPS_PROXY env for pinned connects", async () => {

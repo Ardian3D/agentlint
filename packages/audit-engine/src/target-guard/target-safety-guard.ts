@@ -15,8 +15,10 @@ import type {
   NormalizedTarget,
   ResolvedAddress,
   TargetSafetyConfig,
+  TargetValidateOptions,
   TargetValidationResult,
 } from "./types.js";
+import { raceDnsLookup } from "./dns-resolver.js";
 
 export type TargetSafetyGuardOptions = {
   config?: Partial<TargetSafetyConfig> | TargetSafetyConfig;
@@ -47,10 +49,14 @@ export class TargetSafetyGuard {
 
   /**
    * Full validation: parse → hostname policy → DNS → all addresses public.
+   * DNS is bounded by options.timeoutMs and cancelled by options.signal (hard total deadline).
    */
-  async validate(url: string): Promise<TargetValidationResult> {
+  async validate(
+    url: string,
+    options: TargetValidateOptions = {},
+  ): Promise<TargetValidationResult> {
     const target = this.parseAndPolicyCheck(url);
-    const resolvedAddresses = await this.resolveAndValidate(target);
+    const resolvedAddresses = await this.resolveAndValidate(target, options);
     return {
       target,
       resolvedAddresses,
@@ -103,7 +109,10 @@ export class TargetSafetyGuard {
     return target;
   }
 
-  async resolveAndValidate(target: NormalizedTarget): Promise<ResolvedAddress[]> {
+  async resolveAndValidate(
+    target: NormalizedTarget,
+    options: TargetValidateOptions = {},
+  ): Promise<ResolvedAddress[]> {
     if (target.isIpLiteral) {
       const host = target.hostnameAscii.replace(/^\[|\]$/g, "");
       const family = isIP(host) as 4 | 6;
@@ -111,11 +120,32 @@ export class TargetSafetyGuard {
       return assertAllAddressesPublic(classified);
     }
 
+    if (options.signal?.aborted) {
+      throw new TargetSafetyError(
+        TargetSafetyErrorCode.TARGET_TIMEOUT,
+        "DNS resolution aborted by total request deadline",
+        { hostname: target.hostnameAscii },
+      );
+    }
+
+    const timeoutMs = options.timeoutMs ?? this.config.dnsTimeoutMs;
+    const phaseTimeoutCode = options.phaseTimeoutCode ?? TargetSafetyErrorCode.TARGET_DNS_TIMEOUT;
+
     let records: Array<{ address: string; family: 4 | 6 }>;
     try {
-      records = await this.dnsLookup(target.hostnameAscii, {
-        timeoutMs: this.config.dnsTimeoutMs,
-      });
+      // Outer race enforces budget even if the injected lookup ignores signal/timeout.
+      records = await raceDnsLookup(
+        this.dnsLookup(target.hostnameAscii, {
+          timeoutMs,
+          signal: options.signal,
+        }),
+        {
+          timeoutMs,
+          signal: options.signal,
+          hostname: target.hostnameAscii,
+          phaseTimeoutCode,
+        },
+      );
     } catch (error) {
       if (error instanceof TargetSafetyError) throw error;
       throw new TargetSafetyError(
@@ -141,7 +171,10 @@ export class TargetSafetyGuard {
    * Re-validate an already-normalized target (e.g. after redirect parse).
    * Always re-resolves DNS — never trust prior resolution alone.
    */
-  async revalidateTarget(target: NormalizedTarget): Promise<TargetValidationResult> {
+  async revalidateTarget(
+    target: NormalizedTarget,
+    options: TargetValidateOptions = {},
+  ): Promise<TargetValidationResult> {
     validateHostnamePolicy(target);
     if (!this.config.allowedPorts.includes(target.port)) {
       throw new TargetSafetyError(
@@ -149,7 +182,7 @@ export class TargetSafetyGuard {
         `Port ${target.port} is not allowed`,
       );
     }
-    const resolvedAddresses = await this.resolveAndValidate(target);
+    const resolvedAddresses = await this.resolveAndValidate(target, options);
     return { target, resolvedAddresses, allowedAddresses: resolvedAddresses };
   }
 

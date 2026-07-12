@@ -8,7 +8,7 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "json-summary"],
       include: ["src/target-guard/**/*.ts", "src/safe-http/**/*.ts", "src/openapi/**/*.ts"],
-      exclude: ["src/**/*.test.ts"],
+      exclude: ["src/**/*.test.ts", "src/**/testing/**"],
     },
   },
 });

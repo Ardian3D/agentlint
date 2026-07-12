@@ -11,6 +11,8 @@ export type {
   TargetValidationResult,
   TargetSafetyConfig,
   DnsLookupFn,
+  DnsLookupOptions,
+  TargetValidateOptions,
   GuardResult,
   HttpMethod,
   IpClassification,
@@ -29,7 +31,7 @@ export {
   classifyResolvedAddresses,
   assertAllAddressesPublic,
 } from "./validate-resolved-addresses.js";
-export { createSystemDnsLookup, createStaticDnsLookup } from "./dns-resolver.js";
+export { createSystemDnsLookup, createStaticDnsLookup, raceDnsLookup } from "./dns-resolver.js";
 export {
   resolveRedirectLocation,
   assertRedirectBudget,

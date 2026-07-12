@@ -80,10 +80,31 @@ export type TargetSafetyConfig = {
   userAgent: string;
 };
 
+export type DnsLookupOptions = {
+  /** Effective DNS phase timeout (already min'd with remaining total deadline). */
+  timeoutMs?: number;
+  /** Abort signal for hard total deadline cancellation. */
+  signal?: AbortSignal;
+};
+
 export type DnsLookupFn = (
   hostname: string,
-  options?: { timeoutMs?: number },
+  options?: DnsLookupOptions,
 ) => Promise<Array<{ address: string; family: IpFamily }>>;
+
+/** Options for TargetSafetyGuard.validate with hard deadline support. */
+export type TargetValidateOptions = {
+  /** Effective DNS timeout: min(configuredDnsTimeoutMs, remainingTotalMs). */
+  timeoutMs?: number;
+  /** Hard total-deadline abort signal. */
+  signal?: AbortSignal;
+  /**
+   * Error code when the DNS phase timer fires (not abort signal).
+   * Use TARGET_TIMEOUT when budget was capped by remaining total deadline.
+   * Use TARGET_DNS_TIMEOUT when configured DNS timeout is the limiter.
+   */
+  phaseTimeoutCode?: TargetSafetyErrorCode;
+};
 
 export type RedirectHopMeta = {
   from: string;

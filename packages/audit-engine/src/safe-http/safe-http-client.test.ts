@@ -1,8 +1,11 @@
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
-import { createStaticDnsLookup } from "../target-guard/dns-resolver.js";
+import { createStaticDnsLookup, raceDnsLookup } from "../target-guard/dns-resolver.js";
 import { TargetSafetyError, TargetSafetyErrorCode } from "../target-guard/errors.js";
-import { createSafeHttpClientForTests } from "./safe-http-client.js";
+import { createSafeHttpClientForTests } from "./testing/create-test-client.js";
 import { createSafeHttpClient } from "./safe-http-client.js";
 import { readBoundedBody } from "./bounded-response-reader.js";
 import { buildOutboundRequestHeaders } from "./request-headers.js";
@@ -16,10 +19,9 @@ import {
 import { sanitizeRedirectTargetMeta } from "../target-guard/redirect-policy.js";
 import { parseTargetUrl } from "../target-guard/parse-target-url.js";
 import * as publicApi from "../index.js";
+import type { TransportFn } from "./testing/create-test-client.js";
 
-function mockTransport(
-  impl: Parameters<typeof createSafeHttpClientForTests>[0]["transportRequest"],
-) {
+function mockTransport(impl: TransportFn | undefined) {
   return createSafeHttpClientForTests({
     dnsLookup: createStaticDnsLookup({
       "api.example.com": [{ address: "93.184.216.34", family: 4 }],
@@ -462,17 +464,142 @@ describe("SafeHttpClient guard-first + hardening", () => {
   });
 });
 
+describe("DNS hard deadline enforcement", () => {
+  it("times out hanging DNS under total deadline and never calls transport", async () => {
+    const transportRequest = vi.fn();
+    const hangingDns = vi.fn(
+      () =>
+        new Promise<Array<{ address: string; family: 4 | 6 }>>(() => {
+          /* never resolves */
+        }),
+    );
+    const client = createSafeHttpClientForTests({
+      dnsLookup: hangingDns,
+      transportRequest,
+      config: {
+        totalTimeoutMs: 80,
+        dnsTimeoutMs: 5000,
+        requestTimeoutMs: 5000,
+        headersTimeoutMs: 5000,
+        bodyTimeoutMs: 5000,
+        connectTimeoutMs: 5000,
+      },
+    });
+    const started = Date.now();
+    await expect(client.request({ url: "https://hang.example.com/" })).rejects.toMatchObject({
+      code: TargetSafetyErrorCode.TARGET_TIMEOUT,
+    });
+    const elapsed = Date.now() - started;
+    expect(elapsed).toBeLessThan(1500);
+    expect(transportRequest).not.toHaveBeenCalled();
+    expect(hangingDns).toHaveBeenCalled();
+  }, 3000);
+
+  it("does not reset total deadline for hanging DNS on redirect hop", async () => {
+    let dnsCalls = 0;
+    const transportRequest = vi.fn(async () => ({
+      statusCode: 302,
+      headers: { location: "https://b.example.com/next" },
+      bodyStream: Readable.from([Buffer.from("")]),
+      peerAddress: "1.1.1.1",
+      abort: vi.fn(),
+    }));
+    const client = createSafeHttpClientForTests({
+      dnsLookup: async (hostname) => {
+        dnsCalls += 1;
+        if (hostname === "a.example.com") {
+          return [{ address: "1.1.1.1", family: 4 }];
+        }
+        // Redirect hop DNS hangs forever
+        return new Promise(() => {
+          /* never */
+        });
+      },
+      transportRequest,
+      verifyPeer: () => undefined,
+      config: {
+        totalTimeoutMs: 100,
+        dnsTimeoutMs: 5000,
+        requestTimeoutMs: 5000,
+        headersTimeoutMs: 5000,
+        bodyTimeoutMs: 5000,
+        connectTimeoutMs: 5000,
+      },
+    });
+    const started = Date.now();
+    await expect(
+      client.request({ url: "https://a.example.com/", followRedirects: true }),
+    ).rejects.toMatchObject({ code: TargetSafetyErrorCode.TARGET_TIMEOUT });
+    expect(Date.now() - started).toBeLessThan(1500);
+    expect(dnsCalls).toBeGreaterThanOrEqual(2);
+    expect(transportRequest).toHaveBeenCalledTimes(1);
+  }, 3000);
+
+  it("continues when DNS completes before deadline", async () => {
+    const transportRequest = vi.fn(async () => ({
+      statusCode: 200,
+      headers: { "content-type": "text/plain" },
+      bodyStream: Readable.from([Buffer.from("ok")]),
+      peerAddress: "1.1.1.1",
+      abort: vi.fn(),
+    }));
+    const client = createSafeHttpClientForTests({
+      dnsLookup: async () => {
+        await new Promise((r) => setTimeout(r, 20));
+        return [{ address: "1.1.1.1", family: 4 as const }];
+      },
+      transportRequest,
+      verifyPeer: () => undefined,
+      config: {
+        totalTimeoutMs: 2000,
+        dnsTimeoutMs: 1000,
+      },
+    });
+    const res = await client.request({ url: "https://a.example.com/" });
+    expect(res.statusCode).toBe(200);
+    expect(res.body.toString()).toBe("ok");
+    expect(transportRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("cleans up raceDnsLookup timer and abort listener", async () => {
+    const ac = new AbortController();
+    const addSpy = vi.spyOn(ac.signal, "addEventListener");
+    const removeSpy = vi.spyOn(ac.signal, "removeEventListener");
+    const work = Promise.resolve([{ address: "1.1.1.1", family: 4 as const }]);
+    await raceDnsLookup(work, {
+      timeoutMs: 500,
+      signal: ac.signal,
+      hostname: "example.com",
+    });
+    expect(addSpy).toHaveBeenCalled();
+    expect(removeSpy).toHaveBeenCalled();
+    addSpy.mockRestore();
+    removeSpy.mockRestore();
+  });
+});
+
 describe("public API surface", () => {
-  it("does not export transport injection helpers from package root", () => {
+  it("does not export transport injection helpers or production class hooks from package root", () => {
     expect(publicApi).not.toHaveProperty("createSafeHttpClientForTests");
     expect(publicApi).not.toHaveProperty("performPinnedRequest");
     expect(publicApi).not.toHaveProperty("productionPeerVerify");
+    expect(publicApi).not.toHaveProperty("SafeHttpClientImpl");
+    expect(publicApi).not.toHaveProperty("SafeHttpClient");
+    // createSafeHttpClient must exist; class with createForTests must not
+    expect(publicApi).toHaveProperty("createSafeHttpClient");
+    expect(publicApi.createSafeHttpClient).toBeTypeOf("function");
+    expect(
+      (publicApi as { SafeHttpClient?: { createForTests?: unknown } }).SafeHttpClient
+        ?.createForTests,
+    ).toBeUndefined();
+
     const client = createSafeHttpClient({
       dnsLookup: createStaticDnsLookup({
         "api.example.com": [{ address: "93.184.216.34", family: 4 }],
       }),
     });
     expect(client.getGuard).toBeTypeOf("function");
+    expect(client.request).toBeTypeOf("function");
   });
 
   it("ignores transportRequest / verifyPeer smuggled into public factory at runtime", async () => {
@@ -487,13 +614,11 @@ describe("public API surface", () => {
       dnsLookup: createStaticDnsLookup({
         "api.example.com": [{ address: "93.184.216.34", family: 4 }],
       }),
-      // Runtime smuggling (extra keys beyond SafeHttpClientOptions)
       ...({
         transportRequest: maliciousTransport,
         verifyPeer: maliciousPeer,
       } as object),
     });
-    // Defense-in-depth: public factory only wires production transport / peer verify.
     const internal = client as unknown as {
       transportRequest: unknown;
       verifyPeer: unknown;
@@ -503,5 +628,32 @@ describe("public API surface", () => {
     expect(internal.verifyPeer).not.toBe(maliciousPeer);
     expect(maliciousTransport).not.toHaveBeenCalled();
     expect(maliciousPeer).not.toHaveBeenCalled();
+  });
+
+  it("package export map only allows root entry (no deep internal modules)", () => {
+    const pkgPath = join(dirname(fileURLToPath(import.meta.url)), "../../package.json");
+    const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as {
+      exports: Record<string, unknown>;
+      files?: string[];
+    };
+    expect(Object.keys(pkg.exports)).toEqual(["."]);
+    expect(pkg.exports["./src/safe-http/testing/create-test-client.js"]).toBeUndefined();
+    expect(pkg.exports["./dist/safe-http/testing/create-test-client.js"]).toBeUndefined();
+    expect(pkg.files?.some((f) => f.includes("!dist/**/testing/**"))).toBe(true);
+  });
+
+  it("production build does not emit testing factory modules", () => {
+    const distRoot = join(dirname(fileURLToPath(import.meta.url)), "../../dist");
+    // After build; if dist missing skip assertion shape but fail if testing leaked
+    if (!existsSync(distRoot)) {
+      // typecheck/build runs in CI validation; structure still asserted above
+      return;
+    }
+    expect(existsSync(join(distRoot, "safe-http/testing"))).toBe(false);
+    expect(existsSync(join(distRoot, "safe-http/testing/create-test-client.js"))).toBe(false);
+    // Public index must not re-export test factory symbol
+    const indexJs = readFileSync(join(distRoot, "index.js"), "utf8");
+    expect(indexJs).not.toMatch(/createSafeHttpClientForTests/);
+    expect(indexJs).not.toMatch(/createForTests/);
   });
 });

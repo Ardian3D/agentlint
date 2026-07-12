@@ -1,9 +1,10 @@
 export {
-  SafeHttpClient,
   createSafeHttpClient,
   type SafeHttpClientOptions,
+  type SafeHttpClient,
 } from "./safe-http-client.js";
-// Intentionally NOT exporting createSafeHttpClientForTests or transport injection.
+// Intentionally NOT exporting: SafeHttpClientImpl, createSafeHttpClientForTests,
+// performPinnedRequest, testing/* factories, or transport injection hooks.
 export { readBoundedBody } from "./bounded-response-reader.js";
 export { buildTimeoutBudget } from "./timeout-policy.js";
 export { RequestDeadline } from "./deadline.js";

@@ -323,3 +323,98 @@ Critical deny paths are covered by explicit tests. Aggregate 90%+ branch is **no
 - `packages/audit-engine/src/target-guard/errors.ts`, `redirect-policy.ts`
 - Tests: client + pinned-transport integration
 - `docs/TARGET_SAFETY.md`, `docs/RISK_REGISTER.md` v1.3, `reports/PHASE_3_REPORT.md`
+
+# Phase 3 Final Closure Patch
+
+## Patch status
+
+| Field          | Value                                        |
+| -------------- | -------------------------------------------- |
+| **Status**     | **Completed**                                |
+| **Date**       | 2026-07-12                                   |
+| **Base**       | Hardening `b3b3b64`                          |
+| **Commit**     | `b0d3318` `fix: close phase 3 security gaps` |
+| **Git remote** | **None**                                     |
+| **Git push**   | **Not performed**                            |
+| **Phase 4**    | **Not started**                              |
+
+## 1. DNS hard-deadline implementation
+
+- `TargetSafetyGuard.validate` / `resolveAndValidate` accept `TargetValidateOptions`: `timeoutMs`, `signal`, `phaseTimeoutCode`.
+- `SafeHttpClientImpl` computes `dnsBudget = min(configuredDnsTimeoutMs, remainingTotalMs)` on every hop (initial + redirect).
+- DNS is wrapped with `raceDnsLookup` (phase timer + AbortSignal). Soft empty check removed.
+- When remaining total caps DNS budget, phase timeout maps to `TARGET_TIMEOUT`; pure DNS limit maps to `TARGET_DNS_TIMEOUT`.
+- AbortSignal from absolute total deadline cancels hanging DNS → `TARGET_TIMEOUT`.
+- Transport is never invoked if DNS has not completed successfully.
+- Timer and abort listeners always cleaned up in `raceDnsLookup`.
+
+### DNS hanging regression results
+
+| Case                                           | Result                                                            |
+| ---------------------------------------------- | ----------------------------------------------------------------- |
+| DNS never resolves; total 80ms; DNS timeout 5s | `TARGET_TIMEOUT` in **&lt;1.5s**; transport **not** called        |
+| Redirect hop DNS hangs; total 100ms            | `TARGET_TIMEOUT` without deadline reset; first hop transport once |
+| DNS completes before deadline                  | Request continues; transport called once                          |
+| raceDnsLookup cleanup                          | abort listener add + remove asserted                              |
+
+## 2. Public export surface (final)
+
+| Export                                          | Status                                                                  |
+| ----------------------------------------------- | ----------------------------------------------------------------------- |
+| `createSafeHttpClient`                          | Public                                                                  |
+| `SafeHttpClient` type (handle)                  | Public type only                                                        |
+| `SafeHttpClientOptions`                         | Public                                                                  |
+| `SafeHttpClientImpl`                            | Not package-root export                                                 |
+| `createSafeHttpClientForTests`                  | **test-only** under `src/safe-http/testing/` (excluded from `tsc` dist) |
+| `createForTests` on class                       | **Removed**                                                             |
+| `performPinnedRequest` / `verifyPeer` injection | Not public                                                              |
+| `package.json` `exports`                        | Only `"."`                                                              |
+| Production build                                | No `dist/safe-http/testing/**`                                          |
+
+Runtime smuggling of `transportRequest` / `verifyPeer` into `createSafeHttpClient` is ignored (allowlist of public options only).
+
+## 3. TLS deterministic test
+
+- Committed fixtures: `src/safe-http/testing/fixtures/self-signed-{key,cert}.pem` (test-only, not production secrets).
+- Integration test always loads fixtures (fails hard if missing/corrupt — **no silent skip**).
+- Self-signed HTTPS to pinned loopback with SNI `localhost` is rejected by production TLS policy.
+- No runtime openssl dependency for CI/Windows.
+
+## 4. Exact test counts (post-closure)
+
+| Command                                               | Result                           |
+| ----------------------------------------------------- | -------------------------------- |
+| `pnpm lint`                                           | Pass                             |
+| `pnpm typecheck`                                      | Pass                             |
+| `pnpm test`                                           | Pass (audit-engine **89** tests) |
+| `pnpm test:unit`                                      | Pass                             |
+| `pnpm test:integration`                               | Pass                             |
+| `pnpm test:security`                                  | **87** security-focused tests    |
+| `pnpm test:public-copy`                               | PASS                             |
+| `pnpm format:check`                                   | Pass                             |
+| `pnpm build`                                          | Pass                             |
+| `pnpm --filter @agentlint/audit-engine test:coverage` | Pass                             |
+| docker postgres/redis                                 | healthy                          |
+| `GET /health`                                         | ok                               |
+| `GET /ready`                                          | ready                            |
+
+## 5. Coverage (file-level, honest)
+
+| Area                                   | Stmts (approx.) |                   Branch (approx.) |
+| -------------------------------------- | --------------: | ---------------------------------: |
+| Package aggregate                      |            ~79% |                               ~73% |
+| `safe-http-client.ts` (public factory) |            100% |                               100% |
+| `safe-http-client-impl.ts`             |            ~81% |                               ~85% |
+| `pinned-transport.ts`                  |            ~84% |                               ~58% |
+| `dns-resolver.ts`                      |            ~45% | ~75% (system resolve path offline) |
+| `target-safety-guard.ts`               |            ~73% |                               ~78% |
+
+Aggregate 90%+ branch is **not** claimed. Critical DNS-deadline and public-API deny paths have explicit tests.
+
+## 6. Confirmations
+
+- Final commit SHA: recorded at commit time as `c332938` (message `fix: close phase 3 security gaps`)
+- Final commit message: `fix: close phase 3 security gaps`
+- No git remote created
+- No git push
+- Phase 4 (deterministic audit engine, scoring, DeepSeek, x402, UI audit, public audit route) **not started**

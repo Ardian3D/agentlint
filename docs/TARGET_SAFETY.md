@@ -110,7 +110,7 @@ If peer verification cannot run, the client **fails closed**.
 | Per-request hop                                  |                    5s |
 | **Total wall-clock** (`TARGET_TOTAL_TIMEOUT_MS`) | **15s hard deadline** |
 
-`RequestDeadline` is fixed at request start and is **not reset** on redirects. Every phase uses `min(configured, remainingMs)`. An absolute abort timer destroys in-flight work when the total deadline elapses. Timers are cleaned up in `finally`.
+`RequestDeadline` is fixed at request start and is **not reset** on redirects. Every phase uses `min(configured, remainingMs)`, **including DNS resolution** on the initial target and every redirect hop. DNS is raced against the phase budget and the absolute `AbortSignal`; hanging resolvers cannot outlive the total deadline. An absolute abort timer destroys in-flight work when the total deadline elapses. Timers and abort listeners are cleaned up.
 
 ## 9. Response-size policy
 
@@ -176,7 +176,8 @@ Helpers: `sanitizeUrlForLog`, `sanitizeHeaderValue`, `buildSafeGuardLogMeta`.
 5. **Deterministic audit checks** not implemented (Phase 4).
 6. Coverage of exotic IP encodings depends on the WHATWG URL parser rejecting or our coercion path blocking them before request.
 7. **No response decompression** in Phase 3 (identity encoding only).
-8. **Transport injection is not a public API** — only an internal test factory (`createSafeHttpClientForTests`) lives next to the client module and is not re-exported from the package root.
+8. **Transport injection is not a public API** — `createSafeHttpClient` is the only construction entry. Test-only factory lives under `src/safe-http/testing/` (excluded from production `tsc` build and package exports). No `createForTests` on any public class.
+9. **TLS tests** use committed self-signed fixtures under `src/safe-http/testing/fixtures/` (deterministic; no openssl runtime dependency / no silent skip).
 
 ## 15. Test matrix
 

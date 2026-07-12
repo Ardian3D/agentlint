@@ -1,6 +1,6 @@
 import { Resolver } from "node:dns/promises";
 import { TargetSafetyError, TargetSafetyErrorCode } from "./errors.js";
-import type { DnsLookupFn, IpFamily } from "./types.js";
+import type { DnsLookupFn, DnsLookupOptions, IpFamily } from "./types.js";
 import { DEFAULT_DNS_TIMEOUT_MS } from "./constants.js";
 
 export type CreateDnsResolverOptions = {
@@ -10,13 +10,90 @@ export type CreateDnsResolverOptions = {
 };
 
 /**
- * Production DNS resolver: A + AAAA via Node dns promises with timeout.
+ * Race a DNS promise against a phase timer and optional hard total-deadline signal.
+ * Always cleans up timer and abort listener.
+ */
+export function raceDnsLookup<T>(
+  work: Promise<T>,
+  options: {
+    timeoutMs: number;
+    signal?: AbortSignal;
+    hostname: string;
+    /** Code when phase timer fires (not abort). */
+    phaseTimeoutCode?: TargetSafetyErrorCode;
+  },
+): Promise<T> {
+  const phaseCode = options.phaseTimeoutCode ?? TargetSafetyErrorCode.TARGET_DNS_TIMEOUT;
+  const timeoutMs = Math.max(1, options.timeoutMs);
+
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    let timer: NodeJS.Timeout | null = null;
+
+    const cleanup = () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      options.signal?.removeEventListener("abort", onAbort);
+    };
+
+    const finish = (err?: unknown, value?: T) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (err !== undefined) {
+        reject(err instanceof Error ? err : new Error(String(err)));
+      } else {
+        resolve(value as T);
+      }
+    };
+
+    const onAbort = () => {
+      finish(
+        new TargetSafetyError(
+          TargetSafetyErrorCode.TARGET_TIMEOUT,
+          "DNS resolution aborted by total request deadline",
+          { hostname: options.hostname },
+        ),
+      );
+    };
+
+    if (options.signal?.aborted) {
+      onAbort();
+      return;
+    }
+
+    options.signal?.addEventListener("abort", onAbort, { once: true });
+
+    timer = setTimeout(() => {
+      finish(
+        new TargetSafetyError(
+          phaseCode,
+          phaseCode === TargetSafetyErrorCode.TARGET_TIMEOUT
+            ? "Total request deadline exceeded during DNS"
+            : "DNS resolution timed out",
+          { hostname: options.hostname },
+        ),
+      );
+    }, timeoutMs);
+    timer.unref?.();
+
+    work.then(
+      (value) => finish(undefined, value),
+      (err) => finish(err),
+    );
+  });
+}
+
+/**
+ * Production DNS resolver: A + AAAA via Node dns promises with timeout + abort.
  * Injectable for tests — never use DoH external providers.
  */
 export function createSystemDnsLookup(options: CreateDnsResolverOptions = {}): DnsLookupFn {
   const defaultTimeout = options.timeoutMs ?? DEFAULT_DNS_TIMEOUT_MS;
 
-  return async (hostname, lookupOptions) => {
+  return async (hostname, lookupOptions?: DnsLookupOptions) => {
     const timeoutMs = lookupOptions?.timeoutMs ?? defaultTimeout;
     const resolver = new Resolver();
     if (options.servers?.length) {
@@ -56,7 +133,12 @@ export function createSystemDnsLookup(options: CreateDnsResolverOptions = {}): D
     };
 
     try {
-      return await withTimeout(lookup(), timeoutMs, hostname);
+      return await raceDnsLookup(lookup(), {
+        timeoutMs,
+        signal: lookupOptions?.signal,
+        hostname,
+        phaseTimeoutCode: TargetSafetyErrorCode.TARGET_DNS_TIMEOUT,
+      });
     } catch (error) {
       if (error instanceof TargetSafetyError) throw error;
       const code =
@@ -79,36 +161,18 @@ export function createSystemDnsLookup(options: CreateDnsResolverOptions = {}): D
   };
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number, hostname: string): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(
-        new TargetSafetyError(
-          TargetSafetyErrorCode.TARGET_DNS_TIMEOUT,
-          "DNS resolution timed out",
-          { hostname },
-        ),
-      );
-    }, ms);
-    timer.unref?.();
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (err) => {
-        clearTimeout(timer);
-        reject(err);
-      },
-    );
-  });
-}
-
-/** Deterministic mock DNS for unit tests. */
+/** Deterministic mock DNS for unit tests. Honors signal abort when present. */
 export function createStaticDnsLookup(
   map: Record<string, Array<{ address: string; family: IpFamily }>>,
 ): DnsLookupFn {
-  return async (hostname) => {
+  return async (hostname, options) => {
+    if (options?.signal?.aborted) {
+      throw new TargetSafetyError(
+        TargetSafetyErrorCode.TARGET_TIMEOUT,
+        "DNS resolution aborted by total request deadline",
+        { hostname },
+      );
+    }
     const key = hostname.toLowerCase().replace(/\.$/, "");
     if (!(key in map)) {
       throw new TargetSafetyError(
