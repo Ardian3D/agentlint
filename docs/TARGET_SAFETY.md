@@ -90,41 +90,61 @@ If peer verification cannot run, the client **fails closed**.
 
 ## 7. Redirect policy
 
-- No automatic library redirects (`maxRedirects: 0` / manual follow only).
-- Each `Location` is resolved (relative allowed), then **full guard**.
+- Manual redirects only (no Node `maxRedirects` dependency).
+- Each `Location` is resolved (relative allowed), then **full guard** + re-DNS.
 - Max redirects: **3** (PRD §24.3).
 - Loops detected via seen-set of normalized hrefs.
 - Credentialed / bad-scheme / bad-port redirects rejected.
+- **Redirect body hang fix:** on follow, the response stream is **destroyed immediately** (no unbounded `end` wait, body not stored).
+- **POST redirects:** if `method=POST` and `followRedirects=true`, the client fails with `TARGET_POST_REDIRECT_NOT_ALLOWED` (no silent replay / method change).
+- Redirect metadata (`to`) is always sanitized — never raw URL with credentials/query/fragment.
 
-## 8. Timeout policy
+## 8. Timeout policy (hard total deadline)
 
-| Knob                   | Default |
-| ---------------------- | ------: |
-| DNS                    |      3s |
-| Connect                |      5s |
-| Headers                |     10s |
-| Body                   |     15s |
-| Per-request            |      5s |
-| Total multi-hop budget |     15s |
+| Knob                                             |               Default |
+| ------------------------------------------------ | --------------------: |
+| DNS                                              |                    3s |
+| Connect                                          |                    5s |
+| Headers                                          |                   10s |
+| Body                                             |                   15s |
+| Per-request hop                                  |                    5s |
+| **Total wall-clock** (`TARGET_TOTAL_TIMEOUT_MS`) | **15s hard deadline** |
 
-Values must be positive integers and cannot exceed code ceilings.
+`RequestDeadline` is fixed at request start and is **not reset** on redirects. Every phase uses `min(configured, remainingMs)`. An absolute abort timer destroys in-flight work when the total deadline elapses. Timers are cleaned up in `finally`.
 
 ## 9. Response-size policy
 
-- Default max **1 MiB** application bytes after transport decoding.
-- Stream is aborted with `TARGET_RESPONSE_TOO_LARGE` when exceeded.
-- Bodies are **not** persisted by this package.
+- Default max **1 MiB** application bytes.
+- Phase 3 compression policy **A**: request `Accept-Encoding: identity` only; non-identity `Content-Encoding` → `TARGET_CONTENT_ENCODING_NOT_ALLOWED`.
+- **No decompression** is performed; limits apply to identity bodies only (honest: not post-decompression).
+- Stream abort on oversize; bodies are **not** persisted by this package.
 
 ## 10. TLS policy
 
 - `rejectUnauthorized: true` always.
 - No `rejectUnauthorized: false` anywhere in this package.
 - SNI = original hostname while TCP peer is pinned IP.
+- Integration test: untrusted/self-signed cert rejected when openssl available.
 
 ## 11. Proxy policy
 
-- Production client does **not** install `ProxyAgent` or honor silent HTTP(S)_PROXY for target fetches.
+- Custom `http.Agent` with pinned `createConnection` only — **no** ProxyAgent.
+- Does **not** honor `HTTP_PROXY` / `HTTPS_PROXY` for target fetches (covered by loopback integration test).
 - Operators must not introduce a global proxy that bypasses pinning without re-audit.
+
+## 11b. Request header allowlist
+
+Caller may only set (case-insensitive): `accept`, `content-type`, `x-request-id`.
+
+Always server-controlled: `host`, `user-agent`, `accept-encoding`.
+
+Blocked (including case variants): `cookie`, `authorization`, `proxy-authorization`, `connection`, `transfer-encoding`, `content-length`, `expect`, `te`, `trailer`, `forwarded`, `x-forwarded-*`, `upgrade`, etc.
+
+## 11c. Response header policy
+
+`SafeHttpResponse.headers` is a **safe subset** (e.g. content-type, cache-control, sanitized location).  
+Always dropped: `set-cookie`, auth/cookie challenge material.  
+Raw Node headers are not logged or returned for persistence.
 
 ## 12. OpenAPI external-reference policy
 
@@ -155,6 +175,8 @@ Helpers: `sanitizeUrlForLog`, `sanitizeHeaderValue`, `buildSafeGuardLogMeta`.
 4. **HTTP/2** not used for targets in Phase 3 (HTTP/1.1 via Node `http`/`https`).
 5. **Deterministic audit checks** not implemented (Phase 4).
 6. Coverage of exotic IP encodings depends on the WHATWG URL parser rejecting or our coercion path blocking them before request.
+7. **No response decompression** in Phase 3 (identity encoding only).
+8. **Transport injection is not a public API** — only an internal test factory (`createSafeHttpClientForTests`) lives next to the client module and is not re-exported from the package root.
 
 ## 15. Test matrix
 
@@ -162,6 +184,7 @@ See Vitest suites under:
 
 - `src/target-guard/target-safety-guard.test.ts`
 - `src/safe-http/safe-http-client.test.ts`
+- `src/safe-http/pinned-transport.integration.test.ts` (real loopback sockets)
 - `src/openapi/external-ref-policy.test.ts`
 - `src/logging/sanitize.test.ts`
 
@@ -172,7 +195,7 @@ pnpm test:security
 pnpm --filter @agentlint/audit-engine test:coverage
 ```
 
-Tests use **injected DNS** and **injected transport** — no public internet dependency.
+Unit tests use injected DNS/transport. Low-level connector tests use local loopback servers + membership peer verify (not a production private-target bypass).
 
 ## 16. Future ownership-verified active mode
 

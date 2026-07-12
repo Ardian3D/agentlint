@@ -46,7 +46,44 @@ export function assertRedirectBudget(
   }
 }
 
-/** Sanitize redirect hop for metadata (no credentials, truncated query). */
+/** Sanitize redirect hop for metadata (no credentials, no query, no fragment). */
 export function sanitizeRedirectUrlForMeta(target: NormalizedTarget): string {
-  return `${target.protocol}//${target.hostnameAscii}${target.port === 80 || target.port === 443 ? "" : `:${target.port}`}${target.pathname}`;
+  const defaultPort =
+    (target.protocol === "https:" && target.port === 443) ||
+    (target.protocol === "http:" && target.port === 80);
+  const host = target.hostnameAscii.includes(":")
+    ? `[${target.hostnameAscii}]`
+    : target.hostnameAscii;
+  const hostPort = defaultPort ? host : `${host}:${target.port}`;
+  return `${target.protocol}//${hostPort}${target.pathname}`;
+}
+
+/**
+ * Build sanitized redirect "to" metadata without ever storing raw nextUrl.
+ * On parse failure returns a safe placeholder (never credentials/query/fragments).
+ */
+export function sanitizeRedirectTargetMeta(
+  nextHref: string,
+  options: { allowedPorts: readonly number[]; allowIpLiterals: boolean },
+  parse: (
+    url: string,
+    opts: { allowedPorts: readonly number[]; allowIpLiterals: boolean },
+  ) => NormalizedTarget,
+): string {
+  try {
+    const nextTarget = parse(nextHref, {
+      allowedPorts: options.allowedPorts,
+      allowIpLiterals: options.allowIpLiterals,
+    });
+    return sanitizeRedirectUrlForMeta(nextTarget);
+  } catch {
+    // Never fall back to raw URL
+    try {
+      const u = new URL(nextHref);
+      const host = u.hostname || "[unknown-host]";
+      return `${u.protocol}//${host}${u.pathname || "/"}`;
+    } catch {
+      return "[invalid-redirect-location]";
+    }
+  }
 }

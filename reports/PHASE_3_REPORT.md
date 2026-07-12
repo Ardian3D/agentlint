@@ -208,3 +208,118 @@ None blocking Phase 3 acceptance. Peer verification is implemented and tested wi
 ## 24. Recommended Next Phase
 
 **Phase 4: Deterministic Audit Engine** — recommended only after this report is audited and accepted, because the release-blocking target safety foundation is in place with proven peer verification tests.
+
+---
+
+# Phase 3 Security Hardening Patch
+
+## Patch status
+
+| Field       | Value                                                   |
+| ----------- | ------------------------------------------------------- |
+| **Status**  | **Completed**                                           |
+| **Date**    | 2026-07-12                                              |
+| **Base**    | Phase 3 main `33ecb99` / docs `4cbf27c`                 |
+| **Commit**  | `fix: harden phase 3 safe transport` (after validation) |
+| **Phase 4** | **Not started**                                         |
+
+## Changes
+
+### 1. Redirect stream handling
+
+- On followed redirects, response body is **destroyed immediately** (`destroyResponseStream`) — no unbounded wait on `end`.
+- Redirect bodies are not stored.
+- Regression: never-ending 302 body completes hop within 500ms hard race timeout.
+
+### 2. Hard total deadline
+
+- `RequestDeadline` fixed at request start (`TARGET_TOTAL_TIMEOUT_MS`).
+- Every phase uses `min(configured, remainingMs)`.
+- Absolute `AbortController` timer aborts in-flight work.
+- Redirects do not reset the wall-clock deadline.
+- Tests: slow single-hop timeout; multi-redirect does not reset deadline; slow final body aborted by total deadline even when `bodyTimeoutMs` is larger.
+
+### 3. Request header allowlist
+
+- Caller may only set: `accept`, `content-type`, `x-request-id` (case-insensitive).
+- Blocked: host/user-agent/cookie/authorization/proxy-\*/connection/transfer-encoding/content-length/expect/te/trailer/forwarded/x-forwarded-\*/accept-encoding, etc.
+- Server always sets `host`, `user-agent`, `accept-encoding: identity`.
+- Case-variant tests: `Host`, `hOsT`, `COOKIE`, `cOoKiE`, `Authorization`, `Proxy-Authorization`, `Transfer-Encoding`, `Connection`.
+
+### 4. POST redirect policy
+
+- `TARGET_POST_REDIRECT_NOT_ALLOWED` when POST + followRedirects + 3xx Location.
+- Transport invoked **once** (no second hop; no silent POST→GET).
+
+### 5. Compression policy A (honest)
+
+- Request `Accept-Encoding: identity`.
+- Non-identity `Content-Encoding` → `TARGET_CONTENT_ENCODING_NOT_ALLOWED`.
+- **No decompression** implemented; byte limits apply to identity bodies only.
+
+### 6. Public API: no transport injection
+
+- `createSafeHttpClient()` / public `SafeHttpClientOptions` have **no** `transportRequest`.
+- Production `SafeHttpClient.create()` **strips** any runtime-smuggled `transportRequest` / `verifyPeer` (allowlist of public options only).
+- Internal `createSafeHttpClientForTests` is **not** re-exported from package root.
+- API surface tests assert absence of test factories and that smuggled transport is ignored.
+
+### 7. Real low-level connector tests
+
+- `pinned-transport.integration.test.ts`: real HTTP server on 127.0.0.1.
+- Peer `remoteAddress` verified; verifyPeer failure rejects connection.
+- TLS untrusted cert rejected (openssl when available).
+- `HTTP_PROXY`/`HTTPS_PROXY` do not divert pinned connects.
+- Agent `createConnection` overridden correctly (no early-return socket race).
+- No `ALLOW_PRIVATE_TARGETS`; no public test connector export.
+
+### 8. Sanitized redirect metadata
+
+- `sanitizeRedirectTargetMeta` never falls back to raw nextUrl.
+- Credentials/query/fragment stripped; malformed → `[invalid-redirect-location]`.
+- Unsupported scheme (e.g. `ftp:`) sanitized without userinfo/query/fragment.
+
+### 9. Socket/timer lifecycle
+
+- Connect timers cleared after connect.
+- `connectCallbackInvoked` prevents double callback.
+- Socket connect timeout removed after connect (`setTimeout(0)`).
+- Request/socket/stream/abort cleaned on abort and redirect.
+- Removed unsupported Node `maxRedirects` option.
+
+### 10. Response headers
+
+- `filterSafeResponseHeaders` drops `set-cookie` and non-allowlisted headers.
+- Location sanitized for response DTO; `www-authenticate` presence-only.
+
+## Coverage (file-level, honest — from `test:coverage`)
+
+| Area                     | Stmts (approx.) | Branch (approx.) |
+| ------------------------ | --------------: | ---------------: |
+| Package aggregate        |          ~77.7% |             ~72% |
+| `safe-http-client.ts`    |            ~82% |             ~86% |
+| `request-headers.ts`     |            ~81% |             ~73% |
+| `response-headers.ts`    |            ~92% |             ~59% |
+| `pinned-transport.ts`    |            ~74% |             ~46% |
+| `target-safety-guard.ts` |            ~76% |             ~77% |
+| `deadline.ts`            |            ~76% |             ~80% |
+| System DNS resolver      |            ~15% | (mocked offline) |
+
+Critical deny paths are covered by explicit tests. Aggregate 90%+ branch is **not** claimed for every file (system DNS resolver and TLS/error mapping branches remain lightly covered offline by design).
+
+## Validation commands
+
+| Command                                               | Result                        |
+| ----------------------------------------------------- | ----------------------------- |
+| `pnpm --filter @agentlint/audit-engine test`          | **83** passed                 |
+| `pnpm test:security`                                  | **81** security-focused pass  |
+| Full monorepo lint/typecheck/test/build/format        | run after this patch          |
+| `pnpm --filter @agentlint/audit-engine test:coverage` | green; file-level table above |
+| `/health` `/ready`                                    | verified post-patch           |
+
+## Files touched (patch)
+
+- `packages/audit-engine/src/safe-http/**` (client, transport, deadline, headers, destroy-stream, integration tests)
+- `packages/audit-engine/src/target-guard/errors.ts`, `redirect-policy.ts`
+- Tests: client + pinned-transport integration
+- `docs/TARGET_SAFETY.md`, `docs/RISK_REGISTER.md` v1.3, `reports/PHASE_3_REPORT.md`

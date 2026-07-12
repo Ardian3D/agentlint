@@ -1,7 +1,7 @@
 ﻿# AgentLint Risk Register
 
-- **Version:** 1.2 (Phase 3)
-- **Date:** 2026-07-12 (updated Phase 3 Target Safety Guard)
+- **Version:** 1.3 (Phase 3 Security Hardening Patch)
+- **Date:** 2026-07-12 (updated Phase 3 Target Safety Guard + hardening)
 - **Source:** PRD v1.1 Â§39 expanded for Phase 0 operations
 - **Owner model:** Component-level until a named operator is assigned
 
@@ -11,15 +11,15 @@ Probability and impact use: **Low | Medium | High | Critical**.
 
 ## R-001 SSRF via target URL
 
-| Field              | Detail                                                                                                                                                                                                                                        |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Description**    | Attackers submit URLs that resolve to internal networks, cloud metadata, or loopback, using AgentLint as a proxy.                                                                                                                             |
-| **Probability**    | Medium                                                                                                                                                                                                                                        |
-| **Impact**         | Critical                                                                                                                                                                                                                                      |
-| **Mitigation**     | **Phase 3 implemented:** `TargetSafetyGuard` + `SafeHttpClient` — scheme/credential/port policy, IP classification, all-DNS validation, pin-to-public-IP connect, peer address check, manual redirects. Public audit route still not exposed. |
-| **Detection**      | `pnpm test:security`; guard error codes; future ops metrics on block rates.                                                                                                                                                                   |
-| **Owner**          | `packages/audit-engine` target-guard                                                                                                                                                                                                          |
-| **Phase 3 status** | Mitigated for library path; residual risk until Phase 4+ only uses this client for all outbound fetches.                                                                                                                                      |
+| Field              | Detail                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description**    | Attackers submit URLs that resolve to internal networks, cloud metadata, or loopback, using AgentLint as a proxy.                                                                                                                                                                                                                                              |
+| **Probability**    | Medium                                                                                                                                                                                                                                                                                                                                                         |
+| **Impact**         | Critical                                                                                                                                                                                                                                                                                                                                                       |
+| **Mitigation**     | **Phase 3 + hardening:** `TargetSafetyGuard` + `SafeHttpClient` — scheme/credential/port policy, IP classification, all-DNS validation, pin-to-public-IP connect, peer address check, manual redirects, request-header allowlist, POST redirect deny, identity-only compression, public API without transport injection. Public audit route still not exposed. |
+| **Detection**      | `pnpm test:security`; guard error codes; future ops metrics on block rates.                                                                                                                                                                                                                                                                                    |
+| **Owner**          | `packages/audit-engine` target-guard                                                                                                                                                                                                                                                                                                                           |
+| **Phase 3 status** | Mitigated for library path (hardening patch applied); residual risk until Phase 4+ only uses this client for all outbound fetches.                                                                                                                                                                                                                             |
 
 ## R-002 DNS rebinding
 
@@ -47,27 +47,27 @@ Probability and impact use: **Low | Medium | High | Critical**.
 
 ## R-004 DDoS amplification
 
-| Field              | Detail                                                                                                                                        |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Description**    | Many concurrent audit requests cause AgentLint to open many outbound connections, amplifying load against targets or exhausting our capacity. |
-| **Probability**    | Medium                                                                                                                                        |
-| **Impact**         | High                                                                                                                                          |
-| **Mitigation**     | **Phase 3:** per-request timeouts + response size limits on safe client. Global/per-host concurrency and payment gates remain later phases.   |
-| **Detection**      | Outbound concurrency gauges; queue depth; latency SLOs.                                                                                       |
-| **Owner**          | audit orchestrator + Redis rate limits                                                                                                        |
-| **Phase 3 status** | Partial — timeout/size only.                                                                                                                  |
+| Field              | Detail                                                                                                                                                                                                                                                                                    |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description**    | Many concurrent audit requests cause AgentLint to open many outbound connections, amplifying load against targets or exhausting our capacity.                                                                                                                                             |
+| **Probability**    | Medium                                                                                                                                                                                                                                                                                    |
+| **Impact**         | High                                                                                                                                                                                                                                                                                      |
+| **Mitigation**     | **Phase 3 + hardening:** hard wall-clock `TARGET_TOTAL_TIMEOUT_MS` via `RequestDeadline` + AbortController; phase timeouts capped by remaining; response size limits; redirect bodies destroyed immediately (no hang). Global/per-host concurrency and payment gates remain later phases. |
+| **Detection**      | Outbound concurrency gauges; queue depth; latency SLOs.                                                                                                                                                                                                                                   |
+| **Owner**          | audit orchestrator + Redis rate limits                                                                                                                                                                                                                                                    |
+| **Phase 3 status** | Partial — hard total deadline + size limits; concurrency not yet.                                                                                                                                                                                                                         |
 
 ## R-005 Oversized response
 
-| Field              | Detail                                                                                                                                                    |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Description**    | Target returns multi-GB or infinite stream responses, exhausting memory/disk.                                                                             |
-| **Probability**    | Medium                                                                                                                                                    |
-| **Impact**         | High                                                                                                                                                      |
-| **Mitigation**     | **Phase 3 implemented:** `readBoundedBody` enforces `TARGET_MAX_RESPONSE_BYTES` (default 1 MiB); body timeouts; no full body persistence in this package. |
-| **Detection**      | `TARGET_RESPONSE_TOO_LARGE` unit tests; future metrics.                                                                                                   |
-| **Owner**          | safe HTTP client                                                                                                                                          |
-| **Phase 3 status** | Mitigated for safe-client path.                                                                                                                           |
+| Field              | Detail                                                                                                                                                                                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Description**    | Target returns multi-GB or infinite stream responses, exhausting memory/disk.                                                                                                                                                                    |
+| **Probability**    | Medium                                                                                                                                                                                                                                           |
+| **Impact**         | High                                                                                                                                                                                                                                             |
+| **Mitigation**     | **Phase 3 + hardening:** `readBoundedBody` enforces `TARGET_MAX_RESPONSE_BYTES` (default 1 MiB); body + total deadline abort; `Accept-Encoding: identity` only (no decompression claim); redirect bodies destroyed immediately and never stored. |
+| **Detection**      | `TARGET_RESPONSE_TOO_LARGE` / timeout unit tests; future metrics.                                                                                                                                                                                |
+| **Owner**          | safe HTTP client                                                                                                                                                                                                                                 |
+| **Phase 3 status** | Mitigated for safe-client path (identity encoding only).                                                                                                                                                                                         |
 
 ## R-006 DeepSeek downtime
 
@@ -247,15 +247,15 @@ Probability and impact use: **Low | Medium | High | Critical**.
 
 ## R-022 Custom POST side effects
 
-| Field              | Detail                                                                                                                                                         |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Description**    | User-supplied POST body triggers state-changing actions on the target.                                                                                         |
-| **Probability**    | Medium                                                                                                                                                         |
-| **Impact**         | High                                                                                                                                                           |
-| **Mitigation**     | **Phase 3:** safe client allowlists GET/POST only; body size cap; no automatic unsafe retries. Public UI notice still Phase 6. Default remains GET in product. |
-| **Detection**      | Product copy + audit limitations list.                                                                                                                         |
-| **Owner**          | product + orchestrator                                                                                                                                         |
-| **Phase 3 status** | Partial — method/body limits only.                                                                                                                             |
+| Field              | Detail                                                                                                                                                                                                                             |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description**    | User-supplied POST body triggers state-changing actions on the target.                                                                                                                                                             |
+| **Probability**    | Medium                                                                                                                                                                                                                             |
+| **Impact**         | High                                                                                                                                                                                                                               |
+| **Mitigation**     | **Phase 3 + hardening:** GET/POST only; body size cap; **POST redirects never auto-followed** (`TARGET_POST_REDIRECT_NOT_ALLOWED`); no silent POST→GET conversion. Public UI notice still Phase 6. Default remains GET in product. |
+| **Detection**      | Product copy + audit limitations list; security tests assert single transport call on POST 3xx.                                                                                                                                    |
+| **Owner**          | product + orchestrator                                                                                                                                                                                                             |
+| **Phase 3 status** | Method/body/POST-redirect mitigated on library path; product default still Phase 4/6.                                                                                                                                              |
 
 ## R-023 Misrepresentation as security certification
 
@@ -313,14 +313,14 @@ Probability and impact use: **Low | Medium | High | Critical**.
 
 ## R-027 TLS downgrade or invalid certificate handling
 
-| Field           | Detail                                                                                                                                                                                                         |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Description** | Outbound audit HTTP client might ignore TLS errors or allow insecure protocols, weakening security hygiene findings and enabling MITM against AgentLint itself when scanning targets.                          |
-| **Probability** | Lowâ€“Medium                                                                                                                                                                                                   |
-| **Impact**      | High                                                                                                                                                                                                           |
-| **Mitigation**  | Use default TLS verification in production; do not set `NODE_TLS_REJECT_UNAUTHORIZED=0`; only allow HTTP/HTTPS on ports 80/443; record TLS presence as a check without disabling verification for convenience. |
-| **Detection**   | Config review; tests that invalid certs fail closed; no insecure agent flags in production path.                                                                                                               |
-| **Owner**       | `packages/audit-engine` safe HTTP client                                                                                                                                                                       |
+| Field           | Detail                                                                                                                                                                                                                                      |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Outbound audit HTTP client might ignore TLS errors or allow insecure protocols, weakening security hygiene findings and enabling MITM against AgentLint itself when scanning targets.                                                       |
+| **Probability** | Lowâ€“Medium                                                                                                                                                                                                                                |
+| **Impact**      | High                                                                                                                                                                                                                                        |
+| **Mitigation**  | **Phase 3 + hardening:** `rejectUnauthorized: true` always; SNI = original hostname with pinned IP; integration test rejects self-signed when openssl available; no insecure agent flags; env `HTTP(S)_PROXY` not used by pinned transport. |
+| **Detection**   | Config review; pinned-transport integration tests; no insecure agent flags in production path.                                                                                                                                              |
+| **Owner**       | `packages/audit-engine` safe HTTP client                                                                                                                                                                                                    |
 
 ## R-028 Sensitive target data sent to DeepSeek
 

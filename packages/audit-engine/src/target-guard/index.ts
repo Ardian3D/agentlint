@@ -34,6 +34,7 @@ export {
   resolveRedirectLocation,
   assertRedirectBudget,
   sanitizeRedirectUrlForMeta,
+  sanitizeRedirectTargetMeta,
 } from "./redirect-policy.js";
 export {
   TargetSafetyGuard,

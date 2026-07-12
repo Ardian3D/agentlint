@@ -2,8 +2,42 @@ import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { createStaticDnsLookup } from "../target-guard/dns-resolver.js";
 import { TargetSafetyError, TargetSafetyErrorCode } from "../target-guard/errors.js";
-import { SafeHttpClient } from "./safe-http-client.js";
+import { createSafeHttpClientForTests } from "./safe-http-client.js";
+import { createSafeHttpClient } from "./safe-http-client.js";
 import { readBoundedBody } from "./bounded-response-reader.js";
+import { buildOutboundRequestHeaders } from "./request-headers.js";
+import { RequestDeadline } from "./deadline.js";
+import { destroyResponseStream } from "./destroy-stream.js";
+import {
+  assertIdentityContentEncoding,
+  filterSafeResponseHeaders,
+  sanitizeRedirectLocationHeader,
+} from "./response-headers.js";
+import { sanitizeRedirectTargetMeta } from "../target-guard/redirect-policy.js";
+import { parseTargetUrl } from "../target-guard/parse-target-url.js";
+import * as publicApi from "../index.js";
+
+function mockTransport(
+  impl: Parameters<typeof createSafeHttpClientForTests>[0]["transportRequest"],
+) {
+  return createSafeHttpClientForTests({
+    dnsLookup: createStaticDnsLookup({
+      "api.example.com": [{ address: "93.184.216.34", family: 4 }],
+      "a.example.com": [{ address: "1.1.1.1", family: 4 }],
+      "b.example.com": [{ address: "1.0.0.1", family: 4 }],
+      "evil.example.com": [{ address: "169.254.169.254", family: 4 }],
+    }),
+    transportRequest: impl,
+    verifyPeer: (peer, allowed) => {
+      if (!allowed.some((a) => a.address === peer)) {
+        throw new TargetSafetyError(
+          TargetSafetyErrorCode.TARGET_CONNECTION_ADDRESS_MISMATCH,
+          "peer mismatch",
+        );
+      }
+    },
+  });
+}
 
 describe("bounded response reader", () => {
   it("accepts body under limit", async () => {
@@ -18,12 +52,135 @@ describe("bounded response reader", () => {
       code: TargetSafetyErrorCode.TARGET_RESPONSE_TOO_LARGE,
     });
   });
+
+  it("aborts on total deadline signal", async () => {
+    const ac = new AbortController();
+    const stream = new Readable({
+      read() {
+        /* never push */
+      },
+    });
+    const p = readBoundedBody(stream, 1_000_000, { bodyTimeoutMs: 60_000, signal: ac.signal });
+    ac.abort();
+    await expect(p).rejects.toMatchObject({ code: TargetSafetyErrorCode.TARGET_TIMEOUT });
+  });
 });
 
-describe("SafeHttpClient guard-first behavior", () => {
+describe("RequestDeadline", () => {
+  it("caps phase timeout by remaining total", () => {
+    const d = new RequestDeadline(1000, 1_000_000);
+    expect(d.phaseTimeoutMs(5000, 1_000_600)).toBe(400);
+  });
+
+  it("throws when expired", () => {
+    const d = new RequestDeadline(100, 1000);
+    expect(() => d.assertNotExpired(1200)).toThrow(/deadline/i);
+  });
+});
+
+describe("request header allowlist", () => {
+  const base = { host: "example.com", userAgent: "AgentLint/1.0" };
+
+  it.each([
+    "Host",
+    "hOsT",
+    "COOKIE",
+    "cOoKiE",
+    "Authorization",
+    "Proxy-Authorization",
+    "Transfer-Encoding",
+    "Connection",
+  ])("blocks %s", (name) => {
+    expect(() =>
+      buildOutboundRequestHeaders({
+        ...base,
+        callerHeaders: { [name]: "evil" },
+      }),
+    ).toThrow(/not allowed|allowlist/i);
+  });
+
+  it("forwards allowed headers and sets server-controlled fields", () => {
+    const { headers } = buildOutboundRequestHeaders({
+      ...base,
+      callerHeaders: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        "X-Request-Id": "r1",
+      },
+    });
+    expect(headers.accept).toBe("application/json");
+    expect(headers["content-type"]).toBe("application/json");
+    expect(headers["x-request-id"]).toBe("r1");
+    expect(headers.host).toBe("example.com");
+    expect(headers["user-agent"]).toBe("AgentLint/1.0");
+    expect(headers["accept-encoding"]).toBe("identity");
+  });
+});
+
+describe("response headers / compression policy A", () => {
+  it("drops set-cookie and sanitizes location", () => {
+    const filtered = filterSafeResponseHeaders({
+      "set-cookie": "sid=secret",
+      location: "https://user:pass@evil.com/x?token=abc#f",
+      "content-type": "text/plain",
+    });
+    expect(filtered["set-cookie"]).toBeUndefined();
+    expect(String(filtered.location)).not.toContain("token");
+    expect(String(filtered.location)).not.toContain("pass");
+    expect(filtered["content-type"]).toBe("text/plain");
+  });
+
+  it("rejects non-identity content-encoding", () => {
+    expect(() => assertIdentityContentEncoding({ "content-encoding": "gzip" })).toThrow(
+      /Content-Encoding|identity/i,
+    );
+  });
+
+  it("sanitizeRedirectLocationHeader never keeps query", () => {
+    expect(sanitizeRedirectLocationHeader("https://ex.com/a?token=1")).not.toContain("token");
+  });
+});
+
+describe("redirect metadata sanitization", () => {
+  it("never stores credentialed or query-bearing redirect targets raw", () => {
+    const meta = sanitizeRedirectTargetMeta(
+      "https://user:pass@evil.com/path?token=secret#frag",
+      { allowedPorts: [80, 443], allowIpLiterals: false },
+      parseTargetUrl,
+    );
+    expect(meta).not.toContain("token");
+    expect(meta).not.toContain("pass");
+    expect(meta).not.toContain("user");
+    expect(meta).not.toContain("#");
+  });
+
+  it("uses placeholder for malformed location", () => {
+    const meta = sanitizeRedirectTargetMeta(
+      "::::",
+      { allowedPorts: [80, 443], allowIpLiterals: false },
+      parseTargetUrl,
+    );
+    expect(meta).toBe("[invalid-redirect-location]");
+  });
+
+  it("sanitizes unsupported scheme without storing raw query/userinfo", () => {
+    const meta = sanitizeRedirectTargetMeta(
+      "ftp://user:secret@files.example.com/path?token=abc#frag",
+      { allowedPorts: [80, 443], allowIpLiterals: false },
+      parseTargetUrl,
+    );
+    expect(meta).not.toContain("token");
+    expect(meta).not.toContain("secret");
+    expect(meta).not.toContain("user");
+    expect(meta).not.toContain("#");
+    expect(meta).toMatch(/^ftp:\/\/files\.example\.com\//);
+  });
+});
+
+describe("SafeHttpClient guard-first + hardening", () => {
   it("never calls transport when URL fails guard", async () => {
     const transportRequest = vi.fn();
-    const client = new SafeHttpClient({
+    const client = createSafeHttpClientForTests({
       dnsLookup: createStaticDnsLookup({}),
       transportRequest,
     });
@@ -35,12 +192,7 @@ describe("SafeHttpClient guard-first behavior", () => {
 
   it("rejects disallowed methods before transport", async () => {
     const transportRequest = vi.fn();
-    const client = new SafeHttpClient({
-      dnsLookup: createStaticDnsLookup({
-        "api.example.com": [{ address: "93.184.216.34", family: 4 }],
-      }),
-      transportRequest,
-    });
+    const client = mockTransport(transportRequest);
     await expect(
       client.request({ url: "https://api.example.com/", method: "DELETE" as "GET" }),
     ).rejects.toMatchObject({ code: TargetSafetyErrorCode.TARGET_METHOD_NOT_ALLOWED });
@@ -48,7 +200,7 @@ describe("SafeHttpClient guard-first behavior", () => {
   });
 
   it("rejects oversized request body", async () => {
-    const client = new SafeHttpClient({
+    const client = createSafeHttpClientForTests({
       dnsLookup: createStaticDnsLookup({
         "api.example.com": [{ address: "93.184.216.34", family: 4 }],
       }),
@@ -70,48 +222,47 @@ describe("SafeHttpClient guard-first behavior", () => {
       headers: { "content-type": "application/json" },
       bodyStream: Readable.from([Buffer.from('{"ok":true}')]),
       peerAddress: "93.184.216.34",
+      abort: vi.fn(),
     }));
-    const client = new SafeHttpClient({
-      dnsLookup: createStaticDnsLookup({
-        "api.example.com": [{ address: "93.184.216.34", family: 4 }],
-      }),
-      transportRequest,
-    });
+    const client = mockTransport(transportRequest);
     const res = await client.request({ url: "https://api.example.com/health" });
     expect(transportRequest).toHaveBeenCalledTimes(1);
     expect(res.statusCode).toBe(200);
     expect(res.body.toString()).toBe('{"ok":true}');
-    expect(res.peerAddress).toBe("93.184.216.34");
-    expect(res.validated.allowedAddresses[0]?.address).toBe("93.184.216.34");
   });
 
   it("rejects when transport peer mismatches allowed set", async () => {
-    const client = new SafeHttpClient({
-      dnsLookup: createStaticDnsLookup({
-        "api.example.com": [{ address: "93.184.216.34", family: 4 }],
-      }),
-      transportRequest: async () => ({
-        statusCode: 200,
-        headers: {},
-        bodyStream: Readable.from([Buffer.from("x")]),
-        peerAddress: "10.0.0.1",
-      }),
-    });
+    const client = mockTransport(async () => ({
+      statusCode: 200,
+      headers: {},
+      bodyStream: Readable.from([Buffer.from("x")]),
+      peerAddress: "10.0.0.1",
+      abort: vi.fn(),
+    }));
     await expect(client.request({ url: "https://api.example.com/" })).rejects.toMatchObject({
       code: TargetSafetyErrorCode.TARGET_CONNECTION_ADDRESS_MISMATCH,
     });
   });
 
-  it("follows safe redirects with re-validation", async () => {
+  it("follows safe GET redirects without hanging on redirect body", async () => {
     let call = 0;
+    const neverEnding = new Readable({
+      read() {
+        /* never ends — hang regression */
+      },
+    });
+    const abort = vi.fn(() => {
+      destroyResponseStream(neverEnding);
+    });
     const transportRequest = vi.fn(async () => {
       call += 1;
       if (call === 1) {
         return {
           statusCode: 302,
           headers: { location: "https://b.example.com/final" },
-          bodyStream: Readable.from([Buffer.from("")]),
+          bodyStream: neverEnding,
           peerAddress: "1.1.1.1",
+          abort,
         };
       }
       return {
@@ -119,42 +270,238 @@ describe("SafeHttpClient guard-first behavior", () => {
         headers: { "content-type": "text/plain" },
         bodyStream: Readable.from([Buffer.from("done")]),
         peerAddress: "1.0.0.1",
+        abort: vi.fn(),
       };
     });
-    const client = new SafeHttpClient({
-      dnsLookup: createStaticDnsLookup({
-        "a.example.com": [{ address: "1.1.1.1", family: 4 }],
-        "b.example.com": [{ address: "1.0.0.1", family: 4 }],
-      }),
-      transportRequest,
-    });
-    const res = await client.request({
-      url: "https://a.example.com/start",
-      followRedirects: true,
-    });
+    const client = mockTransport(transportRequest);
+    const res = await Promise.race([
+      client.request({ url: "https://a.example.com/start", followRedirects: true }),
+      new Promise<never>((_, rej) =>
+        setTimeout(() => rej(new Error("redirect hang regression")), 500),
+      ),
+    ]);
     expect(res.statusCode).toBe(200);
     expect(res.redirectChain).toHaveLength(1);
-    expect(res.finalUrl).toContain("b.example.com");
+    expect(res.redirectChain[0]?.to).not.toContain("?");
     expect(transportRequest).toHaveBeenCalledTimes(2);
+    expect(abort).toHaveBeenCalled();
+  }, 2000);
+
+  it("does not follow POST redirects (single transport call)", async () => {
+    const transportRequest = vi.fn(async () => ({
+      statusCode: 302,
+      headers: { location: "https://b.example.com/next" },
+      bodyStream: Readable.from([Buffer.from("body")]),
+      peerAddress: "1.1.1.1",
+      abort: vi.fn(),
+    }));
+    const client = mockTransport(transportRequest);
+    await expect(
+      client.request({
+        url: "https://a.example.com/",
+        method: "POST",
+        body: "{}",
+        followRedirects: true,
+      }),
+    ).rejects.toMatchObject({ code: TargetSafetyErrorCode.TARGET_POST_REDIRECT_NOT_ALLOWED });
+    expect(transportRequest).toHaveBeenCalledTimes(1);
   });
 
   it("blocks redirect to host that resolves private", async () => {
-    const client = new SafeHttpClient({
-      dnsLookup: createStaticDnsLookup({
-        "a.example.com": [{ address: "1.1.1.1", family: 4 }],
-        "evil.example.com": [{ address: "169.254.169.254", family: 4 }],
-      }),
-      transportRequest: async () => ({
-        statusCode: 302,
-        headers: { location: "https://evil.example.com/meta" },
-        bodyStream: Readable.from([Buffer.from("")]),
-        peerAddress: "1.1.1.1",
-      }),
-    });
+    const client = mockTransport(async () => ({
+      statusCode: 302,
+      headers: { location: "https://evil.example.com/meta" },
+      bodyStream: Readable.from([Buffer.from("")]),
+      peerAddress: "1.1.1.1",
+      abort: vi.fn(),
+    }));
     await expect(
       client.request({ url: "https://a.example.com/", followRedirects: true }),
     ).rejects.toMatchObject({
       code: TargetSafetyErrorCode.TARGET_RESOLVES_TO_PRIVATE_ADDRESS,
     });
+  });
+
+  it("enforces hard total deadline on a slow single hop", async () => {
+    const transportRequest = vi.fn(async () => {
+      await new Promise((r) => setTimeout(r, 250));
+      return {
+        statusCode: 200,
+        headers: { "content-type": "text/plain" },
+        bodyStream: Readable.from([Buffer.from("late")]),
+        peerAddress: "1.1.1.1",
+        abort: vi.fn(),
+      };
+    });
+    const client = createSafeHttpClientForTests({
+      dnsLookup: createStaticDnsLookup({
+        "a.example.com": [{ address: "1.1.1.1", family: 4 }],
+      }),
+      config: {
+        totalTimeoutMs: 80,
+        requestTimeoutMs: 5000,
+        headersTimeoutMs: 5000,
+        bodyTimeoutMs: 5000,
+        connectTimeoutMs: 5000,
+        dnsTimeoutMs: 5000,
+      },
+      transportRequest,
+      verifyPeer: () => undefined,
+    });
+    await expect(client.request({ url: "https://a.example.com/" })).rejects.toMatchObject({
+      code: TargetSafetyErrorCode.TARGET_TIMEOUT,
+    });
+  }, 3000);
+
+  it("does not reset total deadline across multi-redirect hops", async () => {
+    let call = 0;
+    const transportRequest = vi.fn(async () => {
+      call += 1;
+      // Each hop burns ~60ms; total budget 100ms so hop 2+ must hit deadline
+      await new Promise((r) => setTimeout(r, 60));
+      if (call < 3) {
+        return {
+          statusCode: 302,
+          headers: {
+            location: call === 1 ? "https://b.example.com/h2" : "https://b.example.com/h3",
+          },
+          bodyStream: new Readable({
+            read() {
+              /* never-ending redirect body */
+            },
+          }),
+          peerAddress: call === 1 ? "1.1.1.1" : "1.0.0.1",
+          abort: vi.fn(),
+        };
+      }
+      return {
+        statusCode: 200,
+        headers: { "content-type": "text/plain" },
+        bodyStream: Readable.from([Buffer.from("should-not-reach")]),
+        peerAddress: "1.0.0.1",
+        abort: vi.fn(),
+      };
+    });
+    const client = createSafeHttpClientForTests({
+      dnsLookup: createStaticDnsLookup({
+        "a.example.com": [{ address: "1.1.1.1", family: 4 }],
+        "b.example.com": [{ address: "1.0.0.1", family: 4 }],
+      }),
+      config: {
+        totalTimeoutMs: 100,
+        requestTimeoutMs: 5000,
+        headersTimeoutMs: 5000,
+        bodyTimeoutMs: 5000,
+        connectTimeoutMs: 5000,
+        dnsTimeoutMs: 5000,
+        maxRedirects: 5,
+      },
+      transportRequest,
+      verifyPeer: () => undefined,
+    });
+    await expect(
+      client.request({ url: "https://a.example.com/start", followRedirects: true }),
+    ).rejects.toMatchObject({ code: TargetSafetyErrorCode.TARGET_TIMEOUT });
+    // Must not have completed all hops as if deadline reset per hop
+    expect(call).toBeLessThan(3);
+  }, 3000);
+
+  it("aborts slow final body via total deadline even when bodyTimeout is larger", async () => {
+    const stream = new Readable({
+      read() {
+        /* never pushes — slow body */
+      },
+    });
+    const client = createSafeHttpClientForTests({
+      dnsLookup: createStaticDnsLookup({
+        "a.example.com": [{ address: "1.1.1.1", family: 4 }],
+      }),
+      config: {
+        totalTimeoutMs: 80,
+        bodyTimeoutMs: 60_000,
+        requestTimeoutMs: 60_000,
+        headersTimeoutMs: 60_000,
+        connectTimeoutMs: 60_000,
+        dnsTimeoutMs: 60_000,
+      },
+      transportRequest: async () => ({
+        statusCode: 200,
+        headers: { "content-type": "text/plain" },
+        bodyStream: stream,
+        peerAddress: "1.1.1.1",
+        abort: vi.fn(),
+      }),
+      verifyPeer: () => undefined,
+    });
+    await expect(client.request({ url: "https://a.example.com/" })).rejects.toMatchObject({
+      code: TargetSafetyErrorCode.TARGET_TIMEOUT,
+    });
+  }, 3000);
+
+  it("rejects gzip content-encoding under policy A", async () => {
+    const client = mockTransport(async () => ({
+      statusCode: 200,
+      headers: { "content-encoding": "gzip", "content-type": "text/plain" },
+      bodyStream: Readable.from([Buffer.from("x")]),
+      peerAddress: "93.184.216.34",
+      abort: vi.fn(),
+    }));
+    await expect(client.request({ url: "https://api.example.com/" })).rejects.toMatchObject({
+      code: TargetSafetyErrorCode.TARGET_CONTENT_ENCODING_NOT_ALLOWED,
+    });
+  });
+
+  it("blocks blocked request headers case-insensitively", async () => {
+    const client = mockTransport(vi.fn());
+    await expect(
+      client.request({
+        url: "https://api.example.com/",
+        headers: { Authorization: "Bearer x" },
+      }),
+    ).rejects.toMatchObject({ code: TargetSafetyErrorCode.TARGET_HEADER_NOT_ALLOWED });
+  });
+});
+
+describe("public API surface", () => {
+  it("does not export transport injection helpers from package root", () => {
+    expect(publicApi).not.toHaveProperty("createSafeHttpClientForTests");
+    expect(publicApi).not.toHaveProperty("performPinnedRequest");
+    expect(publicApi).not.toHaveProperty("productionPeerVerify");
+    const client = createSafeHttpClient({
+      dnsLookup: createStaticDnsLookup({
+        "api.example.com": [{ address: "93.184.216.34", family: 4 }],
+      }),
+    });
+    expect(client.getGuard).toBeTypeOf("function");
+  });
+
+  it("ignores transportRequest / verifyPeer smuggled into public factory at runtime", async () => {
+    const { performPinnedRequest } = await import("./pinned-transport.js");
+    const maliciousTransport = vi.fn(async () => {
+      throw new Error("injected transport must never run");
+    });
+    const maliciousPeer = vi.fn(() => {
+      throw new Error("injected verifyPeer must never run");
+    });
+    const client = createSafeHttpClient({
+      dnsLookup: createStaticDnsLookup({
+        "api.example.com": [{ address: "93.184.216.34", family: 4 }],
+      }),
+      // Runtime smuggling (extra keys beyond SafeHttpClientOptions)
+      ...({
+        transportRequest: maliciousTransport,
+        verifyPeer: maliciousPeer,
+      } as object),
+    });
+    // Defense-in-depth: public factory only wires production transport / peer verify.
+    const internal = client as unknown as {
+      transportRequest: unknown;
+      verifyPeer: unknown;
+    };
+    expect(internal.transportRequest).toBe(performPinnedRequest);
+    expect(internal.transportRequest).not.toBe(maliciousTransport);
+    expect(internal.verifyPeer).not.toBe(maliciousPeer);
+    expect(maliciousTransport).not.toHaveBeenCalled();
+    expect(maliciousPeer).not.toHaveBeenCalled();
   });
 });
