@@ -23,7 +23,8 @@ async function runFixture(name: string) {
   }
   const sorted = sortFindingsDeterministically(findings);
   const unreachable = !samples.some((s) => s.ok);
-  return scoreAudit({ findings: sorted, unreachable });
+  const scored = scoreAudit({ findings: sorted, unreachable });
+  return { ...scored, findings: sorted };
 }
 
 describe("deterministic checks on fixtures", () => {
@@ -89,5 +90,16 @@ describe("deterministic checks on fixtures", () => {
     const b = await runFixture("inconsistent_status");
     expect(a.overallScore).toBe(b.overallScore);
     expect(a.grade).toBe(b.grade);
+  });
+
+  it("inconsistent_status is capped below grade A (score-v1.1 calibration)", async () => {
+    const r = await runFixture("inconsistent_status");
+    expect(r.findings.some((f) => f.findingKey === "http.status.consistent.v1:status_set")).toBe(
+      true,
+    );
+    expect(r.grade).not.toBe("A");
+    expect(r.overallScore).toBeLessThanOrEqual(89);
+    expect(r.grade).toBe("B");
+    expect(r.scoreBreakdown.capsApplied).toContain("status_inconsistent_max_89");
   });
 });

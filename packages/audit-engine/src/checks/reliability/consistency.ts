@@ -15,17 +15,35 @@ export const statusConsistent: DeterministicCheckDefinition = {
       (s) => s.ok && s.statusCode != null && s.purpose !== "discovery",
     );
     if (primary.length < 2) return { findings: [] };
-    const codes = new Set(primary.map((s) => s.statusCode));
+    const codes = new Set(primary.map((s) => s.statusCode as number));
     if (codes.size <= 1) return { findings: [] };
+
+    const statuses = [...codes].sort((a, b) => a - b);
+    const successCount = primary.filter(
+      (s) => (s.statusCode as number) >= 200 && (s.statusCode as number) < 300,
+    ).length;
+    const fiveXxCount = primary.filter((s) => (s.statusCode as number) >= 500).length;
+    const successRatio = successCount / primary.length;
+    // Severe: repeated 5xx or majority non-success — grade C ceiling via score caps.
+    const severe = fiveXxCount >= 2 || successRatio < 0.5;
+
     return {
       findings: [
         buildFinding({
           checkId: "http.status.consistent.v1",
+          // Stable key — must remain status_set for score-v1.1 calibration.
           evidenceKey: "status_set",
+          severityOverride: severe ? "high" : "medium",
+          penaltyOverride: severe ? 10 : 8,
           evidence: [
             {
               label: "statuses",
-              value: [...codes].sort().join(","),
+              value: statuses.join(","),
+              redacted: false,
+            },
+            {
+              label: "successRatio",
+              value: `${successCount}/${primary.length}`,
               redacted: false,
             },
           ],

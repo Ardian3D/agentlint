@@ -2,7 +2,7 @@
 
 - **Package:** `@agentlint/audit-engine`
 - **Engine version:** `audit-engine-v1`
-- **Score version:** `score-v1`
+- **Score version:** `score-v1.1`
 - **PRD:** v1.1 §11–14
 
 ## 1. Architecture
@@ -10,7 +10,7 @@
 ```
 engine/     orchestrator, contracts, URL privacy, error mapping
 checks/     frozen versioned registry
-scoring/    pure score-v1
+scoring/    pure score-v1.1
 findings/   catalog + stable keys + redacted evidence
 sampling/   max 3 GET via createSafeHttpClient
 report/     snapshot builder + limitations
@@ -105,9 +105,31 @@ Evidence passes Phase 2 redaction guard; secrets store **type**, not value.
 |  50–69 | D     |
 |   0–49 | F     |
 
-**Caps:** critical→49; ≥2 high→69; unreachable→40; invalid JSON→65; secret→39.
+**Caps (score-v1.1):**
+
+| Cap                        |                Max score | Trigger                                                                  |
+| -------------------------- | -----------------------: | ------------------------------------------------------------------------ |
+| critical                   |                       49 | Any critical finding                                                     |
+| ≥2 high                    |                       69 | Two or more high findings                                                |
+| unreachable                |                       40 | No successful sample                                                     |
+| invalid JSON               |                       65 | `response.json.valid.v1`                                                 |
+| secret                     |                       39 | `security.secret_pattern.*`                                              |
+| status inconsistent        | **89** (max grade **B**) | `http.status.consistent.v1`                                              |
+| status inconsistent severe | **79** (max grade **C**) | Same check with severity `high` (repeated 5xx or success ratio &lt; 50%) |
+
+Finding key for status consistency remains stable: `http.status.consistent.v1:status_set`.
 
 **Confidence:** metadata only (no penalty scaling).
+
+### Product-owner scoring calibration (score-v1.1)
+
+Product-owner fixture review rejected `inconsistent_status` at **97/A** as unrealistic for mixed 2xx/5xx responses. Calibration:
+
+- Any detected status inconsistency cannot receive grade **A** (cap 89).
+- Mixed success/error samples target maximum grade **B**.
+- Repeated 5xx or success ratio &lt; 50% elevates severity to `high` and applies cap 79 (max grade **C**).
+- Other fixtures (healthy, invalid JSON, secret, stack_trace, unreachable) keep their existing caps/scores.
+- Engine version stays `audit-engine-v1`; only the score model version bumps to `score-v1.1`.
 
 ## 15–16. Persistence transaction
 

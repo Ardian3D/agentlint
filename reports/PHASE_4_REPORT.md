@@ -9,7 +9,7 @@
 | **Starting SHA**   | `f9a99d92958d672b75ed115c57542c99c59176c4`                                      |
 | **Ending SHA**     | `b97b675d2ff01dd07565263917a7907d1814ebc8`                                      |
 | **Engine version** | `audit-engine-v1`                                                               |
-| **Score version**  | `score-v1`                                                                      |
+| **Score version**  | `score-v1.1` (calibrated; was `score-v1`)                                       |
 | **PRD version**    | v1.1                                                                            |
 | **Local branch**   | `master`                                                                        |
 
@@ -29,7 +29,7 @@ Implement the **deterministic audit engine**: orchestration, safe sampling via `
 packages/audit-engine/src/
   engine/       orchestrator, contracts, versions, state machine
   checks/       registry + transport/protocol/reliability/security/observability/documentation
-  scoring/      pure score-v1 engine (weights, caps, grades)
+  scoring/      pure score-v1.1 engine (weights, caps, grades)
   findings/     catalog, builder, stable keys, evidence helpers
   sampling/     plan (max 3), execute via SafeHttpClient, response inspection
   report/       snapshot builder, limitations, summary
@@ -207,7 +207,7 @@ New idempotency key → new audit row; previous completed audits unchanged; comp
 | invalid_json        |    65 | D     |        4 | JSON/content-type findings + cap — **pass** |
 | secret_leak         |    39 | F     |        3 | Secret cap — **pass** (no raw secret)       |
 | stack_trace         |    69 | D     |        4 | Stack + 500 status — **pass**               |
-| inconsistent_status |    97 | A     |        4 | Status consistency finding — **pass**       |
+| inconsistent_status |    89 | B     |        4 | Status consistency — calibrated (was 97/A)  |
 | unreachable         |    40 | F     |        2 | Unreachable cap — **pass**                  |
 
 ## 20. Manual Validation Status
@@ -413,7 +413,7 @@ even though the repository-root `.env` was present.
 
 ## Non-goals (unchanged)
 
-- Audit scoring, fixture result semantics, database schema, network policy.
+- Audit scoring (at time of env fix), fixture result semantics, database schema, network policy.
 - No public fixture endpoint.
 - Phase 5 not started.
 
@@ -431,3 +431,89 @@ even though the repository-root `.env` was present.
 | `pnpm format:check`      | Pass                                     |
 | `pnpm build`             | Pass                                     |
 | `pnpm audit:fixture`     | Pass (from root; deterministic fixtures) |
+
+---
+
+# Product-owner scoring calibration
+
+## Status
+
+| Field              | Value                                          |
+| ------------------ | ---------------------------------------------- |
+| **Status**         | **Completed**                                  |
+| **Date**           | 2026-07-12                                     |
+| **Commit**         | `fix: calibrate inconsistent response scoring` |
+| **Score version**  | `score-v1` → **`score-v1.1`**                  |
+| **Engine version** | `audit-engine-v1` (unchanged)                  |
+| **Phase 5**        | **Not started**                                |
+| **Remote**         | **None** (local commit only; no push)          |
+
+## Product-owner review (fixtures)
+
+| Fixture             | Score / grade | PO decision                                  |
+| ------------------- | ------------- | -------------------------------------------- |
+| healthy_json        | 99/A          | accepted                                     |
+| invalid_json        | 65/D          | accepted                                     |
+| secret_leak         | 39/F          | accepted                                     |
+| stack_trace         | 69/D          | accepted                                     |
+| unreachable         | 40/F          | accepted                                     |
+| inconsistent_status | **97/A**      | **rejected** — unrealistic for mixed 2xx/5xx |
+
+## Problem
+
+`http.status.consistent.v1` fired with finding key `http.status.consistent.v1:status_set`, but the **penalty (8) alone** left the weighted score at **97/A**. Grade A means “launch ready with minor or no issues” (PRD §12.2), which does not fit an API that returns inconsistent status codes (including 5xx).
+
+## Fix (score-v1.1)
+
+Deterministic, non-AI calibration:
+
+1. **Cap `status_inconsistent_max_89`** when any `http.status.consistent.v1` finding is present → maximum grade **B**.
+2. **Cap `status_inconsistent_severe_max_79`** when that finding has severity `high` (repeated 5xx **or** success ratio &lt; 50%) → maximum grade **C**.
+3. Check still emits stable key `http.status.consistent.v1:status_set`; severity/penalty escalate only for severe mixes.
+4. Existing PRD caps unchanged: critical 49, two high 69, unreachable 40, invalid JSON 65, secret 39.
+5. Engine version **not** bumped (score-model-only change).
+
+### Before / after — inconsistent_status
+
+|               |                      Before (score-v1) |           After (score-v1.1) |
+| ------------- | -------------------------------------: | ---------------------------: |
+| Overall score |                                     97 |                       **89** |
+| Grade         |                                      A |                        **B** |
+| Finding key   | `http.status.consistent.v1:status_set` |                         same |
+| Caps applied  |                      (none for status) | `status_inconsistent_max_89` |
+
+### Regression targets (other fixtures)
+
+| Fixture             | Target after calibration |
+| ------------------- | ------------------------ |
+| healthy_json        | ~99/A (unchanged)        |
+| invalid_json        | ~65/D (unchanged)        |
+| secret_leak         | ≤39/F (unchanged)        |
+| stack_trace         | ~69/D (unchanged)        |
+| unreachable         | ≤40/F (unchanged)        |
+| inconsistent_status | **not A**; ideally **B** |
+
+## Tests
+
+- Mixed 2xx + 5xx cannot be grade A.
+- Status inconsistency applies documented penalty + max-B cap.
+- Stable 2xx samples are not status-capped.
+- Input order does not change score.
+- Critical / secret / unreachable caps still apply.
+- Fixture runner remains deterministic; `inconsistent_status` expects grade B.
+
+## Non-goals
+
+- No AI scoring.
+- No random scoring.
+- No public audit route / Phase 5.
+- No engine version change.
+
+## Validation
+
+| Command                                                          | Expected                                              |
+| ---------------------------------------------------------------- | ----------------------------------------------------- |
+| `pnpm lint` / `typecheck` / `test`                               | Pass                                                  |
+| `pnpm test:engine` / `architecture` / `security` / `integration` | Pass                                                  |
+| `pnpm test:public-copy` / `format:check` / `build`               | Pass                                                  |
+| `pnpm audit:fixture`                                             | inconsistent_status grade B; others regression-stable |

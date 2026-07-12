@@ -34,7 +34,7 @@ export function applyPenaltiesToCategories(findings: FindingDomain[]): CategoryS
   return scores;
 }
 
-/** PRD §12.5 score caps. */
+/** PRD §12.5 score caps (+ score-v1.1 status consistency calibration). */
 export function applyScoreCaps(
   score: number,
   findings: FindingDomain[],
@@ -47,6 +47,11 @@ export function applyScoreCaps(
   const high = findings.filter((f) => f.severity === "high").length;
   const secret = findings.some((f) => f.checkId.startsWith("security.secret_pattern"));
   const invalidJson = findings.some((f) => f.checkId.startsWith("response.json.valid"));
+  const statusInconsistent = findings.some((f) => f.checkId === "http.status.consistent.v1");
+  /** Repeated 5xx or success ratio < 50% — check elevates severity to high. */
+  const statusInconsistentSevere = findings.some(
+    (f) => f.checkId === "http.status.consistent.v1" && f.severity === "high",
+  );
 
   if (options.unreachable) {
     result = Math.min(result, 40);
@@ -67,6 +72,16 @@ export function applyScoreCaps(
   if (invalidJson) {
     result = Math.min(result, 65);
     capsApplied.push("invalid_json_max_65");
+  }
+  // score-v1.1: inconsistent status cannot be "launch ready" (grade A).
+  if (statusInconsistent) {
+    result = Math.min(result, 89);
+    capsApplied.push("status_inconsistent_max_89");
+  }
+  // score-v1.1: severe inconsistency (poor success ratio / repeated 5xx) → max grade C.
+  if (statusInconsistentSevere) {
+    result = Math.min(result, 79);
+    capsApplied.push("status_inconsistent_severe_max_79");
   }
 
   return { score: clampScore(result), capsApplied };
