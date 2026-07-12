@@ -7,7 +7,7 @@
 | **Status**              | **Completed** (automated validation green; product-owner manual AI fixture review **pending**) |
 | **Date**                | 2026-07-12                                                                                     |
 | **Starting SHA**        | `78f8d478a53657091de6e486fc7299305276fe5f` (`fix: calibrate inconsistent response scoring`)    |
-| **Ending SHA**          | _(set after `fix: close phase 5 ai enrichment gaps` commit)_                                   |
+| **Ending SHA**          | `4f1f9e89f606b849bfeb767c152ee501047aeb2e` (`fix: close phase 5 ai enrichment gaps`)           |
 | **Feature SHA**         | `504d39d1405298765c746b61286bfed4926be8a8` (initial Phase 5 feature)                           |
 | **Prior closure SHA**   | `39851f1610ea2573bb4982d47840373a529caf4f` (DB report load + claim lease)                      |
 | **Prior docs SHA**      | `ea4564df0993dd22c5fea96cf625ed77e4b6565b` (pre-gap-closure docs)                              |
@@ -371,7 +371,7 @@ Automation must not mark manual review complete.
 - Docs: `d9ff551` `docs: record phase 5 ending sha`
 - DB report load + claim lease: `39851f1` `fix: phase 5 final closure for DB report load and claim lease`
 - Prior docs: `ea4564d` `docs: record phase 5 final closure ending sha`
-- **Gap closure (this patch):** `fix: close phase 5 ai enrichment gaps` (SHA filled after commit; no remote, no push).
+- **Gap closure (this patch):** `4f1f9e89f606b849bfeb767c152ee501047aeb2e` `fix: close phase 5 ai enrichment gaps` (no remote, no push).
 
 ## 29. Phase 5 Final Closure Patch
 
@@ -499,7 +499,7 @@ All deterministic = true.
 
 ### 29.10 Final commit
 
-- Local only: `fix: close phase 5 ai enrichment gaps`
+- Local only: `4f1f9e89f606b849bfeb767c152ee501047aeb2e` `fix: close phase 5 ai enrichment gaps`
 - No remote, no `git push`
 - Phase 6 / public UI / public API / x402 / blockchain **not started**
 
