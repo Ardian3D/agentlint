@@ -2,21 +2,21 @@
 
 ## 1. Phase Status
 
-| Field                   | Value                                                                                          |
-| ----------------------- | ---------------------------------------------------------------------------------------------- |
-| **Status**              | **Completed** (automated validation green; product-owner manual AI fixture review **pending**) |
-| **Date**                | 2026-07-12                                                                                     |
-| **Starting SHA**        | `78f8d478a53657091de6e486fc7299305276fe5f` (`fix: calibrate inconsistent response scoring`)    |
-| **Ending SHA**          | _(set after final closure commit)_                                                             |
-| **Feature SHA**         | `504d39d1405298765c746b61286bfed4926be8a8` (initial Phase 5 feature)                           |
-| **Docs SHA**            | `d9ff55121f89e6773731ac21982dfe91539c4729` (pre-closure docs)                                  |
-| **AI schema versions**  | input `ai-input-v1`, output `ai-enrichment-v1`                                                 |
-| **Provider**            | DeepSeek (OpenAI-compatible chat completions), isolated adapter                                |
-| **Model configuration** | `DEEPSEEK_MODEL` default `deepseek-v4-flash` (env-validated; not hard-coded into scoring)      |
-| **PRD version**         | v1.1                                                                                           |
-| **Local branch**        | `master`                                                                                       |
-| **Package**             | `@agentlint/ai-enrichment`                                                                     |
-| **Closure migration**   | `0001_ai_enrichment_lease.sql` (`claimed_at`, `lease_expires_at`)                              |
+| Field                   | Value                                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------------------------ |
+| **Status**              | **Completed** (automated validation green; product-owner manual AI fixture review **pending**)   |
+| **Date**                | 2026-07-12                                                                                       |
+| **Starting SHA**        | `78f8d478a53657091de6e486fc7299305276fe5f` (`fix: calibrate inconsistent response scoring`)      |
+| **Ending SHA**          | `39851f1610ea2573bb4982d47840373a529caf4f` (Phase 5 final closure: DB report load + claim lease) |
+| **Feature SHA**         | `504d39d1405298765c746b61286bfed4926be8a8` (initial Phase 5 feature)                             |
+| **Docs SHA**            | `d9ff55121f89e6773731ac21982dfe91539c4729` (pre-closure docs)                                    |
+| **AI schema versions**  | input `ai-input-v1`, output `ai-enrichment-v1`                                                   |
+| **Provider**            | DeepSeek (OpenAI-compatible chat completions), isolated adapter                                  |
+| **Model configuration** | `DEEPSEEK_MODEL` default `deepseek-v4-flash` (env-validated; not hard-coded into scoring)        |
+| **PRD version**         | v1.1                                                                                             |
+| **Local branch**        | `master`                                                                                         |
+| **Package**             | `@agentlint/ai-enrichment`                                                                       |
+| **Closure migration**   | `0001_ai_enrichment_lease.sql` (`claimed_at`, `lease_expires_at`)                                |
 
 ## 2. Objective
 
@@ -367,7 +367,7 @@ Automation must not mark manual review complete.
 
 - Feature: `504d39d` `feat: implement phase 5 constrained ai enrichment`
 - Docs: `d9ff551` `docs: record phase 5 ending sha`
-- Final closure: local commit for DB-only report load + atomic claim lease (no remote, no push).
+- Final closure: `39851f1610ea2573bb4982d47840373a529caf4f` `fix: phase 5 final closure for DB report load and claim lease` (no remote, no push).
 
 ## 29. Phase 5 Final Closure Patch
 
