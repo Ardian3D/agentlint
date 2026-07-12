@@ -1,8 +1,8 @@
 ﻿# AgentLint Risk Register
 
-- **Version:** 1.4 (Phase 4 Deterministic Audit Engine)
-- **Date:** 2026-07-12 (updated Phase 4 deterministic engine)
-- **Source:** PRD v1.1 Â§39 expanded for Phase 0 operations
+- **Version:** 1.5 (Phase 5 Constrained DeepSeek Enrichment)
+- **Date:** 2026-07-12 (updated Phase 5 AI enrichment)
+- **Source:** PRD v1.1 §39 expanded for Phase 0 operations
 - **Owner model:** Component-level until a named operator is assigned
 
 Probability and impact use: **Low | Medium | High | Critical**.
@@ -72,36 +72,39 @@ Probability and impact use: **Low | Medium | High | Critical**.
 
 ## R-006 DeepSeek downtime
 
-| Field           | Detail                                                                                                                                          |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Description** | DeepSeek API unavailable or slow; enrichment fails.                                                                                             |
-| **Probability** | Medium                                                                                                                                          |
-| **Impact**      | Medium                                                                                                                                          |
-| **Mitigation**  | Deterministic audit always completes; template fallback remediation; `aiEnrichment.status` failed/skipped; DeepSeek not required for readiness. |
-| **Detection**   | AI failure rate; timeout metrics; Sentry/OTEL.                                                                                                  |
-| **Owner**       | `packages/ai`                                                                                                                                   |
+| Field              | Detail                                                                                                                                                                                     |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Description**    | DeepSeek API unavailable or slow; enrichment fails.                                                                                                                                        |
+| **Probability**    | Medium                                                                                                                                                                                     |
+| **Impact**         | Medium                                                                                                                                                                                     |
+| **Mitigation**     | **Phase 5:** deterministic audit always completes; enrichment `failed`/`skipped` with safe error code; mock fallback offline; AI disabled by default; no score/report mutation on failure. |
+| **Detection**      | AI failure rate; timeout metrics; fixture suite for timeout/429.                                                                                                                           |
+| **Owner**          | `@agentlint/ai-enrichment`                                                                                                                                                                 |
+| **Phase 5 status** | Mitigated for library path; public orchestration still later.                                                                                                                              |
 
 ## R-007 DeepSeek prompt injection
 
-| Field           | Detail                                                                                                                                                                        |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Description** | Target response or description contains instructions that try to alter model behavior, leak prompts, or invent findings.                                                      |
-| **Probability** | Medium                                                                                                                                                                        |
-| **Impact**      | High                                                                                                                                                                          |
-| **Mitigation**  | Treat all target content as untrusted data; system prompt boundary; redact secrets; truncate; validate output JSON schema; never let AI set score or invent network evidence. |
-| **Detection**   | Schema validation failures; policy tests with injection fixtures.                                                                                                             |
-| **Owner**       | `packages/ai` prompts + schemas                                                                                                                                               |
+| Field              | Detail                                                                                                                                                                 |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description**    | Target-derived text contains instructions that try to alter model behavior, leak prompts, invent findings, or change scores.                                           |
+| **Probability**    | Medium                                                                                                                                                                 |
+| **Impact**         | High                                                                                                                                                                   |
+| **Mitigation**     | **Phase 5:** untrusted delimiters; system hard rules; strict Zod output; reject score/grade fields; known-findingKey set only; injection fixture in `pnpm ai:fixture`. |
+| **Detection**      | Schema validation failures; `AI_FORBIDDEN_FIELD` / `AI_UNKNOWN_FINDING_KEY`; injection fixture.                                                                        |
+| **Owner**          | `@agentlint/ai-enrichment` prompts + schemas                                                                                                                           |
+| **Phase 5 status** | Mitigated for enrichment package; remains residual for any future listing-copy AI paths.                                                                               |
 
 ## R-008 DeepSeek cost overrun
 
-| Field           | Detail                                                                                                                                    |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| **Description** | Token usage makes AI cost exceed margin on 0.01 USDT audits.                                                                              |
-| **Probability** | Lowâ€“Medium                                                                                                                              |
-| **Impact**      | Medium                                                                                                                                    |
-| **Mitigation**  | Default `deepseek-v4-flash`; bounded context; max output tokens; `AI_MAX_ESTIMATED_COST_USD_PER_AUDIT`; skip enrichment when ceiling hit. |
-| **Detection**   | Cost per audit metrics; daily AI spend.                                                                                                   |
-| **Owner**       | AI client + ops metrics                                                                                                                   |
+| Field              | Detail                                                                                                                                                             |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Description**    | Token usage makes AI cost exceed margin on low-price audits.                                                                                                       |
+| **Probability**    | Low–Medium                                                                                                                                                         |
+| **Impact**         | Medium                                                                                                                                                             |
+| **Mitigation**     | **Phase 5:** default flash model; max input bytes; max output tokens; max 1 retry; AI off by default; `estimated_cost_usd` null unless pricing config is reliable. |
+| **Detection**      | Token counts on `ai_enrichments`; future daily spend metrics.                                                                                                      |
+| **Owner**          | AI client + ops metrics                                                                                                                                            |
+| **Phase 5 status** | Bounded; live cost ceiling enforcement optional until pricing config is wired.                                                                                     |
 
 ## R-009 Duplicate paid execution
 
@@ -325,14 +328,14 @@ Probability and impact use: **Low | Medium | High | Critical**.
 
 ## R-028 Sensitive target data sent to DeepSeek
 
-| Field           | Detail                                                                                                                                                                            |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Description** | Full response bodies, secrets, payment payloads, or PII from targets could be included in AI enrichment prompts.                                                                  |
-| **Probability** | Medium                                                                                                                                                                            |
-| **Impact**      | High                                                                                                                                                                              |
-| **Mitigation**  | Redact secrets before AI context; truncate fields; strip binary/control chars; never send payment credentials or env vars; bound context size; Phase 5 prompt-injection boundary. |
-| **Detection**   | Unit tests on context builder; cost/token metrics; manual review of prompt fixtures.                                                                                              |
-| **Owner**       | `packages/ai`                                                                                                                                                                     |
+| Field           | Detail                                                                                                                                                                                                               |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Full response bodies, secrets, payment payloads, or PII from targets could be included in AI enrichment prompts.                                                                                                     |
+| **Probability** | Medium                                                                                                                                                                                                               |
+| **Impact**      | High                                                                                                                                                                                                                 |
+| **Mitigation**  | **Phase 5 implemented:** sanitized AI input (no raw bodies/headers); evidence type labels only; `looksSensitive` + `assertAiPayloadContainsNoSecrets`; no raw prompt persistence; no payment/env secrets in payload. |
+| **Detection**   | Unit tests on context builder; cost/token metrics; manual review of prompt fixtures.                                                                                                                                 |
+| **Owner**       | `packages/ai`                                                                                                                                                                                                        |
 
 ## R-029 ReDoS in secret and leakage detection regex
 

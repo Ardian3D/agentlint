@@ -95,33 +95,47 @@ export const redirectChainSchema = z
 export type RedirectChain = z.infer<typeof redirectChainSchema>;
 
 /**
- * Validated DeepSeek output shape (PRD §19.4).
+ * Validated DeepSeek enrichment output (Phase 5 / PRD §19.4 evolved).
  * Stored only after Zod validation — never raw model text.
+ *
+ * Phase 5 uses `findingKey` (deterministic keys) instead of opaque findingId,
+ * and remediation-oriented fields (strengths, implementationPlan) suitable
+ * for report-only enrichment without marketplace listing metadata.
+ * Strict: no score/grade/severity/penalty/evidence fields allowed.
  */
-export const aiValidatedOutputSchema = z.object({
-  executiveSummary: z.string().min(1).max(1200),
-  topPriorities: z
-    .array(
-      z.object({
-        findingId: z.string().max(128),
-        reason: z.string().max(500),
-        recommendedAction: z.string().max(700),
-      }),
-    )
-    .max(5),
-  listingReview: z.object({
-    clarityScore: z.number().int().min(0).max(10),
-    inputClarityScore: z.number().int().min(0).max(10),
-    outputClarityScore: z.number().int().min(0).max(10),
-    valueScore: z.number().int().min(0).max(10),
-    issues: z.array(z.string().max(300)).max(8),
-    improvedDescription: z.string().max(1400).nullable(),
-  }),
-  pricingFeedback: z.object({
-    assessment: z.enum(["too_low", "reasonable", "too_high", "insufficient_data"]),
-    rationale: z.string().max(700),
-  }),
-});
+export const aiValidatedOutputSchema = z
+  .object({
+    schemaVersion: z.literal("ai-enrichment-v1"),
+    executiveSummary: z.string().min(1).max(1200),
+    topPriorities: z
+      .array(
+        z
+          .object({
+            findingKey: z.string().min(1).max(128),
+            rationale: z.string().min(1).max(500),
+            suggestedAction: z.string().min(1).max(700),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(5),
+    strengths: z.array(z.string().min(1).max(300)).min(1).max(5),
+    implementationPlan: z
+      .array(
+        z
+          .object({
+            order: z.number().int().min(1).max(5),
+            findingKeys: z.array(z.string().min(1).max(128)).min(1).max(10),
+            action: z.string().min(1).max(700),
+            expectedBenefit: z.string().min(1).max(500),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(5),
+    limitationsNote: z.string().min(1).max(700),
+  })
+  .strict();
 export type AiValidatedOutput = z.infer<typeof aiValidatedOutputSchema>;
 
 /** Finding as persisted / returned in domain models (not a raw DB row). */

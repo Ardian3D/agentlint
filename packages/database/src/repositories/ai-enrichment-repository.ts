@@ -55,6 +55,17 @@ function mapAi(row: typeof aiEnrichments.$inferSelect): AiEnrichmentRecord {
   };
 }
 
+function parseValidatedOutput(value: AiValidatedOutput): AiValidatedOutput {
+  const parsed = aiValidatedOutputSchema.safeParse(value);
+  if (!parsed.success) {
+    throw new DomainError(
+      DomainErrorCode.INVALID_INPUT,
+      "AI validated_output failed schema validation",
+    );
+  }
+  return parsed.data;
+}
+
 export class AiEnrichmentRepository {
   constructor(private readonly db: Database) {}
 
@@ -73,7 +84,7 @@ export class AiEnrichmentRepository {
         );
       }
       const validatedOutput = input.validatedOutput
-        ? aiValidatedOutputSchema.parse(input.validatedOutput)
+        ? parseValidatedOutput(input.validatedOutput)
         : null;
 
       const inserted = await this.db
@@ -144,7 +155,7 @@ export class AiEnrichmentRepository {
         patch.validatedOutput === undefined
           ? undefined
           : patch.validatedOutput
-            ? aiValidatedOutputSchema.parse(patch.validatedOutput)
+            ? parseValidatedOutput(patch.validatedOutput)
             : null;
 
       const updated = await this.db

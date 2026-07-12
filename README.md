@@ -19,7 +19,7 @@ Planned product capabilities:
 - Marketplace listing clarity feedback
 - Shareable report and badge
 
-**Current technical status:** Phase 4 deterministic audit engine is implemented in `@agentlint/audit-engine` (orchestrator, checks, score-v1, fixtures) on top of the Phase 3 Target Safety Guard / Safe HTTP client. Public audit HTTP endpoints, DeepSeek enrichment, and paid x402 routes are **not** available yet. Do not treat this repository as a production scanner until those phases ship and the target-safety release gate remains green.
+**Current technical status:** Phase 4 deterministic audit engine is implemented in `@agentlint/audit-engine` (orchestrator, checks, score-v1, fixtures). Phase 5 constrained DeepSeek enrichment is implemented in `@agentlint/ai-enrichment` (disabled by default; offline fixtures via `pnpm ai:fixture`). Public audit HTTP endpoints, public AI routes, product UI report pages, and paid x402 routes are **not** available yet. Do not treat this repository as a production scanner until those phases ship and the target-safety release gate remains green.
 
 ## Monorepo structure
 
@@ -33,12 +33,15 @@ packages/
   database/            Drizzle schema, migrations, repositories
   ui/                  Design tokens and UI foundation
   audit-engine/        Target Safety Guard + Safe HTTP + deterministic engine (Phase 3–4)
+  ai-enrichment/       Constrained DeepSeek enrichment (Phase 5; optional)
 brand-assets/          Logo and brand assets
 docs/
   public/              Public product documentation
   internal/            Internal engineering docs (not public product surfaces)
   DATABASE.md          Persistence architecture
   TARGET_SAFETY.md     SSRF / target guard documentation
+  AUDIT_ENGINE.md      Deterministic engine
+  AI_ENRICHMENT.md     AI enrichment architecture and invariants
 scripts/public-copy/   Public identity language scanner
 tests/                 Cross-cutting test notes
 ```
@@ -88,6 +91,13 @@ Key variables (see `.env.example` for the full list):
 | `WEB_BASE_URL`            | No                                                                        | Public web base URL                                                                    |
 | `API_BASE_URL`            | No                                                                        | Public API base URL                                                                    |
 | `LOG_LEVEL`               | No                                                                        | Pino log level                                                                         |
+| `AI_ENRICHMENT_ENABLED`   | No (default **false**)                                                    | When true, live DeepSeek enrichment may run if `DEEPSEEK_API_KEY` is set               |
+| `DEEPSEEK_API_KEY`        | Only if AI enabled for live calls                                         | Server-only; never commit real keys; not required for `pnpm ai:fixture`                |
+| `DEEPSEEK_BASE_URL`       | No                                                                        | HTTPS only (default `https://api.deepseek.com`)                                        |
+| `DEEPSEEK_MODEL`          | No                                                                        | Default `deepseek-v4-flash`                                                            |
+| `AI_TIMEOUT_MS`           | No                                                                        | Provider timeout (default 8000)                                                        |
+| `AI_MAX_OUTPUT_TOKENS`    | No                                                                        | Output token ceiling (default 1800)                                                    |
+| `AI_MAX_RETRIES`          | No                                                                        | Bounded retries (default 1)                                                            |
 
 Server-only secrets must never be prefixed with `NEXT_PUBLIC_`.
 
@@ -149,10 +159,21 @@ pnpm typecheck
 pnpm test
 pnpm test:unit
 pnpm test:integration
-pnpm test:security     # Target Safety Guard / SSRF suite
+pnpm test:security        # Target Safety Guard / SSRF suite
+pnpm test:architecture    # engine + AI isolation boundaries
+pnpm test:engine          # deterministic engine suite
+pnpm test:ai              # AI enrichment unit/integration (mock provider)
 pnpm test:public-copy
 pnpm format:check
-pnpm test:e2e          # requires Playwright browsers
+pnpm audit:fixture        # offline Phase 4 scoring fixtures
+pnpm ai:fixture           # offline Phase 5 AI enrichment fixtures (no API key)
+pnpm test:e2e             # requires Playwright browsers
+```
+
+Optional live DeepSeek smoke (may incur cost; **not** required for CI/acceptance):
+
+```bash
+pnpm ai:smoke
 ```
 
 Install Chromium for E2E when needed:
@@ -180,10 +201,11 @@ Public surfaces must not include competition, award, or temporary-campaign frami
 ## Security warning
 
 - **Target Safety Guard (Phase 3)** and **deterministic audit engine (Phase 4)** are available as a library (`@agentlint/audit-engine`). See `docs/TARGET_SAFETY.md` and `docs/AUDIT_ENGINE.md`. Run offline fixtures with `pnpm audit:fixture`.
+- **Constrained AI enrichment (Phase 5)** is available as `@agentlint/ai-enrichment`. AI is **disabled by default**, never changes scores/findings, and stores output only in `ai_enrichments`. See `docs/AI_ENRICHMENT.md`. Offline: `pnpm ai:fixture`.
 - **No public audit HTTP route yet** — callers must not expose unguarded outbound fetches.
-- **No deterministic scoring / DeepSeek / x402 payment path** in this phase.
-- **Do not deploy as a public scanner** until Phase 4+ product routes exclusively use the guard and the release gate remains green.
-- Persistence stores hashes of sensitive tokens, not raw secrets; keep `PERSISTENCE_HASH_SECRET` private.
+- **No public AI enrichment route, product report UI, or x402 payment path** in this phase.
+- **Do not deploy as a public scanner** until product routes exclusively use the guard and the release gate remains green.
+- Persistence stores hashes of sensitive tokens, not raw secrets; keep `PERSISTENCE_HASH_SECRET` private. Never put DeepSeek keys in client bundles.
 
 ## Integrations
 

@@ -1,0 +1,45 @@
+/** Production exports for constrained DeepSeek enrichment (Phase 5). */
+export { AI_LIMITS } from "./contracts/limits.js";
+export { AiErrorCode, type AiErrorCode as AiErrorCodeType } from "./contracts/error-codes.js";
+export {
+  aiEnrichmentInputSchema,
+  aiEnrichmentOutputSchema,
+  type AiEnrichmentInput,
+  type AiEnrichmentOutput,
+} from "./contracts/schemas.js";
+
+export { createDeepSeekClient, type DeepSeekClientConfig } from "./provider/deepseek-client.js";
+export { AiProviderError, sanitizeProviderErrorMessage } from "./provider/errors.js";
+export type {
+  AiProvider,
+  ProviderCompleteRequest,
+  ProviderCompletionResult,
+} from "./provider/types.js";
+
+export {
+  loadAiEnrichmentConfig,
+  assertConfigReadyForLiveCall,
+  aiEnrichmentEnvSchema,
+  type AiEnrichmentConfig,
+} from "./service/config.js";
+export {
+  AiEnrichmentService,
+  enrichInMemory,
+  type EnrichmentServiceDeps,
+  type RunEnrichmentRequest,
+  type EnrichmentResult,
+} from "./service/enrichment-service.js";
+export {
+  buildEnrichmentInput,
+  knownFindingKeysFromInput,
+} from "./service/build-enrichment-input.js";
+export { validateEnrichmentOutput } from "./service/validate-enrichment-output.js";
+
+export {
+  buildSanitizedAiInput,
+  assertAiPayloadContainsNoSecrets,
+  scrubUntrustedText,
+  stripControlCharacters,
+} from "./prompt/sanitize-input.js";
+export { buildEnrichmentMessages, getUntrustedDelimiters } from "./prompt/build-prompt.js";
+export { AI_SYSTEM_PROMPT } from "./prompt/system-prompt.js";

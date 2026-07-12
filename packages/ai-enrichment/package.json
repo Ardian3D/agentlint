@@ -1,0 +1,51 @@
+{
+  "name": "@agentlint/ai-enrichment",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.test.*",
+    "!dist/**/testing/**",
+    "!dist/**/cli/**",
+    "!dist/**/fixtures/**"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "eslint src --ext .ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run --exclude '**/*integration*'",
+    "test:integration": "vitest run integration.test",
+    "test:ai": "vitest run",
+    "test:architecture": "vitest run src/architecture",
+    "ai:fixture": "tsx src/cli/ai-fixture.ts",
+    "ai:smoke": "tsx src/cli/ai-smoke.ts"
+  },
+  "dependencies": {
+    "@agentlint/config": "workspace:*",
+    "@agentlint/database": "workspace:*",
+    "@agentlint/shared": "workspace:*",
+    "drizzle-orm": "^0.44.2",
+    "pg": "^8.16.2",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.32",
+    "@types/pg": "^8.15.4",
+    "eslint": "^9.29.0",
+    "tsx": "^4.23.0",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.34.1",
+    "vitest": "^3.2.4"
+  }
+}

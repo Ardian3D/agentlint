@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  aiValidatedOutputSchema,
   auditInputSnapshotSchema,
   findingEvidenceSchema,
   reportJsonSnapshotSchema,
@@ -80,5 +81,36 @@ describe("json schemas", () => {
       visibility: "unlisted",
     });
     expect(report.schemaVersion).toBe("report-v1");
+  });
+
+  it("validates Phase 5 ai-enrichment-v1 output and rejects score fields", () => {
+    const valid = aiValidatedOutputSchema.parse({
+      schemaVersion: "ai-enrichment-v1",
+      executiveSummary: "Summary of findings only.",
+      topPriorities: [
+        {
+          findingKey: "response.json.valid.v1:sample_0",
+          rationale: "High impact correctness issue.",
+          suggestedAction: "Return valid JSON.",
+        },
+      ],
+      strengths: ["Reliability samples completed."],
+      implementationPlan: [
+        {
+          order: 1,
+          findingKeys: ["response.json.valid.v1:sample_0"],
+          action: "Fix JSON serialization.",
+          expectedBenefit: "Agents can parse responses.",
+        },
+      ],
+      limitationsNote: "Advisory only; does not change scores.",
+    });
+    expect(valid.schemaVersion).toBe("ai-enrichment-v1");
+    expect(() =>
+      aiValidatedOutputSchema.parse({
+        ...valid,
+        overallScore: 100,
+      }),
+    ).toThrow();
   });
 });

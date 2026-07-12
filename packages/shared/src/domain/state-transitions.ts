@@ -22,11 +22,15 @@ const PAYMENT_TRANSITIONS: Record<PaymentStatus, readonly PaymentStatus[]> = {
   refunded: [],
 };
 
+/**
+ * MVP lifecycle. DB enum has no `running` — `pending` means claimed/in-progress.
+ * `failed → pending` and `skipped → pending` only for explicit force-retry (service-enforced).
+ */
 const AI_TRANSITIONS: Record<AiEnrichmentStatus, readonly AiEnrichmentStatus[]> = {
   pending: ["completed", "failed", "skipped"],
   completed: [],
-  failed: [],
-  skipped: [],
+  failed: ["pending"],
+  skipped: ["pending"],
 };
 
 export function canTransitionAuditStatus(from: AuditStatus, to: AuditStatus): boolean {

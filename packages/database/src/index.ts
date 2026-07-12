@@ -15,7 +15,11 @@ export { AuditRunRepository } from "./repositories/audit-run-repository.js";
 export { FindingRepository } from "./repositories/finding-repository.js";
 export { ReportRepository } from "./repositories/report-repository.js";
 export { PaymentEventRepository } from "./repositories/payment-event-repository.js";
-export { AiEnrichmentRepository } from "./repositories/ai-enrichment-repository.js";
+export {
+  AiEnrichmentRepository,
+  type AiEnrichmentRecord,
+  type CreateAiEnrichmentInput,
+} from "./repositories/ai-enrichment-repository.js";
 export { OwnershipChallengeRepository } from "./repositories/ownership-challenge-repository.js";
 export { UsageEventRepository } from "./repositories/usage-event-repository.js";
 export { ReportPersistenceService } from "./services/report-persistence-service.js";

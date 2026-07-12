@@ -151,17 +151,17 @@ erDiagram
 
 ## Table purpose
 
-| Table                  | Purpose                                                      |
-| ---------------------- | ------------------------------------------------------------ |
-| `audit_targets`        | Normalized target identity (no credentials)                  |
-| `audits`               | One row per audit attempt; re-audits append                  |
-| `audit_runs`           | Sample request **metadata only** (zero-based `sample_index`) |
-| `findings`             | Stable `finding_key` per audit                               |
-| `reports`              | One finalized immutable JSON snapshot per audit              |
-| `payment_events`       | Payment ledger history for Phase 7 (**Audit 1 → N** events)  |
-| `ai_enrichments`       | One enrichment metadata row per audit (MVP)                  |
-| `ownership_challenges` | Future ownership verification tokens (hashed)                |
-| `usage_events`         | Bounded product analytics events                             |
+| Table                  | Purpose                                                       |
+| ---------------------- | ------------------------------------------------------------- |
+| `audit_targets`        | Normalized target identity (no credentials)                   |
+| `audits`               | One row per audit attempt; re-audits append                   |
+| `audit_runs`           | Sample request **metadata only** (zero-based `sample_index`)  |
+| `findings`             | Stable `finding_key` per audit                                |
+| `reports`              | One finalized immutable JSON snapshot per audit               |
+| `payment_events`       | Payment ledger history for Phase 7 (**Audit 1 → N** events)   |
+| `ai_enrichments`       | One enrichment metadata row per audit (MVP); optional AI only |
+| `ownership_challenges` | Future ownership verification tokens (hashed)                 |
+| `usage_events`         | Bounded product analytics events                              |
 
 ## Enums
 
@@ -187,7 +187,7 @@ Validated with Zod in `@agentlint/shared` **before** persistence:
 | `audits.limitations`              | `auditLimitationsSchema`                                         |
 | `findings.evidence`               | `findingEvidenceSchema` (requires `redacted`)                    |
 | `reports.report_json`             | `reportJsonSnapshotSchema` (`report-v1`)                         |
-| `ai_enrichments.validated_output` | `aiValidatedOutputSchema`                                        |
+| `ai_enrichments.validated_output` | `aiValidatedOutputSchema` (`ai-enrichment-v1`, Phase 5 strict)   |
 | `usage_events.properties`         | `usageEventPropertiesSchema` (bounded keys; forbids secrets/IPs) |
 | `audit_runs.response_shape`       | `responseShapeSchema`                                            |
 | `audit_runs.redirect_chain`       | `redirectChainSchema` (no credentials)                           |
@@ -216,6 +216,25 @@ Use transactions for:
 - Multi-table completed result inserts (future orchestrator)
 
 Do **not** call external services (HTTP targets, DeepSeek, payment facilitators) inside DB transactions.
+
+## AI enrichment (Phase 5)
+
+Table `ai_enrichments` (Phase 2 schema; no new migration):
+
+| Column                                                  | Notes                                                                                                                |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `audit_id`                                              | Unique — exactly one enrichment row per audit (MVP)                                                                  |
+| `provider` / `model`                                    | Metadata only                                                                                                        |
+| `status`                                                | `pending` \| `completed` \| `failed` \| `skipped` (no `running` enum; service uses `pending` as claimed/in-progress) |
+| `validated_output`                                      | Strict `ai-enrichment-v1` JSON only — never raw model text                                                           |
+| `error_code`                                            | Safe codes only (`AI_*`)                                                                                             |
+| `input_tokens` / `output_tokens` / `estimated_cost_usd` | Nullable; cost null when pricing unknown                                                                             |
+
+**Never store:** raw prompts, raw provider envelopes, API keys, target bodies, or stack traces.
+
+AI enrichment must not update `audits`, `findings`, or `reports.report_json`. Public report composition (Phase 6) merges deterministic snapshot + optional enrichment at read time.
+
+Integration tests for `@agentlint/ai-enrichment` use dedicated database `agentlint_ai_test` (created by `ensureTestDatabaseExists` / `docker/postgres/init-test-db.sql`) so parallel package tests do not deadlock on shared TRUNCATE.
 
 ## Idempotency strategy
 
