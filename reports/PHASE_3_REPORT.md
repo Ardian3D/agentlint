@@ -328,15 +328,15 @@ Critical deny paths are covered by explicit tests. Aggregate 90%+ branch is **no
 
 ## Patch status
 
-| Field          | Value                                        |
-| -------------- | -------------------------------------------- |
-| **Status**     | **Completed**                                |
-| **Date**       | 2026-07-12                                   |
-| **Base**       | Hardening `b3b3b64`                          |
-| **Commit**     | `b0d3318` `fix: close phase 3 security gaps` |
-| **Git remote** | **None**                                     |
-| **Git push**   | **Not performed**                            |
-| **Phase 4**    | **Not started**                              |
+| Field          | Value                                                               |
+| -------------- | ------------------------------------------------------------------- |
+| **Status**     | **Completed**                                                       |
+| **Date**       | 2026-07-12                                                          |
+| **Base**       | Hardening `b3b3b64`                                                 |
+| **Commit**     | `fix: close phase 3 security gaps` (see confirmations for full SHA) |
+| **Git remote** | **None**                                                            |
+| **Git push**   | **Not performed**                                                   |
+| **Phase 4**    | **Not started**                                                     |
 
 ## 1. DNS hard-deadline implementation
 
@@ -413,8 +413,8 @@ Aggregate 90%+ branch is **not** claimed. Critical DNS-deadline and public-API d
 
 ## 6. Confirmations
 
-- Final commit SHA: recorded at commit time as `c332938` (message `fix: close phase 3 security gaps`)
 - Final commit message: `fix: close phase 3 security gaps`
+- Final commit full SHA of parent closure commit: `d888223b9d4ee599c7b442f6c22ddc229b18b082`
 - No git remote created
 - No git push
 - Phase 4 (deterministic audit engine, scoring, DeepSeek, x402, UI audit, public audit route) **not started**
