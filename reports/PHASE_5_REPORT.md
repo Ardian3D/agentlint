@@ -7,13 +7,16 @@
 | **Status**              | **Completed** (automated validation green; product-owner manual AI fixture review **pending**) |
 | **Date**                | 2026-07-12                                                                                     |
 | **Starting SHA**        | `78f8d478a53657091de6e486fc7299305276fe5f` (`fix: calibrate inconsistent response scoring`)    |
-| **Ending SHA**          | `504d39d1405298765c746b61286bfed4926be8a8` (feature commit; docs SHA follow-up may trail)      |
+| **Ending SHA**          | _(set after final closure commit)_                                                             |
+| **Feature SHA**         | `504d39d1405298765c746b61286bfed4926be8a8` (initial Phase 5 feature)                           |
+| **Docs SHA**            | `d9ff55121f89e6773731ac21982dfe91539c4729` (pre-closure docs)                                  |
 | **AI schema versions**  | input `ai-input-v1`, output `ai-enrichment-v1`                                                 |
 | **Provider**            | DeepSeek (OpenAI-compatible chat completions), isolated adapter                                |
 | **Model configuration** | `DEEPSEEK_MODEL` default `deepseek-v4-flash` (env-validated; not hard-coded into scoring)      |
 | **PRD version**         | v1.1                                                                                           |
 | **Local branch**        | `master`                                                                                       |
 | **Package**             | `@agentlint/ai-enrichment`                                                                     |
+| **Closure migration**   | `0001_ai_enrichment_lease.sql` (`claimed_at`, `lease_expires_at`)                              |
 
 ## 2. Objective
 
@@ -186,7 +189,7 @@ Env (see `.env.example`):
 
 ## 14. Persistence
 
-Uses Phase 2 `ai_enrichments` table (no new migration).
+Uses Phase 2 `ai_enrichments` table **plus** Phase 5 closure migration `0001_ai_enrichment_lease.sql`.
 
 | Column                      | Content                                   |
 | --------------------------- | ----------------------------------------- |
@@ -196,18 +199,38 @@ Uses Phase 2 `ai_enrichments` table (no new migration).
 | tokens / estimated_cost_usd | Nullable                                  |
 | validated_output            | Strict schema only                        |
 | error_code                  | Safe `AI_*` codes                         |
+| claimed_at                  | When worker claimed pending row           |
+| lease_expires_at            | Stale recovery / reclaim window           |
 
 Never store raw prompt, raw provider response, API keys, target bodies, stacks.
 
-DB enum has no `running`; service treats `pending` as claimed/in-progress. Force-retry allows `failed|skipped → pending`.
+DB enum has no `running`; service treats `pending` as claimed/in-progress with a lease. Force-retry allows atomic CAS `failed|skipped → pending`. Terminal status clears lease columns.
+
+## 14.1 Production input (immutable report only)
+
+`AiEnrichmentService.enrich({ auditId, forceRetry? })` **never** accepts a caller-supplied `ReportJsonSnapshot`.
+
+1. Load audit by `auditId` (must be `completed`).
+2. Load exactly one finalized report row.
+3. Validate `report_json` with Zod (`reportJsonSnapshotSchema`).
+4. Reject audit/report id mismatch and non-completed report status.
+5. Build sanitized AI input **only** from the persisted snapshot.
+
+Offline fixtures use internal `testing/enrich-in-memory.ts` (not exported from package root; not used by apps/api).
 
 ## 15. Concurrency and Idempotency
 
-- In-process map: one active enrichment per auditId.
+**Authoritative guard:** `AiEnrichmentRepository.claimForEnrichment()` → `{ claimed: boolean, record, reason }`.
+
+- Only `claimed: true` may invoke the provider.
+- Paths: insert pending+lease, reclaim stale pending (lease null/expired), force-retry CAS.
+- Active lease held by another worker → `claimed: false`, no provider call.
+- Process-local `inFlight` map is optional coalesce only — **not** the concurrency authority.
 - Existing `completed` → return existing (no provider call).
 - Existing `failed`/`skipped` → return existing unless `forceRetry`.
-- Unique index on `audit_id` is final DB guard.
-- Integration test proves concurrent calls invoke provider once.
+- Unique index on `audit_id` remains the row-cardinality guard.
+- Default lease: 120s (`DEFAULT_AI_CLAIM_LEASE_MS`).
+- Integration tests use **two** `AiEnrichmentService` instances and **two** DB clients with no shared `inFlight` map.
 - Does not reuse HTTP audit idempotency keys as AI keys.
 
 ## 16. Failure Behavior
@@ -248,34 +271,34 @@ Optional live: `pnpm ai:smoke` (requires enable + key; not part of acceptance).
 
 Unit: sanitization, secrets, control chars, length limits, prompt structure, injection, strict schema, unknown/score/grade fields, hallucinated keys, priority limits, plan order, retry/timeout mapping, error sanitization, cost null, mock determinism.
 
-Integration (PostgreSQL + mock): enrich completed audit; score/grade/findings/report unchanged; malformed/hallucinated/timeout failure; 429 then success; concurrency once; reuse completed; disabled skipped; missing key failed; invalid output not persisted as completed.
+Integration (PostgreSQL + mock): enrich completed audit; score/grade/findings/report unchanged; fabricated caller report ignored (provider input = DB snapshot); missing report / non-completed audit / unknown audit / report auditId mismatch rejected without provider call; malformed/hallucinated/timeout failure; 429 then success; cross-process concurrency (two services, two clients) provider once + one row; stale lease reclaim; active lease held; forceRetry CAS; claim API `claimed` boolean; reuse completed; disabled skipped; missing key failed; invalid output not persisted as completed.
 
-Architecture: engine isolation, no public enrichment route, no mock export, no SafeHttpClient/x402 in AI package.
+Architecture: engine isolation, no public enrichment route, no mock/`enrichInMemory` export, no SafeHttpClient/x402 in AI package; ReportRepository read allowed only in `load-immutable-report.ts`.
 
 ## 20. Exact Command Results
 
-| Command                  | Exit Code | Result                                     |
-| ------------------------ | --------- | ------------------------------------------ |
-| `docker compose up -d`   | 0         | postgres + redis healthy                   |
-| `docker compose ps`      | 0         | Up (healthy)                               |
-| `pnpm install`           | 0         | Already up to date                         |
-| `pnpm db:migrate`        | 0         | Migration complete                         |
-| `pnpm lint`              | 0         | 13/13 turbo tasks                          |
-| `pnpm typecheck`         | 0         | 13/13 turbo tasks                          |
-| `pnpm test`              | 0         | All packages + public-copy unit            |
-| `pnpm test:unit`         | 0         | Pass                                       |
-| `pnpm test:integration`  | 0         | Pass (AI 12/12, DB 11/11)                  |
-| `pnpm test:security`     | 0         | 87 tests                                   |
-| `pnpm test:architecture` | 0         | engine + AI isolation                      |
-| `pnpm test:engine`       | 0         | Pass                                       |
-| `pnpm test:ai`           | 0         | 60 tests                                   |
-| `pnpm test:public-copy`  | 0         | PASS                                       |
-| `pnpm format:check`      | 0         | Prettier clean                             |
-| `pnpm build`             | 0         | 8/8 packages                               |
-| `pnpm audit:fixture`     | 0         | Phase 4 scores unchanged                   |
-| `pnpm ai:fixture`        | 0         | 12/12 pass, offline                        |
-| `GET /health`            | 200       | `{"status":"ok",...}`                      |
-| `GET /ready`             | 200       | `{"status":"ready",...}` postgres+redis ok |
+| Command                  | Exit Code | Result                                      |
+| ------------------------ | --------- | ------------------------------------------- |
+| `docker compose up -d`   | 0         | postgres + redis healthy                    |
+| `docker compose ps`      | 0         | Up (healthy)                                |
+| `pnpm install`           | 0         | Already up to date                          |
+| `pnpm db:migrate`        | 0         | Migration complete                          |
+| `pnpm lint`              | 0         | 13/13 turbo tasks                           |
+| `pnpm typecheck`         | 0         | 13/13 turbo tasks                           |
+| `pnpm test`              | 0         | All packages + public-copy unit             |
+| `pnpm test:unit`         | 0         | Pass                                        |
+| `pnpm test:integration`  | 0         | Pass (AI 21 integration, DB 11 integration) |
+| `pnpm test:security`     | 0         | 87 tests                                    |
+| `pnpm test:architecture` | 0         | engine + AI isolation                       |
+| `pnpm test:engine`       | 0         | Pass                                        |
+| `pnpm test:ai`           | 0         | 69 tests (closure: DB load + claim/lease)   |
+| `pnpm test:public-copy`  | 0         | PASS                                        |
+| `pnpm format:check`      | 0         | Prettier clean                              |
+| `pnpm build`             | 0         | 8/8 packages                                |
+| `pnpm audit:fixture`     | 0         | Phase 4 scores unchanged                    |
+| `pnpm ai:fixture`        | 0         | 12/12 pass, offline                         |
+| `GET /health`            | 200       | `{"status":"ok",...}`                       |
+| `GET /ready`             | 200       | `{"status":"ready",...}` postgres+redis ok  |
 
 ## 21. AI Fixture Results
 
@@ -315,10 +338,13 @@ Automation must not mark manual review complete.
 
 ## 25. Database Verification
 
-- No new migration required (Phase 2 `ai_enrichments` sufficient).
+- Migration `0001_ai_enrichment_lease.sql` applied (forward-only): `claimed_at`, `lease_expires_at`, index.
 - Unique one enrichment row per audit enforced.
+- Atomic claim returns `claimed` boolean; only claim winners call provider.
+- Stale pending (expired lease) reclaimable; active lease not stolen.
 - Invalid `validated_output` rejected; status stays non-completed.
 - Immutable `reports.report_json` never updated by AI service.
+- Production AI input loaded exclusively from persisted report.
 
 ## 26. Regression Results
 
@@ -339,14 +365,29 @@ Automation must not mark manual review complete.
 
 ## 28. Git Status
 
-- Starting: clean at `78f8d47` with prior partial Phase 5 work in working tree; completed and validated in this session.
-- Ending: single local commit `feat: implement phase 5 constrained ai enrichment` (no remote, no push).
+- Feature: `504d39d` `feat: implement phase 5 constrained ai enrichment`
+- Docs: `d9ff551` `docs: record phase 5 ending sha`
+- Final closure: local commit for DB-only report load + atomic claim lease (no remote, no push).
 
-## 29. Known Issues
+## 29. Phase 5 Final Closure Patch
+
+Closes residual Phase 5 trust/concurrency gaps before Phase 6:
+
+| Gap                                     | Fix                                                                                  |
+| --------------------------------------- | ------------------------------------------------------------------------------------ |
+| Caller-supplied report snapshot         | Production request is `{ auditId, forceRetry? }` only; load immutable report from DB |
+| In-process Map as concurrency authority | `claimForEnrichment` atomic DB claim with `claimed: boolean`                         |
+| Stale pending after worker crash        | `claimed_at` / `lease_expires_at` lease + reclaim                                    |
+| Fixture in-memory path on package root  | Moved to `testing/enrich-in-memory.ts` (not root export)                             |
+
+**Out of scope (not started):** Phase 6, public UI, public API route, x402, blockchain.
+
+## 30. Known Issues
 
 - Live DeepSeek smoke is optional and not acceptance-gated.
 - `estimated_cost_usd` always null until reliable pricing config is wired.
 - AI enrichment is a library/service only; no public HTTP orchestration yet (by design for Phase 5).
+- Product-owner manual review still pending (`docs/internal/PHASE_5_MANUAL_TEST.md`).
 - DB enum lacks `running`; pending doubles as in-progress (documented).
 
 ## 30. Deviations from PRD

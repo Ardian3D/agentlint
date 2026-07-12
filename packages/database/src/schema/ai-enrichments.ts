@@ -17,6 +17,10 @@ import { aiEnrichmentStatusEnum } from "./enums.js";
 /**
  * MVP: at most one enrichment row per audit.
  * Never store raw prompts or full target response bodies.
+ *
+ * Claim lease (Phase 5 closure):
+ * - `claimed_at` / `lease_expires_at` mark active pending work.
+ * - Stale pending (lease expired) may be reclaimed by another worker.
  */
 export const aiEnrichments = pgTable(
   "ai_enrichments",
@@ -33,11 +37,14 @@ export const aiEnrichments = pgTable(
     estimatedCostUsd: numeric("estimated_cost_usd", { precision: 12, scale: 8 }),
     validatedOutput: jsonb("validated_output"),
     errorCode: text("error_code"),
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
+    leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     uniqueIndex("ai_enrichments_audit_id_uidx").on(table.auditId),
     index("ai_enrichments_status_idx").on(table.status),
+    index("ai_enrichments_lease_expires_at_idx").on(table.leaseExpiresAt),
     check(
       "ai_enrichments_input_tokens_nonneg",
       sql`${table.inputTokens} IS NULL OR ${table.inputTokens} >= 0`,

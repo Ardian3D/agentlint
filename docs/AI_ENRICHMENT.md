@@ -236,7 +236,7 @@ Environment (see `.env.example`):
 
 ## 11. Persistence
 
-Table: `ai_enrichments` (Phase 2 schema — no new migration required).
+Table: `ai_enrichments` (Phase 2 base + Phase 5 closure lease columns).
 
 | Column                           | Content                                           |
 | -------------------------------- | ------------------------------------------------- |
@@ -247,20 +247,50 @@ Table: `ai_enrichments` (Phase 2 schema — no new migration required).
 | `estimated_cost_usd`             | Nullable                                          |
 | `validated_output`               | Zod-validated JSON only                           |
 | `error_code`                     | Safe code only                                    |
+| `claimed_at`                     | When this worker claimed the pending row          |
+| `lease_expires_at`               | Claim lease expiry for stale recovery             |
+
+Migration: `0001_ai_enrichment_lease.sql` (forward-only).
 
 **Never store:** raw prompt, raw provider response, API keys, target bodies, stack traces.
 
-DB lifecycle note: enum has no `running`. Service uses `pending` as claimed/in-progress. Explicit force-retry may transition `failed|skipped → pending`.
+DB lifecycle note: enum has no `running`. Service uses `pending` as claimed/in-progress with a lease. Explicit force-retry may transition `failed|skipped → pending` via atomic CAS.
+
+---
+
+## 11.1 Production input source (immutable report)
+
+`AiEnrichmentService.enrich({ auditId, forceRetry? })` **never** accepts a caller-supplied `ReportJsonSnapshot`.
+
+Flow:
+
+1. Load audit by `auditId` — must be `completed`.
+2. Load exactly one finalized report row.
+3. Validate `report_json` with `reportJsonSnapshotSchema`.
+4. Cross-check `auditId`, status, score, and grade against the audit row.
+5. Build sanitized AI input **only** from that persisted snapshot.
+
+Offline fixtures use internal `testing/enrich-in-memory.ts` (not package-root export).
 
 ---
 
 ## 12. Concurrency and idempotency
 
-- In-process map ensures one active enrichment per `auditId`.
-- Existing `completed` → return existing (no provider call).
-- Existing `failed` / `skipped` → return existing unless `forceRetry`.
-- Unique index on `audit_id` is the final DB guard.
+**Authoritative guard:** `AiEnrichmentRepository.claimForEnrichment()` returns `{ claimed: boolean, record, reason }`.
+
+| Outcome                                      | `claimed` | Provider call     |
+| -------------------------------------------- | --------- | ----------------- |
+| Inserted new pending with lease              | true      | yes (this worker) |
+| Reclaimed stale pending (lease null/expired) | true      | yes               |
+| Force-retry CAS failed/skipped → pending     | true      | yes               |
+| Active lease held by another worker          | false     | no                |
+| Already completed / failed / skipped         | false     | no                |
+
+- Only `claimed: true` may invoke the provider.
+- Process-local `inFlight` map is optional coalesce only — **not** the concurrency authority.
+- Unique index on `audit_id` remains the final row-cardinality guard.
 - Do **not** reuse audit HTTP idempotency keys as AI keys.
+- Default lease: 120s (`DEFAULT_AI_CLAIM_LEASE_MS`). Terminal status clears lease columns.
 
 ---
 

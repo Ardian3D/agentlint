@@ -8,6 +8,13 @@
       "when": 1783807225860,
       "tag": "0000_mushy_kree",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1783862400000,
+      "tag": "0001_ai_enrichment_lease",
+      "breakpoints": true
     }
   ]
 }

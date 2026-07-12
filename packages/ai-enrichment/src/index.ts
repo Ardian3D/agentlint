@@ -24,11 +24,11 @@ export {
 } from "./service/config.js";
 export {
   AiEnrichmentService,
-  enrichInMemory,
   type EnrichmentServiceDeps,
   type RunEnrichmentRequest,
   type EnrichmentResult,
 } from "./service/enrichment-service.js";
+export { loadImmutableReportForEnrichment } from "./service/load-immutable-report.js";
 export {
   buildEnrichmentInput,
   knownFindingKeysFromInput,

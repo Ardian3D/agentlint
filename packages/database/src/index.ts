@@ -17,7 +17,10 @@ export { ReportRepository } from "./repositories/report-repository.js";
 export { PaymentEventRepository } from "./repositories/payment-event-repository.js";
 export {
   AiEnrichmentRepository,
+  DEFAULT_AI_CLAIM_LEASE_MS,
   type AiEnrichmentRecord,
+  type AiClaimResult,
+  type ClaimAiEnrichmentInput,
   type CreateAiEnrichmentInput,
 } from "./repositories/ai-enrichment-repository.js";
 export { OwnershipChallengeRepository } from "./repositories/ownership-challenge-repository.js";

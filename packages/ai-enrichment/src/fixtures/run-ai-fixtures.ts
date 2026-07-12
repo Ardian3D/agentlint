@@ -1,6 +1,6 @@
 import { AiErrorCode } from "../contracts/error-codes.js";
 import { createMockProvider } from "../provider/mock-provider.js";
-import { enrichInMemory } from "../service/enrichment-service.js";
+import { enrichInMemory } from "../testing/enrich-in-memory.js";
 import { PHASE4_FIXTURE_REPORTS, type AiFixtureName } from "./deterministic-reports.js";
 
 export type AiFixtureCase = {

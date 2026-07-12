@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AiErrorCode } from "../contracts/error-codes.js";
 import { createMockProvider } from "../provider/mock-provider.js";
 import { PHASE4_FIXTURE_REPORTS } from "../fixtures/deterministic-reports.js";
-import { enrichInMemory } from "./enrichment-service.js";
+import { enrichInMemory } from "../testing/enrich-in-memory.js";
 import { runAllAiFixtures } from "../fixtures/run-ai-fixtures.js";
 import { loadAiEnrichmentConfig } from "./config.js";
 

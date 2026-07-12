@@ -17,11 +17,18 @@ Memastikan AI enrichment:
 
 ```bash
 pnpm install
+pnpm db:migrate   # includes 0001_ai_enrichment_lease
 pnpm build
 pnpm ai:fixture
 ```
 
 Tidak perlu `DEEPSEEK_API_KEY` untuk checklist offline.
+
+## Closure notes (untuk reviewer)
+
+- Production path: `enrich({ auditId })` saja — report diambil dari DB, bukan dari caller.
+- Concurrency: claim atomik DB + lease; worker crash → lease expired dapat di-reclaim.
+- Offline `pnpm ai:fixture` tetap memakai mock in-memory (bukan path production DB).
 
 ## Checklist
 

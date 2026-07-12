@@ -219,7 +219,9 @@ Do **not** call external services (HTTP targets, DeepSeek, payment facilitators)
 
 ## AI enrichment (Phase 5)
 
-Table `ai_enrichments` (Phase 2 schema; no new migration):
+Table `ai_enrichments` (Phase 2 base + Phase 5 closure lease columns).
+
+Migration: `0001_ai_enrichment_lease.sql` (forward-only) adds claim lease columns.
 
 | Column                                                  | Notes                                                                                                                |
 | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
@@ -229,6 +231,12 @@ Table `ai_enrichments` (Phase 2 schema; no new migration):
 | `validated_output`                                      | Strict `ai-enrichment-v1` JSON only — never raw model text                                                           |
 | `error_code`                                            | Safe codes only (`AI_*`)                                                                                             |
 | `input_tokens` / `output_tokens` / `estimated_cost_usd` | Nullable; cost null when pricing unknown                                                                             |
+| `claimed_at`                                            | When a worker claimed the pending row                                                                                |
+| `lease_expires_at`                                      | Claim lease expiry; stale pending may be reclaimed                                                                   |
+
+**Atomic claim:** `AiEnrichmentRepository.claimForEnrichment()` returns `{ claimed: boolean, record, reason }`. Only `claimed: true` may call the AI provider. Paths: insert pending with lease, reclaim stale pending (lease null/expired), force-retry CAS `failed|skipped → pending`. Default lease: 120s. Terminal status clears lease columns.
+
+**Production input:** `AiEnrichmentService.enrich({ auditId, forceRetry? })` loads the immutable `reports.report_json` from the database. Caller-supplied report snapshots are never accepted on the production path.
 
 **Never store:** raw prompts, raw provider envelopes, API keys, target bodies, or stack traces.
 

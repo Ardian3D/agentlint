@@ -31,12 +31,14 @@ function productionSrcFiles(): string[] {
 }
 
 describe("AI package isolation", () => {
-  it("does not export mock provider or fixture runner from package root", () => {
+  it("does not export mock provider, fixture runner, or in-memory report path from package root", () => {
     expect(publicApi).not.toHaveProperty("createMockProvider");
     expect(publicApi).not.toHaveProperty("runAllAiFixtures");
     expect(publicApi).not.toHaveProperty("PHASE4_FIXTURE_REPORTS");
+    expect(publicApi).not.toHaveProperty("enrichInMemory");
     expect(publicApi).toHaveProperty("AiEnrichmentService");
     expect(publicApi).toHaveProperty("createDeepSeekClient");
+    expect(publicApi).toHaveProperty("loadImmutableReportForEnrichment");
   });
 
   it("does not import SafeHttpClient or audit scoring", () => {
@@ -50,14 +52,30 @@ describe("AI package isolation", () => {
     }
   });
 
-  it("does not mutate audits/findings/reports tables", () => {
+  it("does not mutate audits/findings/reports tables (read-only report load OK)", () => {
     for (const file of productionSrcFiles()) {
       const text = readFileSync(file, "utf8");
-      expect(text).not.toMatch(/\.update\(audits/);
-      expect(text).not.toMatch(/FindingRepository/);
-      expect(text).not.toMatch(/ReportRepository/);
-      // Persistence only touches ai_enrichments; never the immutable report column.
-      expect(text).not.toMatch(/report_json/);
+      const rel = relative(srcRoot, file).replace(/\\/g, "/");
+      // Writes: only ai_enrichments repository may mutate AI rows.
+      expect(text, rel).not.toMatch(/\.update\(audits/);
+      expect(text, rel).not.toMatch(/\.insert\(audits/);
+      expect(text, rel).not.toMatch(/FindingRepository/);
+      expect(text, rel).not.toMatch(/\.finalize\(/);
+      expect(text, rel).not.toMatch(/reportPersistence/i);
+      // Immutable report column must never be written by AI package.
+      expect(text, rel).not.toMatch(/\.update\(reports/);
+      expect(text, rel).not.toMatch(/report_json\s*:/);
+      // ReportRepository is allowed only for read (findByAuditId) in load-immutable-report.
+      if (text.includes("ReportRepository") && !rel.endsWith("load-immutable-report.ts")) {
+        throw new Error(
+          `ReportRepository only allowed in load-immutable-report.ts (found in ${rel})`,
+        );
+      }
+      if (text.includes("AuditRepository") && !rel.endsWith("load-immutable-report.ts")) {
+        throw new Error(
+          `AuditRepository only allowed in load-immutable-report.ts (found in ${rel})`,
+        );
+      }
     }
   });
 
