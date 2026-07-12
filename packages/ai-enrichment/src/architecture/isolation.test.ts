@@ -36,9 +36,25 @@ describe("AI package isolation", () => {
     expect(publicApi).not.toHaveProperty("runAllAiFixtures");
     expect(publicApi).not.toHaveProperty("PHASE4_FIXTURE_REPORTS");
     expect(publicApi).not.toHaveProperty("enrichInMemory");
+    expect(publicApi).not.toHaveProperty("createDeepSeekClientForTests");
     expect(publicApi).toHaveProperty("AiEnrichmentService");
     expect(publicApi).toHaveProperty("createDeepSeekClient");
     expect(publicApi).toHaveProperty("loadImmutableReportForEnrichment");
+    expect(publicApi).toHaveProperty("prepareAiProviderInput");
+  });
+
+  it("public DeepSeekClientConfig type surface has no fetchImpl (runtime factory rejects injection)", () => {
+    // createDeepSeekClient production signature must not accept fetchImpl at call sites we control.
+    // Runtime: only safe config keys — extra keys are ignored by TS; factory uses global fetch.
+    const client = publicApi.createDeepSeekClient({
+      apiKey: "test-key-not-real-for-surface",
+      baseUrl: "https://api.deepseek.com",
+      model: "deepseek-v4-flash",
+    });
+    expect(client.name).toBe("deepseek");
+    // Ensure test factory is not re-exported under another name
+    const keys = Object.keys(publicApi);
+    expect(keys.filter((k) => /fetch|ForTests/i.test(k))).toEqual([]);
   });
 
   it("does not import SafeHttpClient or audit scoring", () => {

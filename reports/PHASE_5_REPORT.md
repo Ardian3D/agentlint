@@ -2,21 +2,22 @@
 
 ## 1. Phase Status
 
-| Field                   | Value                                                                                            |
-| ----------------------- | ------------------------------------------------------------------------------------------------ |
-| **Status**              | **Completed** (automated validation green; product-owner manual AI fixture review **pending**)   |
-| **Date**                | 2026-07-12                                                                                       |
-| **Starting SHA**        | `78f8d478a53657091de6e486fc7299305276fe5f` (`fix: calibrate inconsistent response scoring`)      |
-| **Ending SHA**          | `39851f1610ea2573bb4982d47840373a529caf4f` (Phase 5 final closure: DB report load + claim lease) |
-| **Feature SHA**         | `504d39d1405298765c746b61286bfed4926be8a8` (initial Phase 5 feature)                             |
-| **Docs SHA**            | `d9ff55121f89e6773731ac21982dfe91539c4729` (pre-closure docs)                                    |
-| **AI schema versions**  | input `ai-input-v1`, output `ai-enrichment-v1`                                                   |
-| **Provider**            | DeepSeek (OpenAI-compatible chat completions), isolated adapter                                  |
-| **Model configuration** | `DEEPSEEK_MODEL` default `deepseek-v4-flash` (env-validated; not hard-coded into scoring)        |
-| **PRD version**         | v1.1                                                                                             |
-| **Local branch**        | `master`                                                                                         |
-| **Package**             | `@agentlint/ai-enrichment`                                                                       |
-| **Closure migration**   | `0001_ai_enrichment_lease.sql` (`claimed_at`, `lease_expires_at`)                                |
+| Field                   | Value                                                                                          |
+| ----------------------- | ---------------------------------------------------------------------------------------------- |
+| **Status**              | **Completed** (automated validation green; product-owner manual AI fixture review **pending**) |
+| **Date**                | 2026-07-12                                                                                     |
+| **Starting SHA**        | `78f8d478a53657091de6e486fc7299305276fe5f` (`fix: calibrate inconsistent response scoring`)    |
+| **Ending SHA**          | _(set after `fix: close phase 5 ai enrichment gaps` commit)_                                   |
+| **Feature SHA**         | `504d39d1405298765c746b61286bfed4926be8a8` (initial Phase 5 feature)                           |
+| **Prior closure SHA**   | `39851f1610ea2573bb4982d47840373a529caf4f` (DB report load + claim lease)                      |
+| **Prior docs SHA**      | `ea4564df0993dd22c5fea96cf625ed77e4b6565b` (pre-gap-closure docs)                              |
+| **AI schema versions**  | input `ai-input-v1`, output `ai-enrichment-v1`                                                 |
+| **Provider**            | DeepSeek (OpenAI-compatible chat completions), isolated adapter                                |
+| **Model configuration** | `DEEPSEEK_MODEL` default `deepseek-v4-flash` (env-validated; not hard-coded into scoring)      |
+| **PRD version**         | v1.1                                                                                           |
+| **Local branch**        | `master`                                                                                       |
+| **Package**             | `@agentlint/ai-enrichment`                                                                     |
+| **Closure migrations**  | `0001_ai_enrichment_lease`, `0002_ai_enrichment_attempt_updated`                               |
 
 ## 2. Objective
 
@@ -338,13 +339,14 @@ Automation must not mark manual review complete.
 
 ## 25. Database Verification
 
-- Migration `0001_ai_enrichment_lease.sql` applied (forward-only): `claimed_at`, `lease_expires_at`, index.
+- Migrations: `0001_ai_enrichment_lease.sql` (`claimed_at`, `lease_expires_at`), `0002_ai_enrichment_attempt_updated.sql` (`attempt_count`, `updated_at`).
 - Unique one enrichment row per audit enforced.
 - Atomic claim returns `claimed` boolean; only claim winners call provider.
-- Stale pending (expired lease) reclaimable; active lease not stolen.
+- Stale pending (expired lease) reclaimable; active lease not stolen; completed not reclaimed.
 - Invalid `validated_output` rejected; status stays non-completed.
 - Immutable `reports.report_json` never updated by AI service.
 - Production AI input loaded exclusively from persisted report.
+- Actual provider/model + tokens persisted; cost null without pricing.
 
 ## 26. Regression Results
 
@@ -367,20 +369,143 @@ Automation must not mark manual review complete.
 
 - Feature: `504d39d` `feat: implement phase 5 constrained ai enrichment`
 - Docs: `d9ff551` `docs: record phase 5 ending sha`
-- Final closure: `39851f1610ea2573bb4982d47840373a529caf4f` `fix: phase 5 final closure for DB report load and claim lease` (no remote, no push).
+- DB report load + claim lease: `39851f1` `fix: phase 5 final closure for DB report load and claim lease`
+- Prior docs: `ea4564d` `docs: record phase 5 final closure ending sha`
+- **Gap closure (this patch):** `fix: close phase 5 ai enrichment gaps` (SHA filled after commit; no remote, no push).
 
 ## 29. Phase 5 Final Closure Patch
 
-Closes residual Phase 5 trust/concurrency gaps before Phase 6:
+Closes residual Phase 5 trust/concurrency/safety gaps before Phase 6:
 
-| Gap                                     | Fix                                                                                  |
-| --------------------------------------- | ------------------------------------------------------------------------------------ |
-| Caller-supplied report snapshot         | Production request is `{ auditId, forceRetry? }` only; load immutable report from DB |
-| In-process Map as concurrency authority | `claimForEnrichment` atomic DB claim with `claimed: boolean`                         |
-| Stale pending after worker crash        | `claimed_at` / `lease_expires_at` lease + reclaim                                    |
-| Fixture in-memory path on package root  | Moved to `testing/enrich-in-memory.ts` (not root export)                             |
+| Gap                                       | Fix                                                                                            |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Caller-supplied report snapshot           | Production request is `{ auditId, forceRetry? }` only; load immutable report from DB           |
+| In-process Map as concurrency authority   | `claimForEnrichment` atomic DB claim with `claimed: boolean`                                   |
+| Stale pending after worker crash          | `claimed_at` / `lease_expires_at` lease + reclaim; `attempt_count` / `updated_at`              |
+| Fixture in-memory path on package root    | Moved to `testing/enrich-in-memory.ts` (not root export)                                       |
+| Retry resetting timeout                   | Absolute `EnrichmentDeadline` (`AI_TOTAL_DEADLINE_MS`); attempt uses `min(timeout, remaining)` |
+| `response.arrayBuffer()` unbounded buffer | Streaming `readBoundedResponseText` with per-chunk byte count + cancel                         |
+| Weaker fixture sanitization path          | Shared `prepareAiProviderInput` for production, `enrichInMemory`, `ai:smoke`                   |
+| Claim metadata stale after completion     | Persist actual `completion.provider` / `completion.model` + token usage                        |
+| Public `fetchImpl` injection              | Production `createDeepSeekClient` safe config only; `createDeepSeekClientForTests` internal    |
+
+### 29.1 DB-loaded immutable report
+
+- `AiEnrichmentService.enrich({ auditId, forceRetry? })` never accepts `ReportJsonSnapshot`.
+- Load audit + exactly one finalized report; Zod-validate `report_json`; reject mismatch / non-completed.
+- AI input built only from persisted snapshot.
+
+### 29.2 Cross-process atomic claim
+
+- `claimForEnrichment` → `{ claimed, record, reason }`.
+- Only `claimed: true` may call the provider.
+- Paths: insert pending+lease, reclaim stale, force-retry CAS.
+- No DB transaction held across provider HTTP.
+- Process-local `inFlight` is optional coalesce only.
+
+### 29.3 Stale pending recovery
+
+- Active lease → second worker returns in-progress (`held_by_other`).
+- Expired/null lease → atomic reclaim; exactly one winner.
+- `attempt_count` increments on each successful claim.
+- `updated_at` bumps on claim and terminal writes.
+- Completed cannot be stolen (even with `forceRetry`).
+- Lease is not extended without bound (fixed claim duration, cleared on terminal).
+
+### 29.4 Hard total retry deadline
+
+- `AI_TOTAL_DEADLINE_MS` (default 20s) covers prep + attempts + retry delay + validation + persist handoff.
+- Per attempt: `timeoutMs = min(AI_TIMEOUT_MS, remainingTotalMs)`.
+- Retry sleep is abortable and capped by remaining time; zero delay is a no-op when budget remains.
+- Exhaustion stored as safe `AI_TIMEOUT`; deterministic report untouched.
+
+### 29.5 Streaming provider body cap
+
+- `readBoundedResponseText` streams chunks, counts bytes, cancels when over `maxProviderResponseBytes` (32_000).
+- Applies to success and non-2xx; timer/signal cleanup required.
+- Does not buffer an entire oversized body.
+
+### 29.6 Shared fixture/production input pipeline
+
+- `prepareAiProviderInput(report, config)` runs sanitize → byte budget → secret assertion → prompt messages.
+- Used by production service, `enrichInMemory` / `ai:fixture`, and `ai:smoke`.
+- Pre-send failures never call the mock provider.
+
+### 29.7 Persisted provider/model metadata
+
+- On completion/failure after provider: store actual provider name, `completion.model`, token usage.
+- `estimated_cost_usd` remains null without pricing config.
+- Raw provider response never stored.
+
+### 29.8 Strict schema tests
+
+- `aiValidatedOutputSchema` strict; unknown top-level rejected.
+- score/grade/penalty/severity/confidence/evidence rejected.
+- Max 5 priorities/strengths/plan; string bounds; empty rejected.
+- Finding keys must be known; plan order contiguous + unique (duplicates rejected).
+- Duplicate findingKeys across priorities allowed (known-key policy).
 
 **Out of scope (not started):** Phase 6, public UI, public API route, x402, blockchain.
+
+### 29.9 Exact command results (closure validation)
+
+Run date: 2026-07-12 (local). Docker postgres/redis healthy. Migrations applied (3 SQL files).
+
+| Command                  | Exit | Notes                                                               |
+| ------------------------ | ---- | ------------------------------------------------------------------- |
+| `docker compose up -d`   | 0    | postgres + redis already healthy                                    |
+| `docker compose ps`      | 0    | agentlint-postgres / agentlint-redis Up (healthy)                   |
+| `pnpm db:migrate`        | 0    | Migration complete; 3 SQL files                                     |
+| `pnpm lint`              | 0    | 13/13 turbo tasks                                                   |
+| `pnpm typecheck`         | 0    | 13/13 turbo tasks                                                   |
+| `pnpm test`              | 0    | all packages + public-copy node tests                               |
+| `pnpm test:unit`         | 0    | includes AI unit 72 tests                                           |
+| `pnpm test:integration`  | 0    | AI integration 26 tests; database 11                                |
+| `pnpm test:security`     | 0    | 87 audit-engine security tests                                      |
+| `pnpm test:architecture` | 0    | engine 9 + AI isolation 7                                           |
+| `pnpm test:engine`       | 0    | 30 passed, 7 skipped (orchestrator integration)                     |
+| `pnpm test:ai`           | 0    | **98 tests** (unit + integration + provider/stream/deadline/schema) |
+| `pnpm test:public-copy`  | 0    | PASS (9 files scanned)                                              |
+| `pnpm format:check`      | 0    | Prettier clean                                                      |
+| `pnpm build`             | 0    | 8/8 packages                                                        |
+| `pnpm audit:fixture`     | 0    | Phase 4 scores locked (below)                                       |
+| `pnpm ai:fixture`        | 0    | 16 fixtures ok (narrative + sanitize pre-send paths)                |
+
+**Phase 4 fixture scores (unchanged):**
+
+| Fixture             | Score | Grade |
+| ------------------- | ----- | ----- |
+| healthy_json        | 99    | A     |
+| invalid_json        | 65    | D     |
+| secret_leak         | 39    | F     |
+| stack_trace         | 69    | D     |
+| inconsistent_status | 89    | B     |
+| unreachable         | 40    | F     |
+
+All deterministic = true.
+
+**AI package coverage highlights (closure):**
+
+- Fabricated caller report ignored; provider input = DB snapshot only
+- Missing report / non-completed / unknown audit / report mismatch → no provider call
+- Cross-process claim: two services, two DB clients, no shared `inFlight` → provider once, one row
+- Stale lease reclaim; active lease held; expired race → one winner; completed cannot be stolen
+- Hard total deadline burns budget on attempt 1 → attempt 2 does not get full timeout
+- Streaming body cap (small / at-limit / over-limit / large error body)
+- Shared `prepareAiProviderInput` rejects oversized / secret-like / credentialed URL without provider call
+- Persists actual `completion.model` + token usage; `estimated_cost_usd` null
+- Public API surface: no `enrichInMemory`, no `createDeepSeekClientForTests`, no production `fetchImpl`
+- Strict output schema: unknown fields, score/grade/penalty, bounds, plan order uniqueness
+
+### 29.10 Final commit
+
+- Local only: `fix: close phase 5 ai enrichment gaps`
+- No remote, no `git push`
+- Phase 6 / public UI / public API / x402 / blockchain **not started**
+
+### 29.11 Manual review
+
+Product-owner manual review remains **pending** (`docs/internal/PHASE_5_MANUAL_TEST.md`).
 
 ## 30. Known Issues
 

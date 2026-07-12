@@ -63,6 +63,7 @@ function enabledConfig(overrides: Partial<AiEnrichmentConfig> = {}): AiEnrichmen
     baseUrl: "https://api.deepseek.com",
     model: "mock-deepseek-v4-flash",
     timeoutMs: 2000,
+    totalDeadlineMs: 30_000,
     maxInputBytes: 24_000,
     maxOutputTokens: 1800,
     maxRetries: 1,
@@ -778,6 +779,7 @@ describe("AI enrichment integration (PostgreSQL + mock provider)", () => {
     });
     expect(c1.claimed).toBe(true);
     expect(c1.reason).toBe("created");
+    expect(c1.record.attemptCount).toBe(1);
 
     const c2 = await repoB.claimForEnrichment({
       auditId: seeded.auditId,
@@ -787,5 +789,176 @@ describe("AI enrichment integration (PostgreSQL + mock provider)", () => {
     });
     expect(c2.claimed).toBe(false);
     expect(c2.reason).toBe("held_by_other");
+  });
+
+  it("fresh pending with active lease is not taken by second worker", async () => {
+    const seeded = await seedCompletedAuditWithReport("fresh");
+    const repoA = new AiEnrichmentRepository(client.db);
+    const repoB = new AiEnrichmentRepository(clientB.db);
+    const c1 = await repoA.claimForEnrichment({
+      auditId: seeded.auditId,
+      provider: "mock",
+      model: "m",
+      leaseMs: 120_000,
+    });
+    expect(c1.claimed).toBe(true);
+    const c2 = await repoB.claimForEnrichment({
+      auditId: seeded.auditId,
+      provider: "mock",
+      model: "m",
+      leaseMs: 120_000,
+    });
+    expect(c2.claimed).toBe(false);
+    expect(c2.reason).toBe("held_by_other");
+  });
+
+  it("two workers racing expired lease: only one wins", async () => {
+    const seeded = await seedCompletedAuditWithReport("raceexp");
+    const ai = new AiEnrichmentRepository(client.db);
+    const past = new Date(Date.now() - 60_000);
+    await ai.create({
+      auditId: seeded.auditId,
+      provider: "mock",
+      model: "mock",
+      status: "pending",
+      claimLeaseMs: 1,
+    });
+    await ai.setLeaseForTests(seeded.auditId, { claimedAt: past, leaseExpiresAt: past });
+
+    const repoA = new AiEnrichmentRepository(client.db);
+    const repoB = new AiEnrichmentRepository(clientB.db);
+    const [c1, c2] = await Promise.all([
+      repoA.claimForEnrichment({
+        auditId: seeded.auditId,
+        provider: "mock-a",
+        model: "m",
+        leaseMs: 60_000,
+      }),
+      repoB.claimForEnrichment({
+        auditId: seeded.auditId,
+        provider: "mock-b",
+        model: "m",
+        leaseMs: 60_000,
+      }),
+    ]);
+    expect([c1.claimed, c2.claimed].filter(Boolean)).toHaveLength(1);
+    const winner = c1.claimed ? c1 : c2;
+    expect(winner.reason).toBe("reclaimed_stale");
+    expect(winner.record.attemptCount).toBeGreaterThanOrEqual(2);
+  });
+
+  it("crash simulation: expired lease recovers; completed cannot be stolen", async () => {
+    const seeded = await seedCompletedAuditWithReport("crash");
+    const ai = new AiEnrichmentRepository(client.db);
+    // Simulate crash: pending with expired lease left behind
+    const past = new Date(Date.now() - 90_000);
+    await ai.create({
+      auditId: seeded.auditId,
+      provider: "crashed-worker",
+      model: "mock",
+      status: "pending",
+      claimLeaseMs: 1,
+    });
+    await ai.setLeaseForTests(seeded.auditId, { claimedAt: past, leaseExpiresAt: past });
+
+    const provider = createMockProvider();
+    const { svc } = service(clientB, provider, { disableProcessLocalCoalesce: true });
+    const recovered = await svc.enrich({ auditId: seeded.auditId });
+    expect(recovered.claimed).toBe(true);
+    expect(recovered.record.status).toBe("completed");
+    expect(recovered.record.attemptCount).toBeGreaterThanOrEqual(2);
+    expect(provider.callCount).toBe(1);
+
+    // Completed cannot be reclaimed
+    const steal = await new AiEnrichmentRepository(client.db).claimForEnrichment({
+      auditId: seeded.auditId,
+      provider: "thief",
+      model: "m",
+      forceRetry: true,
+      leaseMs: 60_000,
+    });
+    expect(steal.claimed).toBe(false);
+    expect(steal.reason).toBe("already_completed");
+  });
+
+  it("persists actual provider model and token usage from completion", async () => {
+    const seeded = await seedCompletedAuditWithReport("meta");
+    const provider = createMockProvider({ model: "actual-mock-model-xyz" });
+    const original = provider.complete.bind(provider);
+    provider.complete = async (req) => {
+      const r = await original(req);
+      return {
+        ...r,
+        model: "actual-mock-model-xyz",
+        provider: "mock",
+        usage: { inputTokens: 42, outputTokens: 17 },
+      };
+    };
+    const { svc } = service(client, provider);
+    const result = await svc.enrich({ auditId: seeded.auditId });
+    expect(result.record.status).toBe("completed");
+    expect(result.record.model).toBe("actual-mock-model-xyz");
+    expect(result.record.provider).toBe("mock");
+    expect(result.record.inputTokens).toBe(42);
+    expect(result.record.outputTokens).toBe(17);
+    expect(result.record.estimatedCostUsd).toBeNull();
+  });
+
+  it("total deadline prevents full second timeout after first burns budget", async () => {
+    const seeded = await seedCompletedAuditWithReport("deadline");
+    let call = 0;
+    const timeouts: number[] = [];
+    const provider = createMockProvider({
+      behavior: { kind: "rate_limit_then_success", failTimes: 1 },
+    });
+    const original = provider.complete.bind(provider);
+    provider.complete = async (req) => {
+      call += 1;
+      timeouts.push(req.timeoutMs);
+      return original(req);
+    };
+
+    // Fake clock: start 0; after first call advance past most of budget before retry sleep
+    let nowMs = 1_000_000;
+    const { svc } = service(client, provider, {
+      config: enabledConfig({
+        timeoutMs: 5_000,
+        totalDeadlineMs: 1_000,
+        maxRetries: 1,
+      }),
+    });
+    // Inject clock via constructing service directly
+    const timed = new AiEnrichmentService({
+      db: client.db,
+      hashSecret: HASH_SECRET,
+      provider,
+      config: enabledConfig({
+        timeoutMs: 5_000,
+        totalDeadlineMs: 800,
+        maxRetries: 1,
+      }),
+      retryDelayMs: 50,
+      now: () => {
+        // First provider call sees remaining ~800; after first failure burn remaining.
+        if (call >= 1) nowMs = 1_000_000 + 750;
+        return new Date(nowMs);
+      },
+      sleep: async () => {
+        nowMs += 100;
+      },
+    });
+    void svc;
+    const result = await timed.enrich({ auditId: seeded.auditId });
+    // Either completes with second attempt using reduced timeout, or fails AI_TIMEOUT —
+    // second attempt must never receive full 5000ms budget.
+    if (timeouts.length >= 2) {
+      expect(timeouts[1]!).toBeLessThan(timeouts[0]!);
+      expect(timeouts[1]!).toBeLessThan(5_000);
+    } else {
+      expect(result.record.errorCode).toBe(AiErrorCode.AI_TIMEOUT);
+    }
+    const reports = new ReportRepository(client.db, HASH_SECRET);
+    const reportAfter = await reports.findByAuditId(seeded.auditId);
+    expect(JSON.stringify(reportAfter?.reportJson)).toBe(seeded.reportJsonBefore);
   });
 });

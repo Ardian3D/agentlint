@@ -20,7 +20,7 @@ describe("enrichInMemory", () => {
     expect(provider.callCount).toBe(1);
   });
 
-  it("retries once on 429 then succeeds", async () => {
+  it("retries once on 429 then succeeds under total deadline", async () => {
     const provider = createMockProvider({
       behavior: { kind: "rate_limit_then_success", failTimes: 1 },
     });
@@ -29,9 +29,42 @@ describe("enrichInMemory", () => {
       provider,
       maxRetries: 1,
       retryDelayMs: 0,
+      totalDeadlineMs: 10_000,
+      timeoutMs: 2_000,
     });
     expect(r.status).toBe("completed");
     expect(provider.callCount).toBe(2);
+  });
+
+  it("second attempt timeout is capped by remaining total budget", async () => {
+    const timeouts: number[] = [];
+    const provider = createMockProvider({
+      behavior: { kind: "rate_limit_then_success", failTimes: 1 },
+    });
+    const original = provider.complete.bind(provider);
+    provider.complete = async (req) => {
+      timeouts.push(req.timeoutMs);
+      return original(req);
+    };
+    let now = 0;
+    await enrichInMemory({
+      report: PHASE4_FIXTURE_REPORTS.healthy_json,
+      provider,
+      maxRetries: 1,
+      retryDelayMs: 10,
+      totalDeadlineMs: 100,
+      timeoutMs: 5_000,
+      now: () => now,
+      sleep: async (ms) => {
+        now += ms;
+      },
+    });
+    expect(timeouts.length).toBeGreaterThanOrEqual(1);
+    expect(timeouts[0]!).toBeLessThanOrEqual(100);
+    if (timeouts.length >= 2) {
+      expect(timeouts[1]!).toBeLessThan(5_000);
+      expect(timeouts[1]!).toBeLessThanOrEqual(timeouts[0]!);
+    }
   });
 
   it("does not retry validation errors", async () => {

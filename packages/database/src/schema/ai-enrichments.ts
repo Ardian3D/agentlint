@@ -21,6 +21,8 @@ import { aiEnrichmentStatusEnum } from "./enums.js";
  * Claim lease (Phase 5 closure):
  * - `claimed_at` / `lease_expires_at` mark active pending work.
  * - Stale pending (lease expired) may be reclaimed by another worker.
+ * - `attempt_count` increments on each successful claim.
+ * - `updated_at` bumps on claim and terminal status writes.
  */
 export const aiEnrichments = pgTable(
   "ai_enrichments",
@@ -39,7 +41,9 @@ export const aiEnrichments = pgTable(
     errorCode: text("error_code"),
     claimedAt: timestamp("claimed_at", { withTimezone: true }),
     leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+    attemptCount: integer("attempt_count").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     uniqueIndex("ai_enrichments_audit_id_uidx").on(table.auditId),
@@ -57,6 +61,7 @@ export const aiEnrichments = pgTable(
       "ai_enrichments_cost_nonneg",
       sql`${table.estimatedCostUsd} IS NULL OR ${table.estimatedCostUsd}::numeric >= 0`,
     ),
+    check("ai_enrichments_attempt_count_nonneg", sql`${table.attemptCount} >= 0`),
   ],
 );
 

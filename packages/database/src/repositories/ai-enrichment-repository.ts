@@ -1,4 +1,4 @@
-import { and, eq, isNull, lt, or } from "drizzle-orm";
+import { and, eq, isNull, lt, or, sql } from "drizzle-orm";
 import {
   DomainError,
   DomainErrorCode,
@@ -26,6 +26,7 @@ export type CreateAiEnrichmentInput = {
   errorCode?: string | null;
   /** When creating as pending, optionally set claim lease immediately. */
   claimLeaseMs?: number;
+  attemptCount?: number;
 };
 
 export type AiEnrichmentRecord = {
@@ -41,7 +42,9 @@ export type AiEnrichmentRecord = {
   errorCode: string | null;
   claimedAt: string | null;
   leaseExpiresAt: string | null;
+  attemptCount: number;
   createdAt: string;
+  updatedAt: string;
 };
 
 /**
@@ -90,7 +93,9 @@ function mapAi(row: typeof aiEnrichments.$inferSelect): AiEnrichmentRecord {
     errorCode: row.errorCode,
     claimedAt: row.claimedAt ? row.claimedAt.toISOString() : null,
     leaseExpiresAt: row.leaseExpiresAt ? row.leaseExpiresAt.toISOString() : null,
+    attemptCount: row.attemptCount ?? 0,
     createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
   };
 }
 
@@ -133,12 +138,17 @@ export class AiEnrichmentRepository {
         : null;
 
       const status = input.status ?? "pending";
+      const now = new Date();
       let claimedAt: Date | null = null;
       let leaseExpiresAt: Date | null = null;
+      let attemptCount = input.attemptCount ?? 0;
       if (status === "pending" && input.claimLeaseMs != null) {
-        const bounds = leaseBounds(new Date(), input.claimLeaseMs);
+        const bounds = leaseBounds(now, input.claimLeaseMs);
         claimedAt = bounds.claimedAt;
         leaseExpiresAt = bounds.leaseExpiresAt;
+        if (input.attemptCount == null) {
+          attemptCount = 1;
+        }
       }
 
       const inserted = await this.db
@@ -155,6 +165,8 @@ export class AiEnrichmentRepository {
           errorCode: input.errorCode ?? null,
           claimedAt,
           leaseExpiresAt,
+          attemptCount,
+          updatedAt: now,
         })
         .returning();
       const row = inserted[0];
@@ -193,6 +205,8 @@ export class AiEnrichmentRepository {
    * 2. Reclaim stale pending (lease null or expired)
    * 3. Force-retry CAS: failed|skipped → pending with new lease
    * 4. Otherwise return existing without claim
+   *
+   * Does not hold a transaction open across provider HTTP calls.
    */
   async claimForEnrichment(input: ClaimAiEnrichmentInput): Promise<AiClaimResult> {
     const leaseMs = input.leaseMs ?? DEFAULT_AI_CLAIM_LEASE_MS;
@@ -211,8 +225,10 @@ export class AiEnrichmentRepository {
             status: "pending",
             claimedAt,
             leaseExpiresAt,
+            attemptCount: 1,
             errorCode: null,
             validatedOutput: null,
+            updatedAt: now,
           })
           .returning();
         const row = inserted[0];
@@ -242,6 +258,8 @@ export class AiEnrichmentRepository {
             inputTokens: null,
             outputTokens: null,
             estimatedCostUsd: null,
+            attemptCount: sql`${aiEnrichments.attemptCount} + 1`,
+            updatedAt: now,
           })
           .where(
             and(
@@ -256,7 +274,7 @@ export class AiEnrichmentRepository {
         }
       }
 
-      // Path 2: reclaim stale pending lease
+      // Path 2: reclaim stale pending lease (null or expired only — active lease never stolen)
       const reclaimed = await this.db
         .update(aiEnrichments)
         .set({
@@ -265,6 +283,8 @@ export class AiEnrichmentRepository {
           claimedAt,
           leaseExpiresAt,
           errorCode: null,
+          attemptCount: sql`${aiEnrichments.attemptCount} + 1`,
+          updatedAt: now,
         })
         .where(
           and(
@@ -282,7 +302,6 @@ export class AiEnrichmentRepository {
       // Observe current row — no claim
       const existing = await this.findByAuditId(input.auditId);
       if (!existing) {
-        // Extremely rare: row vanished between conflict and select
         return {
           claimed: false,
           record: {
@@ -298,7 +317,9 @@ export class AiEnrichmentRepository {
             errorCode: null,
             claimedAt: null,
             leaseExpiresAt: null,
+            attemptCount: 0,
             createdAt: now.toISOString(),
+            updatedAt: now.toISOString(),
           },
           reason: "race_lost",
         };
@@ -330,6 +351,8 @@ export class AiEnrichmentRepository {
       inputTokens?: number | null;
       outputTokens?: number | null;
       estimatedCostUsd?: string | null;
+      provider?: string;
+      model?: string;
       /** When completing/failing/skipping, clear lease by default. */
       clearLease?: boolean;
     } = {},
@@ -354,11 +377,13 @@ export class AiEnrichmentRepository {
             : null;
 
       const clearLease = patch.clearLease !== false && to !== "pending";
+      const now = new Date();
 
       const updated = await this.db
         .update(aiEnrichments)
         .set({
           status: to,
+          updatedAt: now,
           ...(validatedOutput !== undefined ? { validatedOutput } : {}),
           ...(patch.errorCode !== undefined ? { errorCode: patch.errorCode } : {}),
           ...(patch.inputTokens !== undefined ? { inputTokens: patch.inputTokens } : {}),
@@ -366,6 +391,8 @@ export class AiEnrichmentRepository {
           ...(patch.estimatedCostUsd !== undefined
             ? { estimatedCostUsd: patch.estimatedCostUsd }
             : {}),
+          ...(patch.provider !== undefined ? { provider: patch.provider } : {}),
+          ...(patch.model !== undefined ? { model: patch.model } : {}),
           ...(clearLease ? { claimedAt: null, leaseExpiresAt: null } : {}),
         })
         .where(eq(aiEnrichments.auditId, auditId))
@@ -395,6 +422,7 @@ export class AiEnrichmentRepository {
         .set({
           claimedAt: lease.claimedAt,
           leaseExpiresAt: lease.leaseExpiresAt,
+          updatedAt: new Date(),
         })
         .where(eq(aiEnrichments.auditId, auditId))
         .returning();

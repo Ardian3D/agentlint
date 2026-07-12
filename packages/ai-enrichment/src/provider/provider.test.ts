@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { AiErrorCode } from "../contracts/error-codes.js";
-import { createDeepSeekClient } from "./deepseek-client.js";
+import { createDeepSeekClient, createDeepSeekClientForTests } from "./deepseek-client.js";
 import { AiProviderError, sanitizeProviderErrorMessage } from "./errors.js";
 import { createMockProvider } from "./mock-provider.js";
 import { PHASE4_FIXTURE_REPORTS } from "../fixtures/deterministic-reports.js";
@@ -57,7 +57,7 @@ describe("DeepSeek client config", () => {
     const fetchImpl = vi.fn(async () => {
       return new Response("rate", { status: 429 });
     }) as unknown as typeof fetch;
-    const client = createDeepSeekClient({
+    const client = createDeepSeekClientForTests({
       apiKey: "test-key-not-real",
       baseUrl: "https://api.deepseek.com",
       model: "deepseek-v4-flash",
@@ -78,7 +78,7 @@ describe("DeepSeek client config", () => {
       err.name = "AbortError";
       throw err;
     }) as unknown as typeof fetch;
-    const client = createDeepSeekClient({
+    const client = createDeepSeekClientForTests({
       apiKey: "test-key-not-real",
       baseUrl: "https://api.deepseek.com",
       model: "deepseek-v4-flash",
@@ -91,6 +91,58 @@ describe("DeepSeek client config", () => {
         timeoutMs: 1000,
       }),
     ).rejects.toMatchObject({ code: AiErrorCode.AI_TIMEOUT });
+  });
+
+  it("streams and rejects oversized success body", async () => {
+    const big = "x".repeat(500);
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(big));
+        controller.close();
+      },
+    });
+    const fetchImpl = vi.fn(
+      async () => new Response(stream, { status: 200 }),
+    ) as unknown as typeof fetch;
+    const client = createDeepSeekClientForTests({
+      apiKey: "test-key-not-real",
+      baseUrl: "https://api.deepseek.com",
+      model: "deepseek-v4-flash",
+      maxResponseBytes: 100,
+      fetchImpl,
+    });
+    await expect(
+      client.complete({
+        messages: [{ role: "system", content: "x" }],
+        maxOutputTokens: 100,
+        timeoutMs: 1000,
+      }),
+    ).rejects.toMatchObject({ code: AiErrorCode.AI_OVERSIZED_OUTPUT });
+  });
+
+  it("returns actual provider model from envelope", async () => {
+    const body = JSON.stringify({
+      model: "deepseek-returned-model-vX",
+      choices: [{ message: { content: JSON.stringify({ ok: true }) } }],
+      usage: { prompt_tokens: 11, completion_tokens: 22 },
+    });
+    const fetchImpl = vi.fn(
+      async () => new Response(body, { status: 200 }),
+    ) as unknown as typeof fetch;
+    const client = createDeepSeekClientForTests({
+      apiKey: "test-key-not-real",
+      baseUrl: "https://api.deepseek.com",
+      model: "configured-model",
+      fetchImpl,
+    });
+    const result = await client.complete({
+      messages: [{ role: "system", content: "x" }],
+      maxOutputTokens: 100,
+      timeoutMs: 1000,
+    });
+    expect(result.model).toBe("deepseek-returned-model-vX");
+    expect(result.usage.inputTokens).toBe(11);
+    expect(result.usage.outputTokens).toBe(22);
   });
 });
 

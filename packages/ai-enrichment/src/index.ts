@@ -30,10 +30,16 @@ export {
 } from "./service/enrichment-service.js";
 export { loadImmutableReportForEnrichment } from "./service/load-immutable-report.js";
 export {
+  prepareAiProviderInput,
+  type PrepareAiProviderInputOptions,
+  type PreparedAiProviderInput,
+} from "./service/prepare-ai-input.js";
+export {
   buildEnrichmentInput,
   knownFindingKeysFromInput,
 } from "./service/build-enrichment-input.js";
 export { validateEnrichmentOutput } from "./service/validate-enrichment-output.js";
+export { EnrichmentDeadline } from "./service/deadline.js";
 
 export {
   buildSanitizedAiInput,

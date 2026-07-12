@@ -1,4 +1,6 @@
+import { AI_LIMITS } from "../contracts/limits.js";
 import { AiErrorCode } from "../contracts/error-codes.js";
+import { readBoundedResponseText } from "./bounded-stream-reader.js";
 import {
   AiProviderError,
   mapHttpStatusToProviderError,
@@ -6,11 +8,17 @@ import {
 } from "./errors.js";
 import type { AiProvider, ProviderCompleteRequest, ProviderCompletionResult } from "./types.js";
 
+/** Production-facing config — no fetch injection. */
 export type DeepSeekClientConfig = {
   apiKey: string;
   baseUrl: string;
   model: string;
-  /** Injected for tests; defaults to global fetch. */
+  /** Max HTTP response body bytes (default AI_LIMITS.maxProviderResponseBytes). */
+  maxResponseBytes?: number;
+};
+
+/** Internal/test-only options — not part of public package surface. */
+export type DeepSeekClientInternalOptions = DeepSeekClientConfig & {
   fetchImpl?: typeof fetch;
 };
 
@@ -43,9 +51,21 @@ function assertSafeBaseUrl(raw: string): URL {
  * Does not touch targets, SafeHttpClient, or deterministic scoring.
  */
 export function createDeepSeekClient(config: DeepSeekClientConfig): AiProvider {
+  return createDeepSeekClientInternal(config);
+}
+
+/**
+ * Test factory with fetch injection. Not exported from package root.
+ */
+export function createDeepSeekClientForTests(config: DeepSeekClientInternalOptions): AiProvider {
+  return createDeepSeekClientInternal(config);
+}
+
+function createDeepSeekClientInternal(config: DeepSeekClientInternalOptions): AiProvider {
   const base = assertSafeBaseUrl(config.baseUrl.replace(/\/+$/, ""));
   const fetchImpl = config.fetchImpl ?? fetch;
   const model = config.model.trim();
+  const maxResponseBytes = config.maxResponseBytes ?? AI_LIMITS.maxProviderResponseBytes;
   if (!model) {
     throw new AiProviderError(AiErrorCode.AI_CONFIG_INVALID, "DEEPSEEK_MODEL is required", {
       retryable: false,
@@ -61,7 +81,6 @@ export function createDeepSeekClient(config: DeepSeekClientConfig): AiProvider {
     name: "deepseek",
     async complete(request: ProviderCompleteRequest): Promise<ProviderCompletionResult> {
       const endpoint = new URL("/chat/completions", base);
-      // Same-origin only: endpoint must stay under configured base host.
       if (endpoint.hostname !== base.hostname || endpoint.protocol !== base.protocol) {
         throw new AiProviderError(
           AiErrorCode.AI_CONFIG_INVALID,
@@ -70,6 +89,12 @@ export function createDeepSeekClient(config: DeepSeekClientConfig): AiProvider {
             retryable: false,
           },
         );
+      }
+
+      if (request.timeoutMs <= 0) {
+        throw new AiProviderError(AiErrorCode.AI_TIMEOUT, "Provider request timed out", {
+          retryable: true,
+        });
       }
 
       const controller = new AbortController();
@@ -95,7 +120,10 @@ export function createDeepSeekClient(config: DeepSeekClientConfig): AiProvider {
           redirect: "error",
         });
 
-        const rawText = await readBoundedText(response, 32_000);
+        // Stream-bound for both success and non-2xx — never buffer oversized bodies.
+        const rawText = await readBoundedResponseText(response, maxResponseBytes, {
+          signal: controller.signal,
+        });
         if (!response.ok) {
           throw mapHttpStatusToProviderError(response.status, rawText);
         }
@@ -126,7 +154,7 @@ export function createDeepSeekClient(config: DeepSeekClientConfig): AiProvider {
 
         return {
           content,
-          model: typeof parsed.model === "string" ? parsed.model : model,
+          model: typeof parsed.model === "string" && parsed.model.trim() ? parsed.model : model,
           provider: "deepseek",
           usage: {
             inputTokens:
@@ -156,14 +184,4 @@ export function createDeepSeekClient(config: DeepSeekClientConfig): AiProvider {
       }
     },
   };
-}
-
-async function readBoundedText(response: Response, maxBytes: number): Promise<string> {
-  const buf = await response.arrayBuffer();
-  if (buf.byteLength > maxBytes) {
-    throw new AiProviderError(AiErrorCode.AI_OVERSIZED_OUTPUT, "Provider HTTP body exceeds limit", {
-      retryable: false,
-    });
-  }
-  return new TextDecoder("utf-8").decode(buf);
 }

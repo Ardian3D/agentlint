@@ -202,16 +202,17 @@ Failures map to safe error codes (`AI_SCHEMA_INVALID`, `AI_UNKNOWN_FINDING_KEY`,
 
 Environment (see `.env.example`):
 
-| Variable                | Notes                                     |
-| ----------------------- | ----------------------------------------- |
-| `AI_ENRICHMENT_ENABLED` | **Default false**                         |
-| `DEEPSEEK_API_KEY`      | Required only when enabled for live calls |
-| `DEEPSEEK_BASE_URL`     | Default `https://api.deepseek.com`        |
-| `DEEPSEEK_MODEL`        | Default `deepseek-v4-flash`               |
-| `AI_TIMEOUT_MS`         | Default 8000                              |
-| `AI_MAX_INPUT_BYTES`    | Default 24000                             |
-| `AI_MAX_OUTPUT_TOKENS`  | Default 1800                              |
-| `AI_MAX_RETRIES`        | Default 1                                 |
+| Variable                | Notes                                                 |
+| ----------------------- | ----------------------------------------------------- |
+| `AI_ENRICHMENT_ENABLED` | **Default false**                                     |
+| `DEEPSEEK_API_KEY`      | Required only when enabled for live calls             |
+| `DEEPSEEK_BASE_URL`     | Default `https://api.deepseek.com`                    |
+| `DEEPSEEK_MODEL`        | Default `deepseek-v4-flash`                           |
+| `AI_TIMEOUT_MS`         | Default 8000 (per attempt; capped by remaining total) |
+| `AI_TOTAL_DEADLINE_MS`  | Default 20000 absolute enrichment budget              |
+| `AI_MAX_INPUT_BYTES`    | Default 24000                                         |
+| `AI_MAX_OUTPUT_TOKENS`  | Default 1800                                          |
+| `AI_MAX_RETRIES`        | Default 1                                             |
 
 ---
 
@@ -249,8 +250,10 @@ Table: `ai_enrichments` (Phase 2 base + Phase 5 closure lease columns).
 | `error_code`                     | Safe code only                                    |
 | `claimed_at`                     | When this worker claimed the pending row          |
 | `lease_expires_at`               | Claim lease expiry for stale recovery             |
+| `attempt_count`                  | Incremented on each successful claim              |
+| `updated_at`                     | Bumped on claim and terminal status writes        |
 
-Migration: `0001_ai_enrichment_lease.sql` (forward-only).
+Migrations (forward-only): `0001_ai_enrichment_lease.sql`, `0002_ai_enrichment_attempt_updated.sql`.
 
 **Never store:** raw prompt, raw provider response, API keys, target bodies, stack traces.
 

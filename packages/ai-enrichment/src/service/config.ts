@@ -38,6 +38,12 @@ export const aiEnrichmentEnvSchema = z.object({
     .default(AI_LIMITS.maxOutputTokens),
   DEEPSEEK_MAX_OUTPUT_TOKENS: z.coerce.number().int().positive().max(8000).optional(),
   AI_MAX_RETRIES: z.coerce.number().int().min(0).max(2).default(AI_LIMITS.maxRetries),
+  AI_TOTAL_DEADLINE_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(AI_LIMITS.maxTotalDeadlineMs)
+    .default(AI_LIMITS.defaultTotalDeadlineMs),
   AI_MAX_ESTIMATED_COST_USD_PER_AUDIT: z.coerce.number().nonnegative().optional(),
 });
 
@@ -47,6 +53,8 @@ export type AiEnrichmentConfig = {
   baseUrl: string;
   model: string;
   timeoutMs: number;
+  /** Absolute wall-clock budget for the entire enrichment (not reset on retry). */
+  totalDeadlineMs: number;
   maxInputBytes: number;
   maxOutputTokens: number;
   maxRetries: number;
@@ -74,6 +82,7 @@ export function loadAiEnrichmentConfig(
     baseUrl: d.DEEPSEEK_BASE_URL,
     model: d.DEEPSEEK_MODEL,
     timeoutMs,
+    totalDeadlineMs: d.AI_TOTAL_DEADLINE_MS,
     maxInputBytes: d.AI_MAX_INPUT_BYTES,
     maxOutputTokens,
     maxRetries: d.AI_MAX_RETRIES,

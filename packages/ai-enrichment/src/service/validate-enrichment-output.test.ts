@@ -1,33 +1,31 @@
 import { describe, expect, it } from "vitest";
+import { aiValidatedOutputSchema } from "@agentlint/shared";
 import { AiErrorCode } from "../contracts/error-codes.js";
 import { buildValidOutput } from "../provider/mock-provider.js";
 import { buildSanitizedAiInput } from "../prompt/sanitize-input.js";
 import { PHASE4_FIXTURE_REPORTS } from "../fixtures/deterministic-reports.js";
 import { validateEnrichmentOutput } from "./validate-enrichment-output.js";
 
-describe("validateEnrichmentOutput", () => {
+describe("validateEnrichmentOutput + strict schema", () => {
   const input = buildSanitizedAiInput(PHASE4_FIXTURE_REPORTS.invalid_json);
   const keys = new Set(input.findings.map((f) => f.findingKey));
+  const base = () => buildValidOutput(input);
 
   it("accepts strict valid mock output", () => {
-    const out = buildValidOutput(input);
+    const out = base();
     const validated = validateEnrichmentOutput(JSON.stringify(out), keys);
     expect(validated.schemaVersion).toBe("ai-enrichment-v1");
     expect(validated.topPriorities.length).toBeGreaterThan(0);
   });
 
-  it("rejects unknown fields via strict schema", () => {
-    const out = { ...buildValidOutput(input), extraField: true };
+  it("rejects unknown top-level fields via strict schema", () => {
+    const out = { ...base(), extraField: true };
     expect(() => validateEnrichmentOutput(JSON.stringify(out), keys)).toThrow();
+    expect(aiValidatedOutputSchema.safeParse(out).success).toBe(false);
   });
 
   it("rejects score field", () => {
-    const raw = JSON.stringify({ ...buildValidOutput(input), overallScore: 100 });
-    expect(() => validateEnrichmentOutput(raw, keys)).toThrow(/Forbidden|AI_FORBIDDEN/i);
-  });
-
-  it("rejects grade field", () => {
-    const raw = JSON.stringify({ ...buildValidOutput(input), grade: "A" });
+    const raw = JSON.stringify({ ...base(), overallScore: 100 });
     try {
       validateEnrichmentOutput(raw, keys);
       expect.fail("should throw");
@@ -36,8 +34,68 @@ describe("validateEnrichmentOutput", () => {
     }
   });
 
+  it("rejects grade field", () => {
+    const raw = JSON.stringify({ ...base(), grade: "A" });
+    try {
+      validateEnrichmentOutput(raw, keys);
+      expect.fail("should throw");
+    } catch (e) {
+      expect((e as { code: string }).code).toBe(AiErrorCode.AI_FORBIDDEN_FIELD);
+    }
+  });
+
+  it("rejects penalty/severity/confidence/evidence top-level fields", () => {
+    for (const field of ["penalty", "severity", "confidence", "evidence"]) {
+      const raw = JSON.stringify({ ...base(), [field]: "x" });
+      try {
+        validateEnrichmentOutput(raw, keys);
+        expect.fail(`should reject ${field}`);
+      } catch (e) {
+        expect((e as { code: string }).code).toBe(AiErrorCode.AI_FORBIDDEN_FIELD);
+      }
+    }
+  });
+
+  it("rejects more than 5 priorities / strengths / plan steps", () => {
+    const out = base();
+    out.topPriorities = Array.from({ length: 6 }, (_, i) => ({
+      findingKey: input.findings[0]!.findingKey,
+      rationale: `r${i}`,
+      suggestedAction: `a${i}`,
+    }));
+    expect(() => validateEnrichmentOutput(JSON.stringify(out), keys)).toThrow();
+
+    const out2 = base();
+    out2.strengths = ["a", "b", "c", "d", "e", "f"];
+    expect(() => validateEnrichmentOutput(JSON.stringify(out2), keys)).toThrow();
+
+    const out3 = base();
+    out3.implementationPlan = Array.from({ length: 6 }, (_, i) => ({
+      order: i + 1,
+      findingKeys: [input.findings[0]!.findingKey],
+      action: `a${i}`,
+      expectedBenefit: `b${i}`,
+    }));
+    expect(() => validateEnrichmentOutput(JSON.stringify(out3), keys)).toThrow();
+  });
+
+  it("rejects oversized strings at schema layer", () => {
+    const out = base();
+    out.executiveSummary = "x".repeat(1201);
+    expect(aiValidatedOutputSchema.safeParse(out).success).toBe(false);
+  });
+
+  it("rejects empty content", () => {
+    try {
+      validateEnrichmentOutput("", keys);
+      expect.fail("should throw");
+    } catch (e) {
+      expect((e as { code: string }).code).toBe(AiErrorCode.AI_EMPTY_OUTPUT);
+    }
+  });
+
   it("rejects hallucinated findingKey", () => {
-    const out = buildValidOutput(input);
+    const out = base();
     out.topPriorities = [
       {
         findingKey: "not.a.real.key:x",
@@ -53,18 +111,8 @@ describe("validateEnrichmentOutput", () => {
     }
   });
 
-  it("rejects more than 5 priorities at schema layer", () => {
-    const out = buildValidOutput(input);
-    out.topPriorities = Array.from({ length: 6 }, (_, i) => ({
-      findingKey: input.findings[0]!.findingKey,
-      rationale: `r${i}`,
-      suggestedAction: `a${i}`,
-    }));
-    expect(() => validateEnrichmentOutput(JSON.stringify(out), keys)).toThrow();
-  });
-
   it("rejects non-contiguous implementation plan order", () => {
-    const out = buildValidOutput(input);
+    const out = base();
     out.implementationPlan = [
       {
         order: 2,
@@ -76,12 +124,29 @@ describe("validateEnrichmentOutput", () => {
     expect(() => validateEnrichmentOutput(JSON.stringify(out), keys)).toThrow();
   });
 
-  it("rejects empty content", () => {
+  it("rejects duplicate plan order", () => {
+    const key = input.findings[0]!.findingKey;
+    const out = base();
+    out.implementationPlan = [
+      { order: 1, findingKeys: [key], action: "a", expectedBenefit: "b" },
+      { order: 1, findingKeys: [key], action: "c", expectedBenefit: "d" },
+    ];
     try {
-      validateEnrichmentOutput("", keys);
+      validateEnrichmentOutput(JSON.stringify(out), keys);
       expect.fail("should throw");
     } catch (e) {
-      expect((e as { code: string }).code).toBe(AiErrorCode.AI_EMPTY_OUTPUT);
+      expect((e as { code: string }).code).toBe(AiErrorCode.AI_SCHEMA_INVALID);
     }
+  });
+
+  it("allows duplicate findingKeys across priorities (policy: known keys only)", () => {
+    const key = input.findings[0]!.findingKey;
+    const out = base();
+    out.topPriorities = [
+      { findingKey: key, rationale: "one", suggestedAction: "a" },
+      { findingKey: key, rationale: "two", suggestedAction: "b" },
+    ];
+    const validated = validateEnrichmentOutput(JSON.stringify(out), keys);
+    expect(validated.topPriorities).toHaveLength(2);
   });
 });

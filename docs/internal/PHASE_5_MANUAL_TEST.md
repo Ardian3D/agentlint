@@ -27,8 +27,9 @@ Tidak perlu `DEEPSEEK_API_KEY` untuk checklist offline.
 ## Closure notes (untuk reviewer)
 
 - Production path: `enrich({ auditId })` saja — report diambil dari DB, bukan dari caller.
-- Concurrency: claim atomik DB + lease; worker crash → lease expired dapat di-reclaim.
-- Offline `pnpm ai:fixture` tetap memakai mock in-memory (bukan path production DB).
+- Concurrency: claim atomik DB + lease + `attempt_count`; worker crash → lease expired dapat di-reclaim.
+- Total deadline absolut (`AI_TOTAL_DEADLINE_MS`); retry tidak mereset timeout penuh.
+- Offline `pnpm ai:fixture` memakai pipeline sanitization yang sama (`prepareAiProviderInput`).
 
 ## Checklist
 

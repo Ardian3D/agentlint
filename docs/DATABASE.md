@@ -233,8 +233,12 @@ Migration: `0001_ai_enrichment_lease.sql` (forward-only) adds claim lease column
 | `input_tokens` / `output_tokens` / `estimated_cost_usd` | Nullable; cost null when pricing unknown                                                                             |
 | `claimed_at`                                            | When a worker claimed the pending row                                                                                |
 | `lease_expires_at`                                      | Claim lease expiry; stale pending may be reclaimed                                                                   |
+| `attempt_count`                                         | Incremented on each successful claim (create / reclaim / force-retry)                                                |
+| `updated_at`                                            | Bumped on claim and terminal status writes                                                                           |
 
-**Atomic claim:** `AiEnrichmentRepository.claimForEnrichment()` returns `{ claimed: boolean, record, reason }`. Only `claimed: true` may call the AI provider. Paths: insert pending with lease, reclaim stale pending (lease null/expired), force-retry CAS `failed|skipped → pending`. Default lease: 120s. Terminal status clears lease columns.
+Migrations: `0001_ai_enrichment_lease.sql`, `0002_ai_enrichment_attempt_updated.sql` (forward-only).
+
+**Atomic claim:** `AiEnrichmentRepository.claimForEnrichment()` returns `{ claimed: boolean, record, reason }`. Only `claimed: true` may call the AI provider. Paths: insert pending with lease, reclaim stale pending (lease null/expired), force-retry CAS `failed|skipped → pending`. Default lease: 120s. Terminal status clears lease columns. Claim does not hold a DB transaction across the provider HTTP call.
 
 **Production input:** `AiEnrichmentService.enrich({ auditId, forceRetry? })` loads the immutable `reports.report_json` from the database. Caller-supplied report snapshots are never accepted on the production path.
 

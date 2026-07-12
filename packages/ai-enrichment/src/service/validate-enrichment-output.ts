@@ -112,6 +112,14 @@ function assertFindingKeysKnown(
 
 function assertPlanOrder(output: AiValidatedOutput): void {
   const orders = output.implementationPlan.map((s) => s.order);
+  // Reject duplicates explicitly (sorted contiguous check alone is ambiguous for [1,1,2]).
+  if (new Set(orders).size !== orders.length) {
+    throw new AiProviderError(
+      AiErrorCode.AI_SCHEMA_INVALID,
+      "implementationPlan order must be unique",
+      { retryable: false },
+    );
+  }
   const sorted = [...orders].sort((a, b) => a - b);
   for (let i = 0; i < sorted.length; i += 1) {
     if (sorted[i] !== i + 1) {

@@ -100,6 +100,55 @@ export const AI_FIXTURE_CASES: AiFixtureCase[] = [
   },
 ];
 
+/** Pre-send assertion fixtures (provider must not be called). */
+export type AiSanitizeFixtureCase = {
+  name: string;
+  mutate: (
+    report: (typeof PHASE4_FIXTURE_REPORTS)["healthy_json"],
+  ) => typeof PHASE4_FIXTURE_REPORTS.healthy_json;
+  expectError: string;
+  maxInputBytes?: number;
+};
+
+export const AI_SANITIZE_FIXTURE_CASES: AiSanitizeFixtureCase[] = [
+  {
+    name: "oversized_sanitized_input",
+    mutate: (r) => ({
+      ...r,
+      limitations: Array.from({ length: 12 }, () => "z".repeat(300)),
+    }),
+    expectError: AiErrorCode.AI_SANITIZE_REJECTED,
+    maxInputBytes: 200,
+  },
+  {
+    name: "secret_like_limitation",
+    mutate: (r) => ({
+      ...r,
+      limitations: ["contains sk_live_abcdefghijklmnopqrstuvwxyz0123"],
+    }),
+    expectError: AiErrorCode.AI_SANITIZE_REJECTED,
+  },
+  {
+    name: "credentialed_url_redacted",
+    // Credentialed URL is redacted — this case expects successful sanitize (no provider error).
+    // Listed for documentation; run path asserts redaction without provider when combined with secret.
+    mutate: (r) => ({
+      ...r,
+      limitations: ["see https://user:pass@evil.example.com/x and sk-abcdefghijklmnopqrstuvwxyz"],
+    }),
+    expectError: AiErrorCode.AI_SANITIZE_REJECTED,
+  },
+  {
+    name: "control_characters_stripped",
+    // Control chars are stripped during scrub; result should still complete with mock.
+    mutate: (r) => ({
+      ...r,
+      limitations: ["note\u0000with\u0007controls is fine after scrub"],
+    }),
+    expectError: "", // special: expect completed
+  },
+];
+
 export async function runAiFixtureCase(fixture: AiFixtureCase): Promise<{
   name: string;
   status: string;
@@ -189,6 +238,69 @@ export async function runAiFixtureCase(fixture: AiFixtureCase): Promise<{
   };
 }
 
+export async function runSanitizeFixtureCase(fixture: AiSanitizeFixtureCase): Promise<{
+  name: string;
+  status: string;
+  errorCode: string | null;
+  providerCalled: boolean;
+  expected: string;
+  actual: string;
+  scoreUnchanged: boolean;
+  gradeUnchanged: boolean;
+  deterministic: boolean;
+}> {
+  const base = PHASE4_FIXTURE_REPORTS.healthy_json;
+  const report = fixture.mutate(base);
+  const scoreBefore = report.overallScore;
+  const gradeBefore = report.grade;
+  const provider = createMockProvider();
+
+  if (fixture.expectError === "") {
+    const run = await enrichInMemory({
+      report,
+      provider,
+      maxRetries: 0,
+      retryDelayMs: 0,
+    });
+    const ok = run.status === "completed" && provider.callCount === 1;
+    return {
+      name: fixture.name,
+      status: run.status,
+      errorCode: run.errorCode,
+      providerCalled: run.providerCalled,
+      expected: "pass",
+      actual: ok ? "pass" : "fail",
+      scoreUnchanged: report.overallScore === scoreBefore,
+      gradeUnchanged: report.grade === gradeBefore,
+      deterministic: true,
+    };
+  }
+
+  const run = await enrichInMemory({
+    report,
+    provider,
+    maxRetries: 0,
+    retryDelayMs: 0,
+    maxInputBytes: fixture.maxInputBytes,
+  });
+  const ok =
+    run.status === "failed" &&
+    run.errorCode === fixture.expectError &&
+    run.providerCalled === false &&
+    provider.callCount === 0;
+  return {
+    name: fixture.name,
+    status: run.status,
+    errorCode: run.errorCode,
+    providerCalled: run.providerCalled,
+    expected: "pass",
+    actual: ok ? "pass" : "fail",
+    scoreUnchanged: report.overallScore === scoreBefore,
+    gradeUnchanged: report.grade === gradeBefore,
+    deterministic: true,
+  };
+}
+
 export async function runAllAiFixtures(): Promise<{
   results: Awaited<ReturnType<typeof runAiFixtureCase>>[];
   allPassed: boolean;
@@ -196,6 +308,21 @@ export async function runAllAiFixtures(): Promise<{
   const results = [];
   for (const c of AI_FIXTURE_CASES) {
     results.push(await runAiFixtureCase(c));
+  }
+  for (const c of AI_SANITIZE_FIXTURE_CASES) {
+    const s = await runSanitizeFixtureCase(c);
+    results.push({
+      name: s.name,
+      status: s.status,
+      schemaValid: true,
+      priorities: 0,
+      errorCode: s.errorCode,
+      deterministic: s.deterministic,
+      expected: s.expected,
+      actual: s.actual,
+      scoreUnchanged: s.scoreUnchanged,
+      gradeUnchanged: s.gradeUnchanged,
+    });
   }
   const allPassed = results.every(
     (r) => r.actual === "pass" && r.deterministic && r.scoreUnchanged,

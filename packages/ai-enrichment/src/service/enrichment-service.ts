@@ -8,12 +8,6 @@ import { AiEnrichmentRepository as AiRepo, DEFAULT_AI_CLAIM_LEASE_MS } from "@ag
 import type { AiValidatedOutput, ReportJsonSnapshot } from "@agentlint/shared";
 import { DomainError, DomainErrorCode } from "@agentlint/shared";
 import { AiErrorCode } from "../contracts/error-codes.js";
-import { buildEnrichmentMessages } from "../prompt/build-prompt.js";
-import {
-  assertAiPayloadContainsNoSecrets,
-  assertWithinByteBudget,
-  buildSanitizedAiInput,
-} from "../prompt/sanitize-input.js";
 import { createDeepSeekClient } from "../provider/deepseek-client.js";
 import { AiProviderError } from "../provider/errors.js";
 import type { AiProvider } from "../provider/types.js";
@@ -22,8 +16,9 @@ import {
   loadAiEnrichmentConfig,
   type AiEnrichmentConfig,
 } from "./config.js";
-import { knownFindingKeysFromInput } from "./build-enrichment-input.js";
+import { EnrichmentDeadline, sleepUntil } from "./deadline.js";
 import { loadImmutableReportForEnrichment, mapLoadError } from "./load-immutable-report.js";
+import { prepareAiProviderInput } from "./prepare-ai-input.js";
 import { validateEnrichmentOutput } from "./validate-enrichment-output.js";
 
 export type EnrichmentServiceDeps = {
@@ -38,10 +33,10 @@ export type EnrichmentServiceDeps = {
   config?: AiEnrichmentConfig;
   /** Delay between retries (ms). Inject 0 in tests. */
   retryDelayMs?: number;
-  sleep?: (ms: number) => Promise<void>;
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   /** Claim lease duration (ms). Default 120_000. Inject short values in tests. */
   claimLeaseMs?: number;
-  /** Injected clock for lease tests. */
+  /** Injected clock for lease / deadline tests. */
   now?: () => Date;
   /**
    * When true, skip process-local inFlight map so multi-instance tests exercise
@@ -80,7 +75,7 @@ export class AiEnrichmentService {
   private readonly config: AiEnrichmentConfig;
   private readonly provider: AiProvider | null;
   private readonly retryDelayMs: number;
-  private readonly sleep: (ms: number) => Promise<void>;
+  private readonly sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
   private readonly claimLeaseMs: number;
   private readonly now: () => Date;
   private readonly disableProcessLocalCoalesce: boolean;
@@ -171,6 +166,7 @@ export class AiEnrichmentService {
     const providerMeta = this.resolveProviderMeta();
 
     // 4) Atomic DB claim — only claimed=true may call provider / write terminal status as owner
+    //    Claim returns immediately; no transaction is held across the provider HTTP call.
     const claim = await this.repo.claimForEnrichment({
       auditId: request.auditId,
       provider: providerMeta.provider,
@@ -256,12 +252,15 @@ export class AiEnrichmentService {
       }
     }
 
-    let input;
+    // Absolute deadline for prep + attempts + retry delay + validation + persist handoff.
+    const deadline = new EnrichmentDeadline(this.config.totalDeadlineMs, () =>
+      this.now().getTime(),
+    );
+
+    let prepared;
     try {
-      // Input exclusively from DB-loaded immutable report.
-      input = buildSanitizedAiInput(report);
-      assertWithinByteBudget(input, this.config.maxInputBytes);
-      assertAiPayloadContainsNoSecrets(input);
+      deadline.assertNotExpired();
+      prepared = prepareAiProviderInput(report, { maxInputBytes: this.config.maxInputBytes });
     } catch (error) {
       const code = error instanceof AiProviderError ? error.code : AiErrorCode.AI_SANITIZE_REJECTED;
       const failed = await this.repo.updateStatus(auditId, "failed", { errorCode: code });
@@ -273,39 +272,54 @@ export class AiEnrichmentService {
       };
     }
 
-    const knownKeys = knownFindingKeysFromInput(input);
-    const messages = buildEnrichmentMessages(input);
+    const { input, messages, knownFindingKeys } = prepared;
+    const provider = this.provider;
 
     let providerCalled = false;
     let lastError: AiProviderError | null = null;
     let usage = { inputTokens: null as number | null, outputTokens: null as number | null };
     let modelUsed = this.config.model;
+    let providerName = provider.name;
 
     const maxAttempts = 1 + this.config.maxRetries;
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       try {
         if (attempt > 0) {
-          await this.sleep(this.retryDelayMs);
+          await sleepUntil(this.retryDelayMs, {
+            deadline,
+            sleepImpl: this.sleep,
+          });
         }
+
+        const attemptTimeout = deadline.providerTimeoutMs(this.config.timeoutMs);
+        if (attemptTimeout <= 0) {
+          throw new AiProviderError(AiErrorCode.AI_TIMEOUT, "Enrichment total deadline exceeded", {
+            retryable: false,
+          });
+        }
+
         providerCalled = true;
-        const completion = await this.provider.complete({
+        const completion = await provider.complete({
           messages,
           input,
           maxOutputTokens: this.config.maxOutputTokens,
-          timeoutMs: this.config.timeoutMs,
+          timeoutMs: attemptTimeout,
         });
         usage = {
           inputTokens: completion.usage.inputTokens,
           outputTokens: completion.usage.outputTokens,
         };
         modelUsed = completion.model || modelUsed;
+        providerName = completion.provider || providerName;
 
-        const validated = validateEnrichmentOutput(completion.content, knownKeys);
+        deadline.assertNotExpired("Enrichment total deadline exceeded before validation");
+        const validated = validateEnrichmentOutput(completion.content, knownFindingKeys);
         const completed = await this.persistCompleted({
           auditId,
           validated,
           usage,
           model: modelUsed,
+          provider: providerName,
         });
         return {
           record: completed,
@@ -320,7 +334,19 @@ export class AiEnrichmentService {
             : new AiProviderError(AiErrorCode.AI_INTERNAL, "Enrichment failed", {
                 retryable: false,
               });
+        // Total deadline exhaustion is never retried with a fresh full timeout.
+        if (lastError.code === AiErrorCode.AI_TIMEOUT && !lastError.retryable) {
+          break;
+        }
         if (!lastError.retryable || attempt >= maxAttempts - 1) {
+          break;
+        }
+        if (deadline.isExpired()) {
+          lastError = new AiProviderError(
+            AiErrorCode.AI_TIMEOUT,
+            "Enrichment total deadline exceeded",
+            { retryable: false },
+          );
           break;
         }
       }
@@ -332,6 +358,8 @@ export class AiEnrichmentService {
       outputTokens: usage.outputTokens,
       estimatedCostUsd: null,
       validatedOutput: null,
+      provider: providerName,
+      model: modelUsed,
     });
     return {
       record: failed,
@@ -346,6 +374,7 @@ export class AiEnrichmentService {
     validated: AiValidatedOutput;
     usage: { inputTokens: number | null; outputTokens: number | null };
     model: string;
+    provider: string;
   }): Promise<AiEnrichmentRecord> {
     try {
       return await this.repo.updateStatus(args.auditId, "completed", {
@@ -354,11 +383,15 @@ export class AiEnrichmentService {
         inputTokens: args.usage.inputTokens,
         outputTokens: args.usage.outputTokens,
         estimatedCostUsd: null,
+        provider: args.provider,
+        model: args.model,
       });
     } catch (error) {
       if (error instanceof DomainError && error.code === DomainErrorCode.INVALID_INPUT) {
         return this.repo.updateStatus(args.auditId, "failed", {
           errorCode: AiErrorCode.AI_PERSISTENCE_FAILED,
+          provider: args.provider,
+          model: args.model,
         });
       }
       throw error;
@@ -366,6 +399,28 @@ export class AiEnrichmentService {
   }
 }
 
-function defaultSleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(
+        new AiProviderError(AiErrorCode.AI_TIMEOUT, "Enrichment aborted during retry delay", {
+          retryable: false,
+        }),
+      );
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(
+        new AiProviderError(AiErrorCode.AI_TIMEOUT, "Enrichment aborted during retry delay", {
+          retryable: false,
+        }),
+      );
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
 }

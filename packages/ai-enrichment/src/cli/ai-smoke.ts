@@ -2,14 +2,15 @@
  * Optional live DeepSeek smoke — NOT part of automated acceptance.
  * Requires AI_ENRICHMENT_ENABLED=true and DEEPSEEK_API_KEY.
  * May incur API cost. Never prints prompts or API keys.
+ *
+ * Uses the same prepareAiProviderInput pipeline as production.
  */
 import { loadRootEnvFile } from "@agentlint/config";
 import { loadAiEnrichmentConfig } from "../service/config.js";
 import { createDeepSeekClient } from "../provider/deepseek-client.js";
-import { buildEnrichmentMessages } from "../prompt/build-prompt.js";
-import { buildSanitizedAiInput } from "../prompt/sanitize-input.js";
+import { EnrichmentDeadline } from "../service/deadline.js";
+import { prepareAiProviderInput } from "../service/prepare-ai-input.js";
 import { validateEnrichmentOutput } from "../service/validate-enrichment-output.js";
-import { knownFindingKeysFromInput } from "../service/build-enrichment-input.js";
 import { PHASE4_FIXTURE_REPORTS } from "../fixtures/deterministic-reports.js";
 
 async function main(): Promise<void> {
@@ -31,26 +32,35 @@ async function main(): Promise<void> {
   }
 
   const report = PHASE4_FIXTURE_REPORTS.healthy_json;
-  const input = buildSanitizedAiInput(report);
+  const prepared = prepareAiProviderInput(report, { maxInputBytes: config.maxInputBytes });
   const provider = createDeepSeekClient({
     apiKey: config.apiKey,
     baseUrl: config.baseUrl,
     model: config.model,
   });
 
+  const deadline = new EnrichmentDeadline(config.totalDeadlineMs);
+  const timeoutMs = deadline.providerTimeoutMs(config.timeoutMs);
+  if (timeoutMs <= 0) {
+    console.error("total deadline exhausted before provider call");
+    process.exitCode = 1;
+    return;
+  }
+
   const completion = await provider.complete({
-    messages: buildEnrichmentMessages(input),
-    input,
+    messages: prepared.messages,
+    input: prepared.input,
     maxOutputTokens: config.maxOutputTokens,
-    timeoutMs: config.timeoutMs,
+    timeoutMs,
   });
 
-  const output = validateEnrichmentOutput(completion.content, knownFindingKeysFromInput(input));
+  const output = validateEnrichmentOutput(completion.content, prepared.knownFindingKeys);
 
   console.log(
     JSON.stringify({
       ok: true,
       model: completion.model,
+      provider: completion.provider,
       schemaVersion: output.schemaVersion,
       priorities: output.topPriorities.length,
       inputTokens: completion.usage.inputTokens,

@@ -16,6 +16,11 @@ export const AI_LIMITS = {
   maxRetries: 1,
   defaultTimeoutMs: 8_000,
   maxTimeoutMs: 30_000,
+  /** Absolute wall-clock budget for one enrichment (prep + attempts + retry delay + validate). */
+  defaultTotalDeadlineMs: 20_000,
+  maxTotalDeadlineMs: 60_000,
+  /** HTTP response body cap for provider envelope (streaming reader). */
+  maxProviderResponseBytes: 32_000,
   maxTopPriorities: 5,
   maxStrengths: 5,
   maxImplementationPlan: 5,
