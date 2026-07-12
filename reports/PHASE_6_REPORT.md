@@ -7,7 +7,7 @@
 | **Status**                       | **Completed (automated validation green)** — product-owner manual web review **pending** |
 | **Date**                         | 2026-07-13                                                                               |
 | **Starting SHA**                 | `208ab8c22fa1c38ba48377aaa7fddebc9f36f9cd` (`docs: accept phase 5 manual ai review`)     |
-| **Ending SHA**                   | _(set after commit; see §32)_                                                            |
+| **Ending SHA**                   | `ce685f259393b26a5e6016efd43340541159e2eb` (feature); docs SHA `079d115`                  |
 | **Public API version**           | `/api/v1` (`POST/GET /api/v1/audits`, `GET /api/v1/reports/:publicHandle`)               |
 | **Public report schema version** | `public-report-v1`                                                                       |
 | **Public status schema version** | `public-audit-status-v1`                                                                 |
@@ -332,8 +332,8 @@ Updated to **v1.7**:
 ## 32. Git Status
 
 - Starting: clean `master` at `208ab8c`.
-- Ending commit message: `feat: implement phase 6 web product and public reports`
-- Ending SHA: filled after commit in this session.
+- Ending commit: `ce685f259393b26a5e6016efd43340541159e2eb` — `feat: implement phase 6 web product and public reports`
+- Working tree clean after commit.
 - No remote created; no `git push`.
 
 ## 33. Known Issues
