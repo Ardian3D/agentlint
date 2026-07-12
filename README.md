@@ -19,7 +19,7 @@ Planned product capabilities:
 - Marketplace listing clarity feedback
 - Shareable report and badge
 
-**Current technical status:** Phase 3 Target Safety Guard is implemented in `@agentlint/audit-engine` (SSRF controls, DNS/peer validation, safe HTTP foundation). Public audit endpoints, deterministic scoring, DeepSeek enrichment, and paid x402 routes are **not** available yet. Do not treat this repository as a production scanner until those phases ship and the target-safety release gate remains green.
+**Current technical status:** Phase 4 deterministic audit engine is implemented in `@agentlint/audit-engine` (orchestrator, checks, score-v1, fixtures) on top of the Phase 3 Target Safety Guard / Safe HTTP client. Public audit HTTP endpoints, DeepSeek enrichment, and paid x402 routes are **not** available yet. Do not treat this repository as a production scanner until those phases ship and the target-safety release gate remains green.
 
 ## Monorepo structure
 
@@ -32,7 +32,7 @@ packages/
   config/              Zod environment validation
   database/            Drizzle schema, migrations, repositories
   ui/                  Design tokens and UI foundation
-  audit-engine/        Target Safety Guard + safe HTTP (Phase 3)
+  audit-engine/        Target Safety Guard + Safe HTTP + deterministic engine (Phase 3–4)
 brand-assets/          Logo and brand assets
 docs/
   public/              Public product documentation
@@ -179,7 +179,7 @@ Public surfaces must not include competition, award, or temporary-campaign frami
 
 ## Security warning
 
-- **Target Safety Guard (Phase 3)** is available as a library (`@agentlint/audit-engine`) with SSRF controls, DNS/peer checks, and a safe HTTP client foundation. See `docs/TARGET_SAFETY.md`.
+- **Target Safety Guard (Phase 3)** and **deterministic audit engine (Phase 4)** are available as a library (`@agentlint/audit-engine`). See `docs/TARGET_SAFETY.md` and `docs/AUDIT_ENGINE.md`. Run offline fixtures with `pnpm audit:fixture`.
 - **No public audit HTTP route yet** — callers must not expose unguarded outbound fetches.
 - **No deterministic scoring / DeepSeek / x402 payment path** in this phase.
 - **Do not deploy as a public scanner** until Phase 4+ product routes exclusively use the guard and the release gate remains green.

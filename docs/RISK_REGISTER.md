@@ -1,7 +1,7 @@
 ﻿# AgentLint Risk Register
 
-- **Version:** 1.3 (Phase 3 Security Hardening Patch)
-- **Date:** 2026-07-12 (updated Phase 3 Target Safety Guard + hardening)
+- **Version:** 1.4 (Phase 4 Deterministic Audit Engine)
+- **Date:** 2026-07-12 (updated Phase 4 deterministic engine)
 - **Source:** PRD v1.1 Â§39 expanded for Phase 0 operations
 - **Owner model:** Component-level until a named operator is assigned
 
@@ -20,6 +20,7 @@ Probability and impact use: **Low | Medium | High | Critical**.
 | **Detection**      | `pnpm test:security`; guard error codes; future ops metrics on block rates.                                                                                                                                                                                                                                                                                    |
 | **Owner**          | `packages/audit-engine` target-guard                                                                                                                                                                                                                                                                                                                           |
 | **Phase 3 status** | Mitigated for library path (hardening patch applied); residual risk until Phase 4+ only uses this client for all outbound fetches.                                                                                                                                                                                                                             |
+| **Phase 4 status** | Deterministic orchestrator samples only via `createSafeHttpClient()`; architecture tests forbid direct network APIs in engine modules. Public audit route still absent.                                                                                                                                                                                        |
 
 ## R-002 DNS rebinding
 

@@ -1,0 +1,66 @@
+import { z } from "zod";
+import {
+  auditSourceSchema,
+  auditStatusSchema,
+  findingDomainSchema,
+  gradeSchema,
+  scoreBreakdownSchema,
+  auditModeSchema,
+} from "@agentlint/shared";
+
+export const deterministicAuditRequestSchema = z.object({
+  targetUrl: z.string().min(1).max(2048),
+  source: auditSourceSchema,
+  mode: z.literal("passive_public"),
+  idempotencyKey: z.string().min(1).max(256).optional(),
+  requestId: z.string().min(1).max(128).optional(),
+  serviceName: z.string().max(200).optional(),
+  serviceDescription: z.string().max(4000).optional(),
+  expectedStatusCode: z.number().int().min(100).max(599).optional(),
+  expectedContentType: z.string().max(200).optional(),
+  /** Internal offline fixture name — never a public product surface. */
+  fixtureName: z.string().max(64).optional(),
+});
+export type DeterministicAuditRequest = z.infer<typeof deterministicAuditRequestSchema>;
+
+export const auditRunMetadataSchema = z.object({
+  sampleIndex: z.number().int().nonnegative(),
+  statusCode: z.number().int().min(100).max(599).nullable(),
+  contentType: z.string().max(200).nullable(),
+  responseBytes: z.number().int().nonnegative().nullable(),
+  dnsMs: z.number().nonnegative().nullable(),
+  totalMs: z.number().nonnegative().nullable(),
+  errorCode: z.string().max(128).nullable(),
+  responseShape: z
+    .object({
+      rootType: z.enum(["object", "array", "string", "number", "boolean", "null", "unknown"]),
+      topLevelKeys: z.array(z.string().max(200)).max(100).optional(),
+      isJson: z.boolean().optional(),
+    })
+    .nullable()
+    .optional(),
+});
+export type AuditRunMetadata = z.infer<typeof auditRunMetadataSchema>;
+
+export const deterministicAuditResultSchema = z.object({
+  auditId: z.string().uuid(),
+  target: z.object({
+    normalizedUrl: z.string().min(1).max(2048),
+    hostname: z.string().min(1).max(255),
+  }),
+  status: auditStatusSchema.exclude(["pending", "running"]),
+  overallScore: z.number().int().min(0).max(100).nullable(),
+  grade: gradeSchema.nullable(),
+  scoreVersion: z.string().min(1).max(64),
+  engineVersion: z.string().min(1).max(64),
+  scoreBreakdown: scoreBreakdownSchema.nullable(),
+  findings: z.array(findingDomainSchema).max(200),
+  limitations: z.array(z.string().min(1).max(500)).max(50),
+  runs: z.array(auditRunMetadataSchema).max(10),
+  startedAt: z.string().datetime(),
+  completedAt: z.string().datetime(),
+  mode: auditModeSchema,
+  source: auditSourceSchema,
+  errorCode: z.string().max(128).nullable().optional(),
+});
+export type DeterministicAuditResult = z.infer<typeof deterministicAuditResultSchema>;

@@ -1,0 +1,278 @@
+# Phase 4 Report: Deterministic Audit Engine
+
+## 1. Phase Status
+
+| Field              | Value                                                                           |
+| ------------------ | ------------------------------------------------------------------------------- |
+| **Status**         | **Completed** (automated validation green; product-owner manual review pending) |
+| **Date**           | 2026-07-12                                                                      |
+| **Starting SHA**   | `f9a99d92958d672b75ed115c57542c99c59176c4`                                      |
+| **Ending SHA**     | (filled after commit)                                                           |
+| **Engine version** | `audit-engine-v1`                                                               |
+| **Score version**  | `score-v1`                                                                      |
+| **PRD version**    | v1.1                                                                            |
+| **Local branch**   | `master`                                                                        |
+
+## 2. Objective
+
+Implement the **deterministic audit engine**: orchestration, safe sampling via `createSafeHttpClient()`, check registry, findings catalog, pure scoring, immutable report snapshots, persistence, fixture runner, and architecture enforcement — **without** DeepSeek, x402, or public audit routes.
+
+## 3. Starting Condition
+
+- Phase 1–3 accepted (monorepo, persistence, Target Safety Guard, Safe HTTP).
+- Phase 3 final closure commit present (`d888223` / docs `f9a99d9`).
+- No public audit route, no DeepSeek, no x402, no git remote/push.
+
+## 4. Architecture
+
+```
+packages/audit-engine/src/
+  engine/       orchestrator, contracts, versions, state machine
+  checks/       registry + transport/protocol/reliability/security/observability/documentation
+  scoring/      pure score-v1 engine (weights, caps, grades)
+  findings/     catalog, builder, stable keys, evidence helpers
+  sampling/     plan (max 3), execute via SafeHttpClient, response inspection
+  report/       snapshot builder, limitations, summary
+  fixtures/     offline deterministic samples
+  cli/          audit:fixture runner
+  architecture/ no-direct-network scanner tests
+```
+
+Live outbound traffic uses **only** `createSafeHttpClient()`. Fixture mode injects in-memory samples (no network) for offline determinism.
+
+## 5. Audit Lifecycle
+
+1. Parse/normalize URL (credentials rejected).
+2. Create/get target; create audit idempotently (`pending`).
+3. Live pre-flight `TargetSafetyGuard.validate` → may `pending → rejected`.
+4. `pending → running`.
+5. Sample (max 3 GET) **outside** DB transactions.
+6. Run check registry; score pure function.
+7. Transaction: insert runs + findings + `running → completed`.
+8. Finalize immutable report snapshot (`ReportPersistenceService`).
+9. Known errors map to `failed` / `rejected` / `timed_out` without leaving `running`.
+
+## 6. Safe HTTP Enforcement
+
+- `createLiveSampleExecutor` → `createSafeHttpClient()` only.
+- Architecture test forbids `fetch`/axios/undici/`node:http|https|net|tls`/`dns.*` in engine modules (Phase 3 safe-http/target-guard excluded).
+- No test-factory import in production engine path.
+- No `ALLOW_PRIVATE_TARGETS`.
+
+## 7. Sampling Plan
+
+| Decision            | Value                                                                         |
+| ------------------- | ----------------------------------------------------------------------------- |
+| Max samples         | **3** (PRD §11.4)                                                             |
+| Methods             | GET only in Phase 4 default                                                   |
+| Plan                | primary + reliability repeat + optional discovery OR third repeat             |
+| Discovery allowlist | `/openapi.json`, `/swagger.json`, `/.well-known/agent.json` (only with hints) |
+| Persistence         | metadata only — **no full body**                                              |
+
+## 8. Deterministic Checks
+
+| Check ID                                | Category              | Severity | Max Penalty | Evidence             |
+| --------------------------------------- | --------------------- | -------- | ----------: | -------------------- |
+| `http.reachable.v1`                     | reliability           | critical |          60 | error code           |
+| `transport.https.enabled.v1`            | security_hygiene      | high     |          25 | scheme               |
+| `transport.redirect.https_downgrade.v1` | security_hygiene      | critical |          30 | final protocol       |
+| `http.content_type.present.v1`          | api_correctness       | medium   |           8 | sample index         |
+| `http.content_type.match.v1`            | api_correctness       | high     |          15 | content-type vs kind |
+| `response.json.valid.v1`                | api_correctness       | high     |          15 | sample index         |
+| `http.status.success.v1`                | reliability           | high     |          25 | status code          |
+| `http.status.consistent.v1`             | reliability           | medium   |          10 | status set           |
+| `response.shape.consistent.v1`          | api_correctness       | medium   |          10 | root types           |
+| `reliability.latency.v1`                | reliability           | medium   |          10 | median ms            |
+| `response.error.machine_readable.v1`    | agent_usability       | low      |           5 | status/kind          |
+| `security.secret_pattern.v1`            | security_hygiene      | critical |          30 | secret **type** only |
+| `security.stack_trace.v1`               | security_hygiene      | high     |          15 | sample signal        |
+| `security.internal_path.v1`             | security_hygiene      | medium   |          12 | sample signal        |
+| `security.headers.v1`                   | security_hygiene      | low      |           3 | limitation only      |
+| `observability.request_id.v1`           | agent_usability       | info     |           1 | informational        |
+| `docs.openapi.hint.v1`                  | marketplace_readiness | low      |           8 | descriptor presence  |
+
+## 9. Findings Catalog
+
+Central `FINDING_CATALOG` with stable `checkId`, severity, default/max penalty, remediation. Finding keys: `<check-id>:<normalized-evidence-key>` (no UUIDs).
+
+## 10. Scoring Model
+
+### Formula
+
+1. Each category starts at 100.
+2. Unique `findingKey` penalties subtract from category (capped by template max).
+3. Overall = weighted average using PRD weights.
+4. Apply PRD score caps.
+5. Clamp 0–100; grade via PRD thresholds.
+
+### Category weights (PRD §12.1)
+
+| Category              |      Weight |
+| --------------------- | ----------: |
+| Reliability           |          25 |
+| API Correctness       |          20 |
+| Security Hygiene      |          25 |
+| Agent Usability       |          15 |
+| Marketplace Readiness |          15 |
+| Payment Readiness     | 0 (Phase 7) |
+
+### Grade thresholds (PRD §12.2)
+
+|  Score | Grade |
+| -----: | ----- |
+| 90–100 | A     |
+|  80–89 | B     |
+|  70–79 | C     |
+|  50–69 | D     |
+|   0–49 | F     |
+
+### Caps (PRD §12.5)
+
+- Critical finding → max 49
+- ≥2 High → max 69
+- Unreachable → max 40
+- Invalid JSON expected → max 65
+- Secret leak → max 39
+
+### Duplicate / confidence
+
+- Same `findingKey` penalizes once.
+- Confidence is metadata only (not penalty scaling).
+
+## 11. Persistence
+
+Uses Phase 2 repositories: targets, audits (idempotent), runs, findings, reports. Completing audit + inserting children runs in a DB transaction **without** HTTP.
+
+## 12. Immutable Report
+
+`buildReportSnapshot` → `report-v1` Zod schema → `ReportPersistenceService.finalizeReport` (immutable).
+
+## 13. Idempotency
+
+`idempotencyKey` hashed; same key + fingerprint returns existing audit; conflict on fingerprint mismatch.
+
+## 14. Re-Audit
+
+New idempotency key → new audit row; previous completed audits unchanged; comparison service from Phase 2 still available.
+
+## 15. Security and Privacy
+
+- Bodies in-memory only.
+- Secret scanner returns types, not values; evidence redacted via Phase 2 guard.
+- External OpenAPI `$ref` not fetched.
+- No destructive methods.
+
+## 16. Fixtures
+
+| Name                  | Purpose                        |
+| --------------------- | ------------------------------ |
+| `healthy_json`        | Stable 2xx JSON                |
+| `invalid_json`        | JSON content-type, unparseable |
+| `secret_leak`         | Secret pattern finding + cap   |
+| `stack_trace`         | Debug/stack signal             |
+| `inconsistent_status` | Status variance                |
+| `unreachable`         | No successful sample           |
+
+## 17. Tests Added
+
+- Scoring unit tests (order independence, caps, grades).
+- Secret scan tests (positive/negative/bounded).
+- Fixture check + score determinism.
+- Architecture no-direct-network.
+- Orchestrator integration (Postgres + fixtures).
+- Phase 3 security suites retained.
+
+## 18. Exact Command Results
+
+| Command                  | Exit Code | Result                                                                      |
+| ------------------------ | --------: | --------------------------------------------------------------------------- |
+| `pnpm lint`              |         0 | Pass                                                                        |
+| `pnpm typecheck`         |         0 | Pass                                                                        |
+| `pnpm test`              |         0 | Pass (audit-engine **107** unit + skipped integration without env in turbo) |
+| `pnpm test:unit`         |         0 | Pass                                                                        |
+| `pnpm test:integration`  |         0 | Pass (orchestrator **3** with DATABASE_URL)                                 |
+| `pnpm test:security`     |         0 | Pass (Phase 3 suite)                                                        |
+| `pnpm test:architecture` |         0 | Pass                                                                        |
+| `pnpm test:engine`       |         0 | Pass                                                                        |
+| `pnpm test:public-copy`  |         0 | PASS                                                                        |
+| `pnpm format:check`      |         0 | Pass (after format)                                                         |
+| `pnpm build`             |         0 | Pass                                                                        |
+| `pnpm audit:fixture`     |         0 | Two runs per fixture deterministic                                          |
+
+## 19. Fixture Results
+
+| Fixture             | Score | Grade | Findings | Expected/Actual                             |
+| ------------------- | ----: | ----- | -------: | ------------------------------------------- |
+| healthy_json        |    99 | A     |        2 | High score, info/low only — **pass**        |
+| invalid_json        |    65 | D     |        4 | JSON/content-type findings + cap — **pass** |
+| secret_leak         |    39 | F     |        3 | Secret cap — **pass** (no raw secret)       |
+| stack_trace         |    69 | D     |        4 | Stack + 500 status — **pass**               |
+| inconsistent_status |    97 | A     |        4 | Status consistency finding — **pass**       |
+| unreachable         |    40 | F     |        2 | Unreachable cap — **pass**                  |
+
+## 20. Manual Validation Status
+
+**Pending product-owner manual review**
+
+Checklist for product owner:
+
+- [ ] Run `pnpm audit:fixture` and review JSON output
+- [ ] Confirm healthy fixture score is sensible
+- [ ] Confirm secret fixture never prints raw secrets
+- [ ] Confirm re-audit with new key creates new audit id
+- [ ] Confirm `/health` and `/ready` still green
+
+## 21. Database Verification
+
+- Migrations applied (`pnpm db:migrate`).
+- Integration tests insert audits/runs/findings/reports against Postgres.
+- Transaction rollback still covered by Phase 2 database suite.
+
+## 22. Regression Results
+
+| Layer                       | Result |
+| --------------------------- | ------ |
+| Phase 3 security tests      | Green  |
+| Phase 2 persistence         | Green  |
+| API health/ready foundation | Intact |
+| Public-copy                 | PASS   |
+
+## 23. Risk Register Changes
+
+Update residual risk: deterministic outbound path exists; public route still absent (SSRF residual until Phase 6+ uses engine only).
+
+## 24. Git Status
+
+| Item   | Value                                                |
+| ------ | ---------------------------------------------------- |
+| Commit | `feat: implement phase 4 deterministic audit engine` |
+| Remote | **None**                                             |
+| Push   | **Not performed**                                    |
+
+## 25. Known Issues
+
+- Security-header and request-id checks are limited by SafeHttpClient safe header subset (documented as limitations/info).
+- `payment_readiness` weight is 0 until Phase 7.
+- Live public sampling still depends on SafeHttpClient public-IP policy (fixtures used offline).
+
+## 26. Deviations from PRD
+
+- OpenAPI: passive in-sample detection only; full schema validation deferred when document not in primary body.
+- Listing AI checks deferred to Phase 5.
+- x402 checks deferred to Phase 7.
+- YAML OpenAPI not supported (JSON-only); limitation documented.
+
+## 27. Blockers and Uncertainties
+
+None blocking automated Phase 4 completion. Product-owner manual fixture review is required before recommending Phase 5.
+
+## 28. Remaining Work
+
+- Phase 5 DeepSeek enrichment (must not set score).
+- Wire public audit HTTP routes only after product review.
+- Ops metrics for block/score distributions.
+
+## 29. Recommended Next Phase
+
+**Do not start Phase 5 until product-owner completes manual fixture validation.**  
+After acceptance: **Phase 5 — DeepSeek enrichment** (constrained, non-scoring).

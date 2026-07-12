@@ -23,16 +23,26 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:unit": "vitest run",
-    "test:integration": "vitest run --passWithNoTests",
+    "test:integration": "vitest run integration.test",
     "test:security": "vitest run src/target-guard src/safe-http src/openapi src/logging",
-    "test:coverage": "vitest run --coverage"
+    "test:architecture": "vitest run src/architecture",
+    "test:engine": "vitest run src/engine src/scoring src/checks src/findings src/report src/sampling src/fixtures",
+    "test:coverage": "vitest run --coverage",
+    "audit:fixture": "tsx src/cli/audit-fixture.ts"
   },
   "devDependencies": {
     "@types/node": "^22.15.32",
     "@vitest/coverage-v8": "^3.2.4",
     "eslint": "^9.29.0",
+    "tsx": "^4.23.0",
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.34.1",
     "vitest": "^3.2.4"
+  },
+  "dependencies": {
+    "@agentlint/config": "workspace:*",
+    "@agentlint/database": "workspace:*",
+    "@agentlint/shared": "workspace:*",
+    "zod": "^3.25.76"
   }
 }

@@ -1,20 +1,20 @@
 /**
  * @agentlint/audit-engine
  *
- * Phase 3: Target Safety Guard + Safe HTTP foundation.
- * Deterministic checks and scoring arrive in Phase 4.
+ * Phase 4: Deterministic Audit Engine + Phase 3 Target Safety / Safe HTTP.
+ * AI enrichment (DeepSeek) and public audit routes are later phases.
  */
 
 export const AUDIT_ENGINE_PACKAGE = "@agentlint/audit-engine" as const;
-export const AUDIT_ENGINE_PHASE = 3 as const;
+export const AUDIT_ENGINE_PHASE = 4 as const;
 
 export type AuditEngineStatus = {
   packageName: typeof AUDIT_ENGINE_PACKAGE;
   phase: typeof AUDIT_ENGINE_PHASE;
   targetSafetyGuard: true;
   safeHttpClient: true;
-  deterministicChecks: false;
-  scoring: false;
+  deterministicChecks: true;
+  scoring: true;
   message: string;
 };
 
@@ -24,10 +24,10 @@ export function getAuditEngineStatus(): AuditEngineStatus {
     phase: AUDIT_ENGINE_PHASE,
     targetSafetyGuard: true,
     safeHttpClient: true,
-    deterministicChecks: false,
-    scoring: false,
+    deterministicChecks: true,
+    scoring: true,
     message:
-      "Target Safety Guard and Safe HTTP client are available. Deterministic checks and scoring are not implemented yet (Phase 4).",
+      "Target Safety Guard, Safe HTTP client, deterministic checks, and scoring are available. AI enrichment and public audit routes are not implemented yet.",
   };
 }
 
@@ -58,3 +58,29 @@ export {
   sanitizeHeaderValue,
   buildSafeGuardLogMeta,
 } from "./logging/sanitize.js";
+
+export { ENGINE_VERSION, SCORE_VERSION, MAX_SAMPLE_REQUESTS } from "./engine/versions.js";
+export { runDeterministicAudit } from "./engine/run-deterministic-audit.js";
+export { AuditOrchestrator } from "./engine/audit-orchestrator.js";
+export type {
+  DeterministicAuditRequest,
+  DeterministicAuditResult,
+  AuditRunMetadata,
+} from "./engine/audit-result.js";
+export {
+  deterministicAuditRequestSchema,
+  deterministicAuditResultSchema,
+} from "./engine/audit-result.js";
+export { scoreAudit } from "./scoring/scoring-engine.js";
+export { gradeFromScore } from "./scoring/grade.js";
+export { listDeterministicChecks, getCheckById } from "./checks/index.js";
+export type {
+  DeterministicCheckDefinition,
+  AuditCheckContext,
+  CheckResult,
+} from "./checks/types.js";
+export { buildFinding } from "./findings/finding-builder.js";
+export { buildStableFindingKey } from "./findings/stable-key.js";
+export { FINDING_CATALOG } from "./findings/catalog.js";
+export { buildReportSnapshot } from "./report/build-report-snapshot.js";
+export { FIXTURE_NAMES, getFixtureSamples } from "./fixtures/deterministic-fixtures.js";
