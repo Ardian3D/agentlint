@@ -24,6 +24,7 @@
     "test:engine": "pnpm --filter @agentlint/audit-engine test:engine",
     "test:ai": "pnpm --filter @agentlint/ai-enrichment test:ai",
     "ai:fixture": "pnpm --filter @agentlint/ai-enrichment ai:fixture",
+    "ai:review": "pnpm --filter @agentlint/ai-enrichment ai:review",
     "ai:smoke": "pnpm --filter @agentlint/ai-enrichment ai:smoke",
     "audit:fixture": "pnpm --filter @agentlint/audit-engine audit:fixture",
     "build": "turbo run build",

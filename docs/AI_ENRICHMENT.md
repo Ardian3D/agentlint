@@ -39,7 +39,7 @@ packages/ai-enrichment/src/
   provider/      DeepSeek adapter, mock provider, parser
   service/       orchestrator, config, output validation
   fixtures/      Phase 4 report snapshots for offline runs
-  cli/           ai:fixture (offline), ai:smoke (optional live)
+  cli/           ai:fixture, ai:review (offline), ai:smoke (optional live)
 ```
 
 ---
@@ -171,6 +171,17 @@ type AiEnrichmentOutput = {
 ```
 
 Strict Zod schema (`aiValidatedOutputSchema` in `@agentlint/shared`). Unknown top-level fields rejected. Empty output rejected.
+
+### Zero-findings policy (`ai-enrichment-v1`)
+
+| Rule                                         | Policy                                                                              |
+| -------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Empty `topPriorities` / `implementationPlan` | **Rejected** (schema `.min(1)`)                                                     |
+| Deterministic report has zero findings       | Use sentinel `findingKey: "none"` (and plan `findingKeys: ["none"]`)                |
+| Invented keys when findings empty            | Rejected (`AI_UNKNOWN_FINDING_KEY`)                                                 |
+| Allow empty priorities without versioning    | **Not allowed** — would be a breaking contract change; require a new schema version |
+
+Mock provider, validator, and docs all follow this policy. Do not silently change min length without bumping `schemaVersion`.
 
 ---
 
@@ -337,6 +348,24 @@ pnpm ai:fixture
 
 Offline mock provider; no API key; no internet. Covers healthy/invalid/secret/stack/injection reports plus provider failure modes (timeout, 429→success, malformed, hallucinated key, forbidden score, oversized, empty).
 
+### Manual review narrative output
+
+```bash
+pnpm ai:review
+# Optional archive (PowerShell):
+pnpm ai:review | Tee-Object -FilePath reports/ai-review-output.json
+```
+
+- Offline only (mock provider + same Phase 5 sanitize/validate pipeline as production fixtures).
+- No `DEEPSEEK_API_KEY`, no internet.
+- Prints **pretty JSON** with validated narrative fields only:
+  - `executiveSummary`, `topPriorities`, `strengths`, `implementationPlan`, `limitationsNote`
+  - plus deterministic score/grade, input findingKeys, schemaValid, scoreUnchanged, gradeUnchanged
+- Does **not** print system prompt, raw audit input, raw provider body, headers, API keys, DB URLs, or secrets.
+- Review runner is internal (`fixtures/run-ai-review.ts`, `cli/ai-review.ts`) — **not** exported from package root; no public HTTP route.
+
+Required review fixtures: `healthy_report`, `invalid_json_report`, `secret_finding_report`, `stack_trace_report`, `prompt_injection_text`.
+
 ---
 
 ## 18. Testing
@@ -345,6 +374,7 @@ Offline mock provider; no API key; no internet. Covers healthy/invalid/secret/st
 pnpm test:ai
 pnpm test:architecture   # includes AI isolation + audit-engine isolation
 pnpm ai:fixture
+pnpm ai:review
 ```
 
 Optional live smoke (cost may apply; not part of acceptance):
@@ -358,6 +388,8 @@ pnpm ai:smoke   # requires AI_ENRICHMENT_ENABLED=true and DEEPSEEK_API_KEY
 ## 19. Manual validation
 
 See `docs/internal/PHASE_5_MANUAL_TEST.md`. Product-owner review is required before treating Phase 5 as fully accepted for Phase 6 start.
+
+Use `pnpm ai:review` to read full narrative text (not only fixture metadata).
 
 ---
 

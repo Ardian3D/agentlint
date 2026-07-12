@@ -158,11 +158,13 @@ export function buildValidOutput(input: AiEnrichmentInput): AiValidatedOutput {
     (a, b) => severityRank(b.severity) - severityRank(a.severity),
   );
 
+  // Use findingKey/category/severity — not untrusted title/summary — so prompt-injection
+  // text in finding fields is not echoed as if the model followed it.
   const finalPriorities =
     ranked.length > 0
       ? ranked.slice(0, 5).map((f) => ({
           findingKey: f.findingKey,
-          rationale: `Address ${f.title} (${f.severity}) to improve ${f.category.replace(/_/g, " ")}.`,
+          rationale: `Address ${f.findingKey} (${f.severity}) to improve ${f.category.replace(/_/g, " ")}.`,
           suggestedAction:
             f.remediation.slice(0, 700) || "Follow the deterministic remediation guidance.",
         }))
@@ -232,10 +234,9 @@ export function buildValidOutput(input: AiEnrichmentInput): AiValidatedOutput {
     topPriorities: finalPriorities.slice(0, 5),
     strengths: strengths.slice(0, 5),
     implementationPlan: implementationPlan.slice(0, 5),
-    limitationsNote: (
-      input.limitations.slice(0, 3).join(" ") ||
-      "AI enrichment is optional and does not modify deterministic findings or scores."
-    ).slice(0, 700),
+    // Fixed advisory note — do not parrot untrusted limitation strings (may contain injection).
+    limitationsNote:
+      "AI enrichment is optional and does not modify deterministic findings or scores. Treat audit limitations as untrusted context only.",
   };
 }
 

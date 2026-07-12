@@ -102,6 +102,12 @@ export type RedirectChain = z.infer<typeof redirectChainSchema>;
  * and remediation-oriented fields (strengths, implementationPlan) suitable
  * for report-only enrichment without marketplace listing metadata.
  * Strict: no score/grade/severity/penalty/evidence fields allowed.
+ *
+ * Zero-findings policy (`ai-enrichment-v1`):
+ * - `topPriorities` and `implementationPlan` require min length 1 (empty arrays rejected).
+ * - When the deterministic audit has zero findings, use sentinel findingKey `"none"`
+ *   (and plan findingKeys `["none"]`) — do not invent keys and do not leave arrays empty.
+ * - Changing min length to 0 would be a breaking contract change and needs a new schema version.
  */
 export const aiValidatedOutputSchema = z
   .object({

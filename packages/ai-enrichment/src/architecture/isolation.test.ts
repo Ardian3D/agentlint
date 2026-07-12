@@ -34,6 +34,7 @@ describe("AI package isolation", () => {
   it("does not export mock provider, fixture runner, or in-memory report path from package root", () => {
     expect(publicApi).not.toHaveProperty("createMockProvider");
     expect(publicApi).not.toHaveProperty("runAllAiFixtures");
+    expect(publicApi).not.toHaveProperty("runAiReview");
     expect(publicApi).not.toHaveProperty("PHASE4_FIXTURE_REPORTS");
     expect(publicApi).not.toHaveProperty("enrichInMemory");
     expect(publicApi).not.toHaveProperty("createDeepSeekClientForTests");

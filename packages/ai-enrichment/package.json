@@ -29,6 +29,7 @@
     "test:ai": "vitest run",
     "test:architecture": "vitest run src/architecture",
     "ai:fixture": "tsx src/cli/ai-fixture.ts",
+    "ai:review": "tsx src/cli/ai-review.ts",
     "ai:smoke": "tsx src/cli/ai-smoke.ts"
   },
   "dependencies": {

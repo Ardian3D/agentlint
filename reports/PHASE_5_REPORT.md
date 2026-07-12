@@ -507,6 +507,8 @@ All deterministic = true.
 
 Product-owner manual review remains **pending** (`docs/internal/PHASE_5_MANUAL_TEST.md`).
 
+Use `pnpm ai:review` for full narrative output (see §34).
+
 ## 30. Known Issues
 
 - Live DeepSeek smoke is optional and not acceptance-gated.
@@ -538,3 +540,54 @@ Product-owner manual review remains **pending** (`docs/internal/PHASE_5_MANUAL_T
 **Do not start Phase 6 until product-owner manual AI fixture review is complete.**
 
 After manual acceptance: Phase 6 Web Product and Public Reports (read-time composition only; keep non-scoring invariants).
+
+## 34. Phase 5 Manual Review Output Patch
+
+**Date:** 2026-07-13  
+**Scope only:** offline product-owner narrative review (`pnpm ai:review`).  
+**Not changed:** scoring, provider production logic, database schema, AI contract fields, retry, deadline, claim lease, production enrichment behavior.  
+**Not started:** Phase 6 / public UI / public API / x402 / blockchain.
+
+### Problem
+
+`pnpm ai:fixture` prints metadata only (`status`, `priorities` count, flags). Product owners could not read `executiveSummary`, `topPriorities`, `strengths`, `implementationPlan`, or `limitationsNote`.
+
+### Solution
+
+| Item         | Detail                                                                                                |
+| ------------ | ----------------------------------------------------------------------------------------------------- |
+| Command      | `pnpm ai:review` → `@agentlint/ai-enrichment` `ai:review`                                             |
+| Runner       | Internal `fixtures/run-ai-review.ts` + `cli/ai-review.ts`                                             |
+| Package root | **Not exported** (`runAiReview` absent from public API)                                               |
+| Network      | Offline mock provider only; no `DEEPSEEK_API_KEY`                                                     |
+| Pipeline     | Same `prepareAiProviderInput` + `validateEnrichmentOutput` as fixtures                                |
+| Output       | Pretty JSON (`JSON.stringify(doc, null, 2)`) for Tee-Object                                           |
+| Fixtures     | healthy_report, invalid_json_report, secret_finding_report, stack_trace_report, prompt_injection_text |
+| Redaction    | No system prompt, raw audit input, raw body, headers, keys, DB URLs, secrets                          |
+| Tests        | `run-ai-review.test.ts` asserts no forbidden secret/injection substrings                              |
+
+### Zero-findings policy (documented consistently)
+
+`ai-enrichment-v1` requires `topPriorities` / `implementationPlan` **min length 1**. Empty arrays are rejected. When the deterministic report has **zero findings**, use sentinel `findingKey: "none"` (and plan `["none"]`). Invented keys rejected. Allowing empty priorities would be a **breaking** contract change and requires a new `schemaVersion`. Schema comment, validator, mock provider, docs, and this report agree.
+
+### Mock narrative hygiene (offline only)
+
+Mock provider rationale uses `findingKey` (not untrusted title) so prompt-injection fixture text is not echoed as followed instructions in review output. Production DeepSeek adapter unchanged.
+
+### Commands (this patch)
+
+| Command                  | Expected                          |
+| ------------------------ | --------------------------------- |
+| `pnpm lint`              | 0                                 |
+| `pnpm typecheck`         | 0                                 |
+| `pnpm test:ai`           | 0                                 |
+| `pnpm test:architecture` | 0                                 |
+| `pnpm test:public-copy`  | 0                                 |
+| `pnpm format:check`      | 0                                 |
+| `pnpm build`             | 0                                 |
+| `pnpm ai:fixture`        | 0                                 |
+| `pnpm ai:review`         | 0, pretty JSON, `allPassed: true` |
+
+### Commit
+
+Local only: `chore: add phase 5 manual ai review output` (no remote, no push).
