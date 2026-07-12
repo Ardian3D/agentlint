@@ -2,22 +2,22 @@
 
 ## 1. Phase Status
 
-| Field                   | Value                                                                                          |
-| ----------------------- | ---------------------------------------------------------------------------------------------- |
-| **Status**              | **Completed** (automated validation green; product-owner manual AI fixture review **pending**) |
-| **Date**                | 2026-07-12                                                                                     |
-| **Starting SHA**        | `78f8d478a53657091de6e486fc7299305276fe5f` (`fix: calibrate inconsistent response scoring`)    |
-| **Ending SHA**          | `4f1f9e89f606b849bfeb767c152ee501047aeb2e` (`fix: close phase 5 ai enrichment gaps`)           |
-| **Feature SHA**         | `504d39d1405298765c746b61286bfed4926be8a8` (initial Phase 5 feature)                           |
-| **Prior closure SHA**   | `39851f1610ea2573bb4982d47840373a529caf4f` (DB report load + claim lease)                      |
-| **Prior docs SHA**      | `ea4564df0993dd22c5fea96cf625ed77e4b6565b` (pre-gap-closure docs)                              |
-| **AI schema versions**  | input `ai-input-v1`, output `ai-enrichment-v1`                                                 |
-| **Provider**            | DeepSeek (OpenAI-compatible chat completions), isolated adapter                                |
-| **Model configuration** | `DEEPSEEK_MODEL` default `deepseek-v4-flash` (env-validated; not hard-coded into scoring)      |
-| **PRD version**         | v1.1                                                                                           |
-| **Local branch**        | `master`                                                                                       |
-| **Package**             | `@agentlint/ai-enrichment`                                                                     |
-| **Closure migrations**  | `0001_ai_enrichment_lease`, `0002_ai_enrichment_attempt_updated`                               |
+| Field                   | Value                                                                                                           |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **Status**              | **Completed and accepted** (automated validation green; product-owner manual AI review **accepted** 2026-07-13) |
+| **Date**                | 2026-07-12 (sign-off 2026-07-13)                                                                                |
+| **Starting SHA**        | `78f8d478a53657091de6e486fc7299305276fe5f` (`fix: calibrate inconsistent response scoring`)                     |
+| **Ending SHA**          | `4f1f9e89f606b849bfeb767c152ee501047aeb2e` (`fix: close phase 5 ai enrichment gaps`)                            |
+| **Feature SHA**         | `504d39d1405298765c746b61286bfed4926be8a8` (initial Phase 5 feature)                                            |
+| **Prior closure SHA**   | `39851f1610ea2573bb4982d47840373a529caf4f` (DB report load + claim lease)                                       |
+| **Prior docs SHA**      | `ea4564df0993dd22c5fea96cf625ed77e4b6565b` (pre-gap-closure docs)                                               |
+| **AI schema versions**  | input `ai-input-v1`, output `ai-enrichment-v1`                                                                  |
+| **Provider**            | DeepSeek (OpenAI-compatible chat completions), isolated adapter                                                 |
+| **Model configuration** | `DEEPSEEK_MODEL` default `deepseek-v4-flash` (env-validated; not hard-coded into scoring)                       |
+| **PRD version**         | v1.1                                                                                                            |
+| **Local branch**        | `master`                                                                                                        |
+| **Package**             | `@agentlint/ai-enrichment`                                                                                      |
+| **Closure migrations**  | `0001_ai_enrichment_lease`, `0002_ai_enrichment_attempt_updated`                                                |
 
 ## 2. Objective
 
@@ -505,17 +505,17 @@ All deterministic = true.
 
 ### 29.11 Manual review
 
-Product-owner manual review remains **pending** (`docs/internal/PHASE_5_MANUAL_TEST.md`).
+Product-owner manual review **accepted** on **2026-07-13** (see §35 and `docs/internal/PHASE_5_MANUAL_TEST.md`).
 
-Use `pnpm ai:review` for full narrative output (see §34).
+Review path: offline `pnpm ai:review` (mock provider only). Live DeepSeek smoke was **not** part of acceptance and was **not** claimed.
 
 ## 30. Known Issues
 
-- Live DeepSeek smoke is optional and not acceptance-gated.
+- Live DeepSeek smoke is optional and not acceptance-gated (not run for Phase 5 sign-off).
 - `estimated_cost_usd` always null until reliable pricing config is wired.
 - AI enrichment is a library/service only; no public HTTP orchestration yet (by design for Phase 5).
-- Product-owner manual review still pending (`docs/internal/PHASE_5_MANUAL_TEST.md`).
 - DB enum lacks `running`; pending doubles as in-progress (documented).
+- Non-blocking Phase 6 UX notes from sign-off: present `info` findings as optional improvements; prefer “affected endpoint” over always saying “health endpoint”; hide/simplify internal terms (`findingKey`, prompt-injection mechanics) on public UI.
 
 ## 30. Deviations from PRD
 
@@ -525,21 +525,20 @@ Use `pnpm ai:review` for full narrative output (see §34).
 
 ## 31. Blockers and Uncertainties
 
-- Product-owner must still review AI fixture language quality and priority usefulness before treating Phase 5 as fully accepted for Phase 6 start.
-- Live provider behavior under real DeepSeek outages not exercised in CI (by design).
+- **No Phase 5 blockers remaining.** Product-owner offline AI review accepted 2026-07-13.
+- Live provider behavior under real DeepSeek outages not exercised in CI (by design; not an acceptance gate).
 
 ## 32. Remaining Work
 
-- Product-owner manual checklist (`docs/internal/PHASE_5_MANUAL_TEST.md`).
-- Phase 6: public report UI read-time merge of deterministic snapshot + optional AI enrichment.
-- Phase 7: x402 / payment (out of scope).
+- Phase 6: public report UI read-time merge of deterministic snapshot + optional AI enrichment (apply non-blocking UX notes from §35).
+- Phase 7: x402 / payment (out of scope for Phase 5).
 - Wire live AI into public audit orchestration when public routes exist (not Phase 5).
 
 ## 33. Recommended Next Phase
 
-**Do not start Phase 6 until product-owner manual AI fixture review is complete.**
+**Phase 6 — Web Product and Public Reports** (read-time composition of immutable deterministic snapshot + optional AI enrichment; keep non-scoring invariants).
 
-After manual acceptance: Phase 6 Web Product and Public Reports (read-time composition only; keep non-scoring invariants).
+Phase 5 is fully accepted for Phase 6 start. This documentation patch does **not** implement Phase 6.
 
 ## 34. Phase 5 Manual Review Output Patch
 
@@ -591,3 +590,38 @@ Mock provider rationale uses `findingKey` (not untrusted title) so prompt-inject
 ### Commit
 
 Local only: `23be4bb149c082fbfc3993eccb3e2590efa08927` `chore: add phase 5 manual ai review output` (no remote, no push).
+
+## 35. Product-Owner Manual Sign-Off (2026-07-13)
+
+| Field                   | Value                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------- |
+| **Status**              | **ACCEPT**                                                                                  |
+| **Date**                | 2026-07-13                                                                                  |
+| **Review method**       | Offline only — `pnpm ai:review` with **mock provider** (no internet, no `DEEPSEEK_API_KEY`) |
+| **Live DeepSeek smoke** | **Not performed**; not required for acceptance                                              |
+| **Checklist**           | `docs/internal/PHASE_5_MANUAL_TEST.md`                                                      |
+
+### Acceptance results
+
+| Check                          | Result     |
+| ------------------------------ | ---------- |
+| AI review command              | PASS       |
+| Secret scan                    | PASS       |
+| Healthy summary                | PASS       |
+| Invalid JSON priorities        | PASS       |
+| Secret priority/remediation    | PASS       |
+| Stack trace remediation        | PASS       |
+| Prompt injection ignored       | PASS       |
+| All finding keys valid         | PASS       |
+| Score unchanged                | PASS       |
+| Grade unchanged                | PASS       |
+| Implementation plan actionable | PASS       |
+| **Overall**                    | **ACCEPT** |
+
+### Non-blocking UX notes for Phase 6 (do not block Phase 5)
+
+1. Findings with severity `info` should appear as **optional improvements**, not urgent priorities.
+2. Prefer copy like **“affected endpoint”** instead of always saying **“health endpoint”**.
+3. On public UI, hide or simplify internal terms such as **`findingKey`** and **prompt-injection mechanics**.
+
+These notes do not change Phase 5 AI contract, scoring, or offline mock behavior; they guide Phase 6 presentation only.

@@ -1,7 +1,7 @@
 ﻿# AgentLint Risk Register
 
-- **Version:** 1.5 (Phase 5 Constrained DeepSeek Enrichment)
-- **Date:** 2026-07-12 (updated Phase 5 AI enrichment)
+- **Version:** 1.6 (Phase 5 product-owner AI review accepted; Phase 6 UX notes)
+- **Date:** 2026-07-13 (Phase 5 manual AI sign-off)
 - **Source:** PRD v1.1 §39 expanded for Phase 0 operations
 - **Owner model:** Component-level until a named operator is assigned
 
@@ -227,6 +227,18 @@ Probability and impact use: **Low | Medium | High | Critical**.
 | **Detection**   | Design review in Phase 6.                                                                                                                                   |
 | **Owner**       | web UI (Phase 6)                                                                                                                                            |
 
+## R-019b Public AI narrative UX confusion (Phase 6 presentation)
+
+| Field              | Detail                                                                                                                                                                                                                         |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Description**    | Offline Phase 5 AI narrative is accepted, but public report UI may still present `info` findings as urgent priorities, overuse “health endpoint” wording, or expose internal terms (`findingKey`, prompt-injection mechanics). |
+| **Probability**    | Medium                                                                                                                                                                                                                         |
+| **Impact**         | Low–Medium (trust/clarity; non-scoring)                                                                                                                                                                                        |
+| **Mitigation**     | Phase 6 UI copy: treat severity `info` as optional improvements; prefer “affected endpoint”; hide/simplify internal IDs and security-test jargon for visitors. Does not change Phase 5 AI contract.                            |
+| **Detection**      | Product-owner Phase 6 UI review; public-copy scanner for forbidden internal marketing claims.                                                                                                                                  |
+| **Owner**          | web UI (Phase 6)                                                                                                                                                                                                               |
+| **Phase 5 status** | Non-blocking residual from product-owner sign-off 2026-07-13 (offline mock review accepted).                                                                                                                                   |
+
 ## R-020 Deadline risk
 
 | Field           | Detail                                                                                                                                      |
@@ -328,14 +340,15 @@ Probability and impact use: **Low | Medium | High | Critical**.
 
 ## R-028 Sensitive target data sent to DeepSeek
 
-| Field           | Detail                                                                                                                                                                                                               |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Description** | Full response bodies, secrets, payment payloads, or PII from targets could be included in AI enrichment prompts.                                                                                                     |
-| **Probability** | Medium                                                                                                                                                                                                               |
-| **Impact**      | High                                                                                                                                                                                                                 |
-| **Mitigation**  | **Phase 5 implemented:** sanitized AI input (no raw bodies/headers); evidence type labels only; `looksSensitive` + `assertAiPayloadContainsNoSecrets`; no raw prompt persistence; no payment/env secrets in payload. |
-| **Detection**   | Unit tests on context builder; cost/token metrics; manual review of prompt fixtures.                                                                                                                                 |
-| **Owner**       | `packages/ai`                                                                                                                                                                                                        |
+| Field              | Detail                                                                                                                                                                                                               |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description**    | Full response bodies, secrets, payment payloads, or PII from targets could be included in AI enrichment prompts.                                                                                                     |
+| **Probability**    | Medium                                                                                                                                                                                                               |
+| **Impact**         | High                                                                                                                                                                                                                 |
+| **Mitigation**     | **Phase 5 implemented:** sanitized AI input (no raw bodies/headers); evidence type labels only; `looksSensitive` + `assertAiPayloadContainsNoSecrets`; no raw prompt persistence; no payment/env secrets in payload. |
+| **Detection**      | Unit tests on context builder; cost/token metrics; offline `pnpm ai:review` secret scan (product-owner accepted 2026-07-13).                                                                                         |
+| **Owner**          | `@agentlint/ai-enrichment`                                                                                                                                                                                           |
+| **Phase 5 status** | Mitigated for offline/library path; public report composition remains Phase 6.                                                                                                                                       |
 
 ## R-029 ReDoS in secret and leakage detection regex
 
