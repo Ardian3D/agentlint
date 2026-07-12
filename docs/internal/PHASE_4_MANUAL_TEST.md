@@ -9,11 +9,22 @@ docker compose up -d
 pnpm db:migrate
 ```
 
+Ensure repository-root `.env` exists (from `.env.example`) with at least:
+
+- `DATABASE_URL`
+- `PERSISTENCE_HASH_SECRET`
+
 ## Automated fixtures (required)
 
 ```bash
 pnpm audit:fixture
 ```
+
+The fixture CLI loads the **repository-root** `.env` via `loadRootEnvFile()` before reading
+`DATABASE_URL` / `PERSISTENCE_HASH_SECRET`. It works when run from monorepo root or from
+`packages/audit-engine` (pnpm filter cwd). Hosting/shell environment variables still take
+priority over `.env`. There is no hard-coded `DATABASE_URL` fallback; missing required vars
+fail closed with a clear error (secrets are never printed).
 
 Expect:
 

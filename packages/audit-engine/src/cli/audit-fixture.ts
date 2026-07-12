@@ -1,25 +1,14 @@
 /**
  * Internal fixture runner for Phase 4 verification.
  * Usage: pnpm audit:fixture [fixtureName]
+ *
+ * Loads repository-root `.env` before reading DATABASE_URL / PERSISTENCE_HASH_SECRET
+ * so the command works from monorepo root or packages/audit-engine (pnpm filter cwd).
  */
 import { createDatabaseClientFromEnv } from "@agentlint/database";
-import { assertPersistenceHashSecret } from "@agentlint/config";
 import { runDeterministicFixtureAudit } from "../fixtures/run-fixture-audit.js";
 import { FIXTURE_NAMES, type FixtureName } from "../fixtures/deterministic-fixtures.js";
-
-function loadEnv(): { DATABASE_URL: string; PERSISTENCE_HASH_SECRET: string } {
-  const DATABASE_URL = process.env.DATABASE_URL;
-  if (!DATABASE_URL) {
-    throw new Error("DATABASE_URL is required for audit:fixture");
-  }
-  const rawSecret =
-    process.env.PERSISTENCE_HASH_SECRET ?? "dev-only-persistence-hash-secret-32chars!!";
-  const { secret } = assertPersistenceHashSecret(
-    rawSecret,
-    (process.env.NODE_ENV as "development" | "test" | "production") ?? "development",
-  );
-  return { DATABASE_URL, PERSISTENCE_HASH_SECRET: secret };
-}
+import { loadFixtureCliEnv } from "./load-fixture-cli-env.js";
 
 async function runOne(fixture: FixtureName, secret: string, dbUrl: string) {
   const client = createDatabaseClientFromEnv({
@@ -41,7 +30,7 @@ async function runOne(fixture: FixtureName, secret: string, dbUrl: string) {
 }
 
 async function main() {
-  const env = loadEnv();
+  const env = loadFixtureCliEnv();
   const arg = process.argv[2];
   const fixtures: FixtureName[] = arg ? [arg as FixtureName] : [...FIXTURE_NAMES];
 

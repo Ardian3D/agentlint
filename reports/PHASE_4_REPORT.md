@@ -353,3 +353,81 @@ No coercion of `timed_out` → `rejected`.
 - No git remote / no push.
 - Phase 5 not started.
 - Manual product-owner review remains pending (`docs/internal/PHASE_4_MANUAL_TEST.md`).
+
+---
+
+# Phase 4 Manual Testing Environment Fix
+
+## Status
+
+| Field       | Value                                        |
+| ----------- | -------------------------------------------- |
+| **Status**  | **Completed**                                |
+| **Date**    | 2026-07-12                                   |
+| **Commit**  | `fix: load root environment for fixture CLI` |
+| **Phase 5** | **Not started**                              |
+| **Remote**  | **None** (local commit only; no push)        |
+
+## Problem (product-owner manual testing)
+
+`pnpm audit:fixture` failed with:
+
+```text
+DATABASE_URL is required for audit:fixture
+```
+
+even though the repository-root `.env` was present.
+
+### Root cause
+
+1. Script runs via `tsx src/cli/audit-fixture.ts` (plain tsx does not auto-load `.env`).
+2. `pnpm --filter` can run the package script with cwd = `packages/audit-engine`.
+3. CLI read `process.env.DATABASE_URL` / secrets **before** loading root `.env`.
+
+## Fix
+
+- Call existing `loadRootEnvFile()` from `@agentlint/config` **before** reading env vars.
+- Resolve `DATABASE_URL` via `requireDatabaseUrl(..., { context: "audit:fixture" })` (fail closed, no hard-coded URL).
+- Require `PERSISTENCE_HASH_SECRET` explicitly (removed previous hard-coded secret fallback).
+- Hosting/shell `process.env` still wins over `.env` (default `loadRootEnvFile` behavior).
+- Errors never print `DATABASE_URL` or secret values.
+- Works from monorepo root and from `packages/audit-engine`.
+
+### Files
+
+| Path                                                         | Change                                                          |
+| ------------------------------------------------------------ | --------------------------------------------------------------- |
+| `packages/audit-engine/src/cli/load-fixture-cli-env.ts`      | New helper: load root env + fail-closed required vars           |
+| `packages/audit-engine/src/cli/audit-fixture.ts`             | Use `loadFixtureCliEnv()` before DB work                        |
+| `packages/audit-engine/src/cli/load-fixture-cli-env.test.ts` | Unit tests for discovery, priority, fail-closed, no secret leak |
+| `docs/internal/PHASE_4_MANUAL_TEST.md`                       | Document root `.env` loading for fixture CLI                    |
+
+## Tests covered
+
+- Root `.env` found when cwd/startDir is under `packages/audit-engine`.
+- Existing `process.env` is not overwritten by `.env`.
+- Missing `DATABASE_URL` fails closed with clear error.
+- Missing / empty `PERSISTENCE_HASH_SECRET` fails closed.
+- Secret and connection-string values do not appear in error messages.
+- No hard-coded `DATABASE_URL` fallback.
+
+## Non-goals (unchanged)
+
+- Audit scoring, fixture result semantics, database schema, network policy.
+- No public fixture endpoint.
+- Phase 5 not started.
+
+## Validation (re-run after fix)
+
+| Command                  | Expected                                 |
+| ------------------------ | ---------------------------------------- |
+| `pnpm lint`              | Pass                                     |
+| `pnpm typecheck`         | Pass                                     |
+| `pnpm test`              | Pass                                     |
+| `pnpm test:engine`       | Pass                                     |
+| `pnpm test:architecture` | Pass                                     |
+| `pnpm test:security`     | Pass                                     |
+| `pnpm test:public-copy`  | Pass                                     |
+| `pnpm format:check`      | Pass                                     |
+| `pnpm build`             | Pass                                     |
+| `pnpm audit:fixture`     | Pass (from root; deterministic fixtures) |
