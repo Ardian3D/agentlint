@@ -574,20 +574,20 @@ After manual acceptance: Phase 6 Web Product and Public Reports (read-time compo
 
 Mock provider rationale uses `findingKey` (not untrusted title) so prompt-injection fixture text is not echoed as followed instructions in review output. Production DeepSeek adapter unchanged.
 
-### Commands (this patch)
+### Commands (this patch) — exact results 2026-07-13
 
-| Command                  | Expected                          |
-| ------------------------ | --------------------------------- |
-| `pnpm lint`              | 0                                 |
-| `pnpm typecheck`         | 0                                 |
-| `pnpm test:ai`           | 0                                 |
-| `pnpm test:architecture` | 0                                 |
-| `pnpm test:public-copy`  | 0                                 |
-| `pnpm format:check`      | 0                                 |
-| `pnpm build`             | 0                                 |
-| `pnpm ai:fixture`        | 0                                 |
-| `pnpm ai:review`         | 0, pretty JSON, `allPassed: true` |
+| Command                  | Exit | Notes                                    |
+| ------------------------ | ---- | ---------------------------------------- |
+| `pnpm lint`              | 0    | 13/13 turbo tasks                        |
+| `pnpm typecheck`         | 0    | 13/13 turbo tasks                        |
+| `pnpm test:ai`           | 0    | **100 tests** (includes `run-ai-review`) |
+| `pnpm test:architecture` | 0    | engine 9 + AI isolation 7                |
+| `pnpm test:public-copy`  | 0    | PASS                                     |
+| `pnpm format:check`      | 0    | Prettier clean                           |
+| `pnpm build`             | 0    | 8/8 packages                             |
+| `pnpm ai:fixture`        | 0    | 16 fixtures ok                           |
+| `pnpm ai:review`         | 0    | pretty JSON, 5 cases, `allPassed: true`  |
 
 ### Commit
 
-Local only: `chore: add phase 5 manual ai review output` (no remote, no push).
+Local only: `23be4bb149c082fbfc3993eccb3e2590efa08927` `chore: add phase 5 manual ai review output` (no remote, no push).
