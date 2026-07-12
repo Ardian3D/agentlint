@@ -7,7 +7,7 @@
 | **Status**         | **Completed** (automated validation green; product-owner manual review pending) |
 | **Date**           | 2026-07-12                                                                      |
 | **Starting SHA**   | `f9a99d92958d672b75ed115c57542c99c59176c4`                                      |
-| **Ending SHA**     | (filled after commit)                                                           |
+| **Ending SHA**     | `b97b675d2ff01dd07565263917a7907d1814ebc8`                                      |
 | **Engine version** | `audit-engine-v1`                                                               |
 | **Score version**  | `score-v1`                                                                      |
 | **PRD version**    | v1.1                                                                            |
