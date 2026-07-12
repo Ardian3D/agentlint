@@ -7,7 +7,7 @@
 | **Status**              | **Completed** (automated validation green; product-owner manual AI fixture review **pending**) |
 | **Date**                | 2026-07-12                                                                                     |
 | **Starting SHA**        | `78f8d478a53657091de6e486fc7299305276fe5f` (`fix: calibrate inconsistent response scoring`)    |
-| **Ending SHA**          | `4b13c2490081813cc66dc8734a551d14fa54c650`                                                     |
+| **Ending SHA**          | `504d39d1405298765c746b61286bfed4926be8a8` (feature commit; docs SHA follow-up may trail)      |
 | **AI schema versions**  | input `ai-input-v1`, output `ai-enrichment-v1`                                                 |
 | **Provider**            | DeepSeek (OpenAI-compatible chat completions), isolated adapter                                |
 | **Model configuration** | `DEEPSEEK_MODEL` default `deepseek-v4-flash` (env-validated; not hard-coded into scoring)      |
