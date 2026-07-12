@@ -11,7 +11,11 @@ import { createHealthRouter } from "./routes/health.js";
 import { createReadyRouter } from "./routes/ready.js";
 import { createAuditsRouter } from "./routes/audits.js";
 import { createReportsRouter } from "./routes/reports.js";
-import { RateLimiter } from "./services/rate-limit.js";
+import {
+  RateLimiter,
+  type RateLimitConstants,
+  DEFAULT_RATE_LIMITS,
+} from "./services/rate-limit.js";
 import { AuditJobQueue } from "./services/audit-job-queue.js";
 import { PublicAuditApplicationService } from "./services/public-audit-application.js";
 import { DomainError, DomainErrorCode } from "@agentlint/shared";
@@ -28,6 +32,11 @@ export type CreateAppOptions = {
   startWorker?: boolean;
   trustProxy?: boolean;
   aiEnabled?: boolean;
+  /**
+   * Optional rate-limit constants (tests may raise limits to avoid cross-run Redis residue).
+   * Production always uses DEFAULT_RATE_LIMITS.
+   */
+  rateLimits?: RateLimitConstants;
 };
 
 export type AppWithServices = Express & {
@@ -85,6 +94,7 @@ export function createApp(options: CreateAppOptions): AppWithServices {
   });
 
   const rateLimiter = new RateLimiter(redis, env.PERSISTENCE_HASH_SECRET, logger, true);
+  const rateLimits = options.rateLimits ?? DEFAULT_RATE_LIMITS;
   const jobQueue =
     options.jobQueue ??
     new AuditJobQueue({
@@ -107,6 +117,7 @@ export function createApp(options: CreateAppOptions): AppWithServices {
     jobQueue,
     trustProxy,
     webBaseUrl: env.WEB_BASE_URL,
+    rateLimits,
   });
 
   app.locals.jobQueue = jobQueue;

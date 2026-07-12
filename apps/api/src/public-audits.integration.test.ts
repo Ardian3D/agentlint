@@ -61,6 +61,30 @@ const stubQueue: AuditJobQueue = {
   stop: async () => undefined,
 } as unknown as AuditJobQueue;
 
+/** High limits + unique namespaces so parallel/repeated local runs do not hit 429. */
+const testRateLimits = {
+  auditCreatePerIp: {
+    namespace: `rl:test:audit:create:ip:${process.pid}`,
+    limit: 10_000,
+    windowSeconds: 3600,
+  },
+  auditCreatePerTarget: {
+    namespace: `rl:test:audit:create:target:${process.pid}`,
+    limit: 10_000,
+    windowSeconds: 3600,
+  },
+  reportRead: {
+    namespace: `rl:test:report:read:${process.pid}`,
+    limit: 10_000,
+    windowSeconds: 60,
+  },
+  statusPoll: {
+    namespace: `rl:test:audit:status:${process.pid}`,
+    limit: 10_000,
+    windowSeconds: 60,
+  },
+} as const;
+
 const app = createApp({
   env,
   logger,
@@ -71,6 +95,7 @@ const app = createApp({
   startWorker: false,
   trustProxy: false,
   aiEnabled: false,
+  rateLimits: testRateLimits,
 });
 
 async function flushRateLimitKeys(): Promise<void> {
@@ -78,6 +103,7 @@ async function flushRateLimitKeys(): Promise<void> {
     if (redis.client.status !== "ready") {
       await redis.client.connect().catch(() => undefined);
     }
+    // Flush production and test rate-limit namespaces only.
     const keys = await redis.client.keys("rl:*");
     if (keys.length > 0) await redis.client.del(...keys);
   } catch {
@@ -275,10 +301,12 @@ describe("GET /api/v1/audits/:publicHandle and reports", () => {
     expect(response.body.data.publicHandle).toBe(publicHandle);
     expect(response.body.data.status).toBe("completed");
     expect(response.headers["x-robots-tag"]).toMatch(/noindex/i);
-    // data payload must not expose internal audit UUID (requestId in meta may be UUID)
+    // data payload must not expose internal audit UUID (meta.requestId may be a UUID)
     expect(JSON.stringify(response.body.data)).not.toMatch(
       /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,
     );
+    expect(response.body.data).not.toHaveProperty("auditId");
+    expect(response.body.data).not.toHaveProperty("id");
   });
 
   it("returns public report without secrets or internal ids", async () => {

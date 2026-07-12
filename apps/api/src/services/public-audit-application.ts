@@ -19,6 +19,7 @@ import {
   DEFAULT_RATE_LIMITS,
   RateLimiter,
   resolveClientIp,
+  type RateLimitConstants,
   type RateLimitResult,
 } from "./rate-limit.js";
 import { PublicAuditStatusService } from "./public-audit-status.js";
@@ -45,6 +46,8 @@ export type PublicAuditApplicationDeps = {
   jobQueue: AuditJobQueue;
   trustProxy: boolean;
   webBaseUrl: string;
+  /** Defaults to DEFAULT_RATE_LIMITS; tests may inject higher limits. */
+  rateLimits?: RateLimitConstants;
 };
 
 export type CreateAuditRequestContext = {
@@ -90,6 +93,7 @@ const FORBIDDEN_BODY_KEYS = [
 export class PublicAuditApplicationService {
   private readonly statusService: PublicAuditStatusService;
   private readonly reportService: PublicReportReadService;
+  private readonly rateLimits: RateLimitConstants;
 
   constructor(private readonly deps: PublicAuditApplicationDeps) {
     this.statusService = new PublicAuditStatusService(deps.db, deps.hashSecret);
@@ -97,6 +101,7 @@ export class PublicAuditApplicationService {
       db: deps.db,
       hashSecret: deps.hashSecret,
     });
+    this.rateLimits = deps.rateLimits ?? DEFAULT_RATE_LIMITS;
   }
 
   async createAudit(ctx: CreateAuditRequestContext): Promise<{
@@ -144,16 +149,13 @@ export class PublicAuditApplicationService {
     }
 
     const clientIp = resolveClientIp(ctx.req, { trustProxy: this.deps.trustProxy });
-    const ipLimit = await this.deps.rateLimiter.check(
-      DEFAULT_RATE_LIMITS.auditCreatePerIp,
-      clientIp,
-    );
+    const ipLimit = await this.deps.rateLimiter.check(this.rateLimits.auditCreatePerIp, clientIp);
     if (!ipLimit.allowed) {
       throw rateLimitError(ipLimit);
     }
 
     const targetLimit = await this.deps.rateLimiter.check(
-      DEFAULT_RATE_LIMITS.auditCreatePerTarget,
+      this.rateLimits.auditCreatePerTarget,
       hostname.toLowerCase(),
     );
     if (!targetLimit.allowed) {
@@ -274,7 +276,7 @@ export class PublicAuditApplicationService {
 
   async getStatus(publicHandle: string, req: CreateAuditRequestContext["req"]) {
     const clientIp = resolveClientIp(req, { trustProxy: this.deps.trustProxy });
-    const limit = await this.deps.rateLimiter.check(DEFAULT_RATE_LIMITS.statusPoll, clientIp);
+    const limit = await this.deps.rateLimiter.check(this.rateLimits.statusPoll, clientIp);
     if (!limit.allowed) throw rateLimitError(limit);
 
     try {
@@ -289,7 +291,7 @@ export class PublicAuditApplicationService {
 
   async getReport(publicHandle: string, req: CreateAuditRequestContext["req"]) {
     const clientIp = resolveClientIp(req, { trustProxy: this.deps.trustProxy });
-    const limit = await this.deps.rateLimiter.check(DEFAULT_RATE_LIMITS.reportRead, clientIp);
+    const limit = await this.deps.rateLimiter.check(this.rateLimits.reportRead, clientIp);
     if (!limit.allowed) throw rateLimitError(limit);
 
     try {
