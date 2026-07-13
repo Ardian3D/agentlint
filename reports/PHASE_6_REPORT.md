@@ -2,19 +2,19 @@
 
 ## 1. Phase Status
 
-| Field                            | Value                                                                                    |
-| -------------------------------- | ---------------------------------------------------------------------------------------- |
-| **Status**                       | **Completed (automated validation green)** — product-owner manual web review **pending** |
-| **Date**                         | 2026-07-13                                                                               |
-| **Starting SHA**                 | `208ab8c22fa1c38ba48377aaa7fddebc9f36f9cd` (`docs: accept phase 5 manual ai review`)     |
-| **Ending SHA**                   | `ce685f259393b26a5e6016efd43340541159e2eb` (feature); docs SHA `079d115`                 |
-| **Public API version**           | `/api/v1` (`POST/GET /api/v1/audits`, `GET /api/v1/reports/:publicHandle`)               |
-| **Public report schema version** | `public-report-v1`                                                                       |
-| **Public status schema version** | `public-audit-status-v1`                                                                 |
-| **Score / engine versions**      | `score-v1` / `audit-engine-v1` (unchanged from Phase 4)                                  |
-| **PRD version**                  | v1.1                                                                                     |
-| **Local branch**                 | `master`                                                                                 |
-| **Migration**                    | `0003_audit_public_handle`                                                               |
+| Field                            | Value                                                                                                           |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **Status**                       | **Completed (automated validation green)** — product-owner manual web review **pending**                        |
+| **Date**                         | 2026-07-13                                                                                                      |
+| **Starting SHA**                 | `208ab8c22fa1c38ba48377aaa7fddebc9f36f9cd` (`docs: accept phase 5 manual ai review`)                            |
+| **Ending SHA**                   | See §39 Redis-Loss Recovery Closure (latest feature commit after residual patch)                                |
+| **Public API version**           | `/api/v1` (`POST/GET /api/v1/audits`, `GET /api/v1/reports/:publicHandle`)                                      |
+| **Public report schema version** | `public-report-v1`                                                                                              |
+| **Public status schema version** | `public-audit-status-v1`                                                                                        |
+| **Score / engine versions**      | `score-v1` / `audit-engine-v1` (unchanged from Phase 4)                                                         |
+| **PRD version**                  | v1.1                                                                                                            |
+| **Local branch**                 | `master`                                                                                                        |
+| **Migrations (closure)**         | `0000_mushy_kree`, `0001_ai_enrichment_lease`, `0002_ai_enrichment_attempt_updated`, `0003_audit_public_handle` |
 
 ## 2. Objective
 
@@ -101,10 +101,13 @@ States: idle → validating → submitting → accepted | rejected | rate_limite
 ## 8. Execution Model
 
 1. `prepare()` creates pending audit + opaque `public_handle` without holding HTTP open for network sampling.
-2. Job payload is safe identifiers + request URL for sampling (not secrets).
-3. Worker runs `executePrepared()` with bounded retries; no permanent running state design.
+2. Production job schema is **`audit-job-v2`**: safe identifiers only
+   (`schemaVersion`, `auditId`, `attempt`, `enqueuedAt`, optional `requestId`).
+   **Never** request URL, query, body, credentials, or free-text service fields.
+3. Worker loads audit + `audit_targets.normalized_url` from DB, claims with lease, runs `executePrepared()` with bounded retries; no permanent running state design.
 4. DB transaction is not held across outbound target HTTP.
 5. Optional AI starts only after deterministic completion when `AI_ENRICHMENT_ENABLED=true`.
+6. After full Redis data loss, a bounded age-gated DB recovery sweep re-enqueues orphan `pending` audits (identifiers only) with atomic recovery claims.
 
 Tradeoff: short async delay vs synchronous MVP; HTTP remains bounded and crash-aware.
 
@@ -173,7 +176,14 @@ Redis counters with hashed subjects:
 | Status poll                | 60 / minute  |
 | Report read                | 120 / minute |
 
-Fail-open if Redis errors during check (logged warning). `Retry-After` on 429. `TRUST_PROXY` explicit; arbitrary `X-Forwarded-For` ignored when false.
+**Split failure policy when Redis limiter is unavailable:**
+
+| Path                  | Behavior                                                                           |
+| --------------------- | ---------------------------------------------------------------------------------- |
+| `POST /api/v1/audits` | **Fail-closed** → HTTP **503** `RATE_LIMIT_UNAVAILABLE`; no prepare/enqueue/target |
+| Status / report reads | **Fail-open** (documented); continue serving with no-store/noindex                 |
+
+`Retry-After` on 429 (and create 503 when applicable). `TRUST_PROXY` explicit; arbitrary `X-Forwarded-For` ignored when false. Never expose raw Redis errors.
 
 ## 17. Security Headers
 
@@ -290,27 +300,34 @@ Unchanged from Phase 4 lock.
 
 ## 28. Database Verification
 
-- Migration `0003_audit_public_handle.sql` applied to main, `agentlint_test`, and `agentlint_api_test`.
-- `audits.public_handle` NOT NULL + unique index.
+Real migration closure list (all applied):
+
+1. `0000_mushy_kree.sql`
+2. `0001_ai_enrichment_lease.sql`
+3. `0002_ai_enrichment_attempt_updated.sql`
+4. `0003_audit_public_handle.sql`
+
+- `audits.public_handle` NOT NULL + unique index (from `0003`).
 - Existing rows backfilled with opaque handles.
 - Report finalize can align `public_slug` to handle.
+- No new queue-related SQL migration (Redis-only durability markers).
 - No destructive volume deletes performed.
 
 ## 29. Security Review
 
-| Control                                    | Status                                      |
-| ------------------------------------------ | ------------------------------------------- |
-| Private targets rejected by guard          | Enforced (server)                           |
-| No public fixture bypass                   | Enforced                                    |
-| No private-target flag on public API       | Enforced                                    |
-| Opaque unlisted handles                    | Enforced                                    |
-| Private visibility → 404                   | Enforced                                    |
-| Rate limits                                | Enforced (fail-open residual if Redis down) |
-| No raw bodies/secrets in public DTO        | Enforced                                    |
-| noindex on unlisted status/report          | Enforced                                    |
-| Security headers                           | Enforced                                    |
-| No x402 / wallet / blockchain product path | Enforced                                    |
-| No public DeepSeek mutation route          | Enforced                                    |
+| Control                                    | Status                                          |
+| ------------------------------------------ | ----------------------------------------------- |
+| Private targets rejected by guard          | Enforced (server)                               |
+| No public fixture bypass                   | Enforced                                        |
+| No private-target flag on public API       | Enforced                                        |
+| Opaque unlisted handles                    | Enforced                                        |
+| Private visibility → 404                   | Enforced                                        |
+| Rate limits                                | Create fail-closed 503; status/report fail-open |
+| No raw bodies/secrets in public DTO        | Enforced                                        |
+| noindex on unlisted status/report          | Enforced                                        |
+| Security headers                           | Enforced                                        |
+| No x402 / wallet / blockchain product path | Enforced                                        |
+| No public DeepSeek mutation route          | Enforced                                        |
 
 ## 30. Manual Validation Status
 
@@ -324,7 +341,7 @@ Do **not** start Phase 7 until product-owner accepts the web product review.
 
 Updated to **v1.7**:
 
-- **R-003** Phase 6 partial — create/poll/read rate limits + hashed abuse keys; residual fail-open.
+- **R-003** Phase 6 partial — create fail-closed when Redis limiter down; status/report fail-open; hashed abuse keys.
 - **R-006** Phase 6 mitigated for public optional AI orchestration.
 - **R-014** Phase 6 mitigated for public routes (opaque handle, noindex, redacted DTO); residual manual privacy review.
 - **R-019b** Phase 6 presentation mapping mitigations; residual product-owner UI review.
@@ -332,8 +349,9 @@ Updated to **v1.7**:
 ## 32. Git Status
 
 - Starting: clean `master` at `208ab8c`.
-- Ending commit: `ce685f259393b26a5e6016efd43340541159e2eb` — `feat: implement phase 6 web product and public reports`
-- Working tree clean after commit.
+- Feature: `ce685f2` — `feat: implement phase 6 web product and public reports`
+- Queue/abuse closure: `a693df1` — `fix: close phase 6 queue and abuse-control gaps`
+- Latest residual: see §39 (`fix: recover orphaned phase 6 audit jobs`)
 - No remote created; no `git push`.
 
 ## 33. Known Issues
@@ -342,7 +360,7 @@ Updated to **v1.7**:
 2. Integration tests require migrated isolated DBs (`agentlint_test`, `agentlint_api_test`, `agentlint_ai_test`).
 3. Playwright may show Next.js `allowedDevOrigins` HMR warnings for `127.0.0.1` (mitigated in `next.config.ts`; does not fail tests).
 4. Product-owner manual web review still pending.
-5. Orphan pending audits after full Redis data loss without outbox rely on client Idempotency-Key retry + create path; recovery loop drains outbox/processing leases, not a full DB scan of all pending rows.
+5. ~~Orphan pending after full Redis loss~~ — closed in §39 (bounded DB recovery sweep + atomic claim).
 
 ## 34. Deviations from PRD
 
@@ -505,5 +523,69 @@ Phase 5 AI fixtures remain green; AI does not mutate score/grade/`report_json`.
 ### 38.10 Manual product-owner review
 
 **Still pending.** Checklist expanded in `docs/internal/PHASE_6_MANUAL_TEST.md` (query rejection, idempotency, headers, worker restart recovery, Redis-down create, share URL without UUID, mobile/keyboard).
+
+**Do not start Phase 7** until product-owner accepts.
+
+---
+
+## 39. Phase 6 Redis-Loss Recovery Closure
+
+| Field                | Value                                                                |
+| -------------------- | -------------------------------------------------------------------- |
+| **Status**           | Automated validation green — product-owner manual review **pending** |
+| **Date**             | 2026-07-13                                                           |
+| **Commit message**   | `fix: recover orphaned phase 6 audit jobs`                           |
+| **Final commit SHA** | _(recorded after local commit)_                                      |
+| **Scope**            | Durability residual + docs consistency only — **no** Phase 7         |
+
+### 39.1 Residual closed
+
+After **full Redis data loss** (pending/processing/outbox/lease/dedup wiped), a DB `pending` audit with no queue markers could remain permanently unworked.
+
+**Fix:** bounded recovery sweep in `AuditJobQueue.recoverOrphanPendingAudits()`:
+
+| Guard             | Behavior                                                           |
+| ----------------- | ------------------------------------------------------------------ |
+| Status filter     | Only `pending` (`listPendingCreatedBefore`)                        |
+| Grace period      | Only audits older than `AUDIT_QUEUE_ORPHAN_GRACE_MS` (default 60s) |
+| Marker skip       | Skip if pending/processing/outbox/lease/dedup marker exists        |
+| Atomic claim      | Redis `SET NX` on `agentlint:audit:job:recovery:{auditId}`         |
+| Dual workers      | Exactly one claim → one enqueue                                    |
+| Terminal safety   | Never requeue completed/rejected/failed/timed_out                  |
+| Batch / frequency | Max batch 100 (default 20); runs on recovery loop interval         |
+| Payload           | `audit-job-v2` identifiers only — never URL/query                  |
+| Enqueue failure   | Release claim; audit row retained; retryable on next sweep         |
+| Target HTTP       | Sweep only enqueues; does not hold DB txn across sampling          |
+| Same redelivery   | Worker + `tryMarkRunning` remain idempotent                        |
+
+### 39.2 Documentation consistency
+
+- §8 no longer claims queue jobs carry request URL; documents `audit-job-v2` only.
+- §16 documents create fail-closed vs status/report fail-open.
+- Migration list includes all four real SQL migrations.
+- `docs/WEB_PRODUCT.md` / `docs/PUBLIC_REPORTS.md` aligned with queue + rate-limit policy and orphan recovery.
+
+### 39.3 Tests added
+
+- Full Redis loss + aged pending → recovery enqueues once (safe payload)
+- Two recovery workers → one claim/enqueue
+- Recent pending skipped before grace period
+- Completed never requeued
+- Enqueue failure retryable; audit not deleted
+- No raw URL/query in recovery logs or queue jobs
+
+### 39.4 Exact command results (residual run)
+
+| Command                  | Exit Code | Result                                    |
+| ------------------------ | --------- | ----------------------------------------- |
+| `pnpm lint`              | 0         | Pass                                      |
+| `pnpm typecheck`         | 0         | Pass                                      |
+| `pnpm test:api`          | 0         | Pass (70 tests — was 64 before residual)  |
+| `pnpm test:integration`  | 0         | Pass (API 34 incl. 6 new orphan recovery) |
+| `pnpm test:architecture` | 0         | Pass (engine 9 + AI 7 + api 10)           |
+| `pnpm test:security`     | 0         | Pass (87)                                 |
+| `pnpm test:public-copy`  | 0         | Pass (18 files)                           |
+| `pnpm format:check`      | 0         | Pass                                      |
+| `pnpm build`             | 0         | Pass                                      |
 
 **Do not start Phase 7** until product-owner accepts.

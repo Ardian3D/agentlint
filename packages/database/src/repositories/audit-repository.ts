@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, lt, sql } from "drizzle-orm";
 import {
   DomainError,
   DomainErrorCode,
@@ -298,5 +298,24 @@ export class AuditRepository {
       .from(audits)
       .where(eq(audits.status, status));
     return result[0]?.count ?? 0;
+  }
+
+  /**
+   * Bounded list of pending audits created before `createdBefore` (oldest first).
+   * Used by queue recovery after Redis data loss — never returns terminal statuses.
+   */
+  async listPendingCreatedBefore(createdBefore: Date, limit: number): Promise<AuditDomain[]> {
+    const safeLimit = Math.max(1, Math.min(Math.floor(limit), 100));
+    try {
+      const rows = await this.db
+        .select()
+        .from(audits)
+        .where(and(eq(audits.status, "pending"), lt(audits.createdAt, createdBefore)))
+        .orderBy(asc(audits.createdAt))
+        .limit(safeLimit);
+      return rows.map(mapAuditRow);
+    } catch (error) {
+      throw mapDatabaseError(error);
+    }
   }
 }

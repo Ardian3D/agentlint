@@ -108,6 +108,8 @@ export function createApp(options: CreateAppOptions): AppWithServices {
       aiEnabled,
       maxAttempts: Number(process.env.AUDIT_QUEUE_MAX_ATTEMPTS ?? 3) || 3,
       leaseMs: Number(process.env.AUDIT_QUEUE_LEASE_MS ?? 120_000) || 120_000,
+      orphanGraceMs: Number(process.env.AUDIT_QUEUE_ORPHAN_GRACE_MS ?? 60_000) || 60_000,
+      orphanRecoveryBatchSize: Number(process.env.AUDIT_QUEUE_ORPHAN_BATCH ?? 20) || 20,
     });
 
   if (startWorker && !options.jobQueue) {

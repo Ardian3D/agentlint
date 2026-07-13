@@ -55,12 +55,18 @@ Server Zod/application validation is the security authority (`PUBLIC_URL_QUERY_N
 
 1. `POST /api/v1/audits` validates body and creates a **pending** audit via `prepare()`.
 2. Returns **202** only after the job is durably accepted by Redis (or **200** for completed idempotent replay).
-3. Redis durable queue payload is **safe identifiers only** (`{ auditId, attempt, … }`) — never request URL, query, body, or free-text fields.
+3. Redis durable queue payload is production schema **`audit-job-v2`**: safe identifiers only
+   (`schemaVersion`, `auditId`, `attempt`, `enqueuedAt`, optional `requestId`) —
+   never request URL, query, body, credentials, or free-text fields.
 4. Worker claims with lease (pending→processing), loads audit + target from DB, uses persisted normalized URL (no query), runs `executePrepared()`.
 5. ACK only after terminal audit state is stored. Expired leases reclaim; bounded retries; dead-letter after max attempts.
 6. On completion, immutable `report_json` is finalized; optional AI enrichment may start afterward.
+7. After full Redis data loss, a bounded age-gated DB recovery sweep re-enqueues orphan `pending` audits
+   (grace period, atomic recovery claim, max batch) with the same identifiers-only payload.
+   Completed/rejected/failed/timed_out audits are never requeued. Enqueue failures stay retryable
+   and never delete the audit row. Recovery does not hold a DB transaction across target HTTP.
 
-Enqueue failure: safe **503** (`QUEUE_UNAVAILABLE`); outbox recovery or mark failed — no permanent silent pending. Same Idempotency-Key does not create another audit.
+Enqueue failure on create: safe **503** (`QUEUE_UNAVAILABLE`); outbox recovery or mark failed — no permanent silent pending. Same Idempotency-Key does not create another audit.
 
 Tradeoff: async queue adds a short delay vs fully synchronous MVP, but keeps HTTP bounded and crash-aware with limited retries.
 

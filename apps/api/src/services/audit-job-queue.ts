@@ -37,6 +37,8 @@ export const AUDIT_JOB_DEAD_KEY = "agentlint:audit:jobs:dead";
 export const AUDIT_JOB_OUTBOX_KEY = "agentlint:audit:jobs:outbox";
 export const AUDIT_JOB_LEASE_PREFIX = "agentlint:audit:job:lease:";
 export const AUDIT_JOB_DEDUP_PREFIX = "agentlint:audit:job:dedup:";
+/** Atomic recovery claim so two sweep workers cannot enqueue the same orphan twice. */
+export const AUDIT_JOB_RECOVERY_PREFIX = "agentlint:audit:job:recovery:";
 
 /** @deprecated Use AUDIT_JOB_PENDING_KEY — kept for migration of leftover keys. */
 export const AUDIT_JOB_QUEUE_KEY = AUDIT_JOB_PENDING_KEY;
@@ -56,14 +58,25 @@ export type AuditJobQueueDeps = {
   staleRunningMs?: number;
   /** When true, fire optional AI enrichment after completed deterministic audit. */
   aiEnabled?: boolean;
-  /** How often to reclaim expired processing jobs and drain outbox (ms). */
+  /** How often to reclaim expired processing jobs, drain outbox, and sweep orphans (ms). */
   recoveryIntervalMs?: number;
+  /**
+   * Only recover DB pending audits older than this grace window (ms).
+   * Prevents racing freshly prepared audits still being enqueued by the create path.
+   * Default 60_000.
+   */
+  orphanGraceMs?: number;
+  /** Max orphan pending audits to consider per sweep. Default 20, hard cap 100. */
+  orphanRecoveryBatchSize?: number;
 };
 
 const MAX_ATTEMPTS_DEFAULT = 3;
 const LEASE_MS_DEFAULT = 120_000;
 const RECOVERY_INTERVAL_DEFAULT = 5_000;
+const ORPHAN_GRACE_MS_DEFAULT = 60_000;
+const ORPHAN_BATCH_DEFAULT = 20;
 const DEDUP_TTL_SECONDS = 600;
+const RECOVERY_CLAIM_TTL_SECONDS = 600;
 
 export class AuditJobQueue {
   private readonly maxAttempts: number;
@@ -71,6 +84,8 @@ export class AuditJobQueue {
   private readonly staleRunningMs: number;
   private readonly aiEnabled: boolean;
   private readonly recoveryIntervalMs: number;
+  private readonly orphanGraceMs: number;
+  private readonly orphanRecoveryBatchSize: number;
   private running = false;
   private stopped = false;
   private loopPromise: Promise<void> | null = null;
@@ -82,6 +97,11 @@ export class AuditJobQueue {
     this.staleRunningMs = deps.staleRunningMs ?? this.leaseMs;
     this.aiEnabled = deps.aiEnabled ?? false;
     this.recoveryIntervalMs = deps.recoveryIntervalMs ?? RECOVERY_INTERVAL_DEFAULT;
+    this.orphanGraceMs = deps.orphanGraceMs ?? ORPHAN_GRACE_MS_DEFAULT;
+    this.orphanRecoveryBatchSize = Math.max(
+      1,
+      Math.min(deps.orphanRecoveryBatchSize ?? ORPHAN_BATCH_DEFAULT, 100),
+    );
   }
 
   /**
@@ -316,17 +336,145 @@ export class AuditJobQueue {
   }
 
   /**
-   * Recover pending audits that never received a durable job after Redis restart.
-   * Scans recent pending rows and enqueues safe payloads (dedup prevents doubles).
+   * Bounded DB recovery sweep after full Redis queue/outbox loss.
+   *
+   * Selects only `pending` audits older than the grace period, with no
+   * pending/processing/outbox/lease/dedup/recovery marker. Claims each
+   * orphan atomically (Redis SET NX) so two recovery workers enqueue once.
+   * Payload remains auditId-only. Never requeues terminal audits.
+   * Enqueue failure is retryable and never deletes the audit row.
+   * Does not hold a DB transaction across target HTTP (only enqueues).
    */
-  async recoverOrphanPendingAudits(limit = 20): Promise<number> {
+  async recoverOrphanPendingAudits(
+    limit = this.orphanRecoveryBatchSize,
+  ): Promise<{ considered: number; enqueued: number; skipped: number }> {
+    const batch = Math.max(1, Math.min(Math.floor(limit), 100));
     const audits = new AuditRepository(this.deps.db.db, this.deps.hashSecret);
-    // Use count + targeted recovery via known pending from processing failures
-    // Lightweight: only re-enqueue if dedup missing and status still pending.
-    // Repository does not expose list-by-status; recovery primarily uses outbox + reclaim.
-    void audits;
-    void limit;
-    return 0;
+    const createdBefore = new Date(Date.now() - this.orphanGraceMs);
+
+    let candidates;
+    try {
+      candidates = await audits.listPendingCreatedBefore(createdBefore, batch);
+    } catch (error) {
+      this.deps.logger.warn(
+        { err: error instanceof Error ? error.name : "db_error" },
+        "Orphan pending audit list failed",
+      );
+      return { considered: 0, enqueued: 0, skipped: 0 };
+    }
+
+    let enqueued = 0;
+    let skipped = 0;
+
+    for (const candidate of candidates) {
+      if (this.stopped) break;
+
+      // Never requeue terminal rows (race: completed between list and claim)
+      if (candidate.status !== "pending") {
+        skipped += 1;
+        continue;
+      }
+
+      const auditIdPrefix = candidate.id.slice(0, 8);
+
+      // Skip if any queue/outbox/processing/lease/dedup marker still exists
+      if (await this.hasQueueOrOutboxMarker(candidate.id)) {
+        skipped += 1;
+        continue;
+      }
+
+      // Atomic recovery claim — only one sweep worker wins
+      const claimed = await this.tryClaimOrphanRecovery(candidate.id);
+      if (!claimed) {
+        skipped += 1;
+        continue;
+      }
+
+      // Re-load: another path may have completed or rejected the audit
+      const fresh = await audits.findById(candidate.id);
+      if (!fresh || fresh.status !== "pending") {
+        await this.releaseOrphanRecoveryClaim(candidate.id);
+        skipped += 1;
+        continue;
+      }
+
+      // Double-check markers after claim (job may have been enqueued concurrently)
+      if (await this.hasQueueOrOutboxMarker(candidate.id)) {
+        await this.releaseOrphanRecoveryClaim(candidate.id);
+        skipped += 1;
+        continue;
+      }
+
+      const job: AuditJobPayload = {
+        schemaVersion: "audit-job-v2",
+        auditId: candidate.id,
+        attempt: 0,
+        enqueuedAt: new Date().toISOString(),
+      };
+
+      try {
+        const result = await this.enqueue(job);
+        if (result.enqueued) {
+          enqueued += 1;
+          this.deps.logger.info(
+            { auditIdPrefix },
+            "Orphan pending audit re-enqueued after recovery sweep",
+          );
+        } else {
+          // Dedup already held — treat as recovered, keep claim briefly
+          skipped += 1;
+        }
+      } catch {
+        // Enqueue failed: release claim so a later sweep can retry.
+        // Never delete the audit; never log raw URLs.
+        await this.releaseOrphanRecoveryClaim(candidate.id);
+        this.deps.logger.warn(
+          { auditIdPrefix },
+          "Orphan recovery enqueue failed; will retry on next sweep",
+        );
+        skipped += 1;
+      }
+    }
+
+    return { considered: candidates.length, enqueued, skipped };
+  }
+
+  /**
+   * True when Redis still holds any durable marker for this auditId
+   * (pending list, processing list, outbox, lease, or enqueue dedup).
+   */
+  async hasQueueOrOutboxMarker(auditId: string): Promise<boolean> {
+    const client = this.deps.redis.client;
+    const dedup = await client.get(`${AUDIT_JOB_DEDUP_PREFIX}${auditId}`);
+    if (dedup) return true;
+    const lease = await client.get(`${AUDIT_JOB_LEASE_PREFIX}${auditId}`);
+    if (lease) return true;
+
+    for (const key of [AUDIT_JOB_PENDING_KEY, AUDIT_JOB_PROCESSING_KEY, AUDIT_JOB_OUTBOX_KEY]) {
+      const items = await client.lrange(key, 0, -1);
+      for (const raw of items) {
+        try {
+          const parsed = JSON.parse(raw) as { auditId?: string };
+          if (parsed.auditId === auditId) return true;
+        } catch {
+          // ignore malformed
+        }
+      }
+    }
+    return false;
+  }
+
+  /** Atomic SET NX recovery claim. Exposed for tests. */
+  async tryClaimOrphanRecovery(auditId: string): Promise<boolean> {
+    const key = `${AUDIT_JOB_RECOVERY_PREFIX}${auditId}`;
+    const set = await this.deps.redis.client.set(key, "1", "EX", RECOVERY_CLAIM_TTL_SECONDS, "NX");
+    return set === "OK";
+  }
+
+  async releaseOrphanRecoveryClaim(auditId: string): Promise<void> {
+    await this.deps.redis.client
+      .del(`${AUDIT_JOB_RECOVERY_PREFIX}${auditId}`)
+      .catch(() => undefined);
   }
 
   /** Process a single claimed job (production path only). Exposed for tests. */
@@ -590,6 +738,7 @@ export class AuditJobQueue {
       try {
         await this.drainOutbox();
         await this.reclaimExpired();
+        await this.recoverOrphanPendingAudits();
       } catch (error) {
         this.deps.logger.warn(
           { err: error instanceof Error ? error.name : "recovery_error" },

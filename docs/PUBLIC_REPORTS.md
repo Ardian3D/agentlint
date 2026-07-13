@@ -58,7 +58,8 @@ Never includes: internal audit UUID, DB ids, stacks, raw bodies, raw evidence se
 - Display URLs strip credentials and sensitive query
 - Finding evidence uses stored redacted values only
 - Public findings omit `penalty`
-- Queue jobs never store request URLs or query values
+- Queue jobs use **`audit-job-v2`** safe identifiers only (`auditId`, attempt, …) — never request URLs or query values
+- Redis-loss recovery re-enqueues the same identifiers-only payload; never requeues terminal audits
 
 ## 7. Caching
 

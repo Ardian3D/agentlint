@@ -18,7 +18,11 @@ import {
   AuditJobQueue,
   AUDIT_JOB_PENDING_KEY,
   AUDIT_JOB_PROCESSING_KEY,
+  AUDIT_JOB_OUTBOX_KEY,
+  AUDIT_JOB_DEAD_KEY,
+  AUDIT_JOB_RECOVERY_PREFIX,
 } from "./audit-job-queue.js";
+import { assertSafeSerializedJob } from "./audit-job-payload.js";
 import { createRedisClient } from "../redis.js";
 import { createLogger } from "../logger.js";
 
@@ -70,10 +74,63 @@ describe("AuditJobQueue + audit state integration", () => {
   });
 
   beforeEach(async () => {
-    await redis.client.del(AUDIT_JOB_PENDING_KEY, AUDIT_JOB_PROCESSING_KEY);
+    await redis.client.del(
+      AUDIT_JOB_PENDING_KEY,
+      AUDIT_JOB_PROCESSING_KEY,
+      AUDIT_JOB_OUTBOX_KEY,
+      AUDIT_JOB_DEAD_KEY,
+    );
     const keys = await redis.client.keys("agentlint:audit:job:*");
     if (keys.length) await redis.client.del(...keys);
   });
+
+  async function createPendingAudit(pathSuffix: string) {
+    const targets = new AuditTargetRepository(db.db);
+    const audits = new AuditRepository(db.db, env.PERSISTENCE_HASH_SECRET);
+    const { target } = await targets.createOrGet({
+      normalizedUrl: `https://example.com/${pathSuffix}`,
+      hostname: "example.com",
+    });
+    const audit = await audits.create({
+      targetId: target.id,
+      source: "web",
+      auditMode: "passive_public",
+      requestFingerprint: hashRequestFingerprint(`q-orphan-${pathSuffix}-${Date.now()}`),
+      inputSnapshot: {
+        targetUrl: `https://example.com/${pathSuffix}`,
+        requestMethod: "GET",
+        auditMode: "passive_public",
+        source: "web",
+      },
+      scoreVersion: "score-v1",
+      engineVersion: "audit-engine-v1",
+    });
+    return { audits, audit, target };
+  }
+
+  async function ageAuditCreatedAt(auditId: string, ageMs: number) {
+    // Use a far-past timestamp so this row is oldest-first in recovery batch scans
+    // even when the shared test DB has leftover pending rows from other suites.
+    const past = new Date(Date.now() - ageMs);
+    await db.pool.query("UPDATE audits SET created_at = $1 WHERE id = $2", [past, auditId]);
+  }
+
+  function recoveryQueue(
+    overrides: { orphanGraceMs?: number; orphanRecoveryBatchSize?: number } = {},
+  ) {
+    return new AuditJobQueue({
+      redis,
+      db,
+      hashSecret: env.PERSISTENCE_HASH_SECRET,
+      logger,
+      maxAttempts: 3,
+      leaseMs: 30_000,
+      aiEnabled: false,
+      orphanGraceMs: overrides.orphanGraceMs ?? 60_000,
+      // Prefer full hard-cap batch in recovery tests so target rows are not starved
+      orphanRecoveryBatchSize: overrides.orphanRecoveryBatchSize ?? 100,
+    });
+  }
 
   it("completed audit job redelivery does not re-run sampling", async () => {
     const targets = new AuditTargetRepository(db.db);
@@ -383,4 +440,217 @@ describe("AuditJobQueue + audit state integration", () => {
     // With maxAttempts=1, reclaim should terminalize
     expect(["failed", "rejected"]).toContain(after?.status);
   }, 30_000);
+
+  describe("orphan pending recovery after Redis data loss", () => {
+    /** Far past so recovery candidates sort this row first in ASC(created_at). */
+    const ORPHAN_AGE_MS = 86_400_000 * 30;
+
+    async function pendingJobAuditIds(): Promise<string[]> {
+      const items = await redis.client.lrange(AUDIT_JOB_PENDING_KEY, 0, -1);
+      return items
+        .map((raw) => {
+          try {
+            return (JSON.parse(raw) as { auditId?: string }).auditId;
+          } catch {
+            return undefined;
+          }
+        })
+        .filter((id): id is string => typeof id === "string");
+    }
+
+    async function countPendingJobsFor(auditId: string): Promise<number> {
+      return (await pendingJobAuditIds()).filter((id) => id === auditId).length;
+    }
+
+    async function wipeQueueMarkers(): Promise<void> {
+      await redis.client.del(
+        AUDIT_JOB_PENDING_KEY,
+        AUDIT_JOB_PROCESSING_KEY,
+        AUDIT_JOB_OUTBOX_KEY,
+        AUDIT_JOB_DEAD_KEY,
+      );
+      const keys = await redis.client.keys("agentlint:audit:job:*");
+      if (keys.length) await redis.client.del(...keys);
+    }
+
+    it("full Redis queue/outbox loss + pending DB audit → recovery enqueues once", async () => {
+      const { audit } = await createPendingAudit(`orphan-loss-${Date.now()}`);
+      await ageAuditCreatedAt(audit.id, ORPHAN_AGE_MS);
+      await wipeQueueMarkers();
+
+      const queue = recoveryQueue({ orphanGraceMs: 30_000 });
+      const first = await queue.recoverOrphanPendingAudits();
+      expect(first.enqueued).toBeGreaterThanOrEqual(1);
+      expect(await countPendingJobsFor(audit.id)).toBe(1);
+
+      const rawJobs = await redis.client.lrange(AUDIT_JOB_PENDING_KEY, 0, -1);
+      const ours = rawJobs.find((raw) => {
+        try {
+          return (JSON.parse(raw) as { auditId?: string }).auditId === audit.id;
+        } catch {
+          return false;
+        }
+      });
+      expect(ours).toBeTruthy();
+      assertSafeSerializedJob(ours!);
+      const parsed = JSON.parse(ours!) as { schemaVersion?: string; auditId?: string };
+      expect(parsed.schemaVersion).toBe("audit-job-v2");
+      expect(parsed.auditId).toBe(audit.id);
+      expect(ours).not.toMatch(/https?:\/\//i);
+      expect(ours).not.toContain("?");
+      expect(ours).not.toContain("serviceDescription");
+
+      // Second sweep must not double-enqueue the same orphan
+      await queue.recoverOrphanPendingAudits();
+      expect(await countPendingJobsFor(audit.id)).toBe(1);
+
+      const still = await new AuditRepository(db.db, env.PERSISTENCE_HASH_SECRET).findById(
+        audit.id,
+      );
+      expect(still?.status).toBe("pending");
+    }, 30_000);
+
+    it("two recovery sweep workers → one claim/enqueue", async () => {
+      const { audit } = await createPendingAudit(`orphan-dual-${Date.now()}`);
+      await ageAuditCreatedAt(audit.id, ORPHAN_AGE_MS);
+      await wipeQueueMarkers();
+
+      const queueA = recoveryQueue({ orphanGraceMs: 30_000 });
+      const queueB = recoveryQueue({ orphanGraceMs: 30_000 });
+
+      await Promise.all([queueA.recoverOrphanPendingAudits(), queueB.recoverOrphanPendingAudits()]);
+
+      // Atomic recovery claim ensures exactly one enqueue for this audit
+      expect(await countPendingJobsFor(audit.id)).toBe(1);
+      const claim = await redis.client.get(`${AUDIT_JOB_RECOVERY_PREFIX}${audit.id}`);
+      expect(claim).toBe("1");
+    }, 30_000);
+
+    it("recent pending audit is not recovered before grace period", async () => {
+      const { audit } = await createPendingAudit(`orphan-grace-${Date.now()}`);
+      // created_at is now — grace is 60s; do not age the row
+      await wipeQueueMarkers();
+
+      const queue = recoveryQueue({ orphanGraceMs: 60_000 });
+      await queue.recoverOrphanPendingAudits();
+
+      expect(await countPendingJobsFor(audit.id)).toBe(0);
+
+      const still = await new AuditRepository(db.db, env.PERSISTENCE_HASH_SECRET).findById(
+        audit.id,
+      );
+      expect(still?.status).toBe("pending");
+    }, 30_000);
+
+    it("completed audit is never requeued by recovery sweep", async () => {
+      const targets = new AuditTargetRepository(db.db);
+      const audits = new AuditRepository(db.db, env.PERSISTENCE_HASH_SECRET);
+      const { target } = await targets.createOrGet({
+        normalizedUrl: `https://example.com/orphan-completed-${Date.now()}`,
+        hostname: "example.com",
+      });
+      const audit = await audits.create({
+        targetId: target.id,
+        source: "web",
+        auditMode: "passive_public",
+        requestFingerprint: hashRequestFingerprint(`q-orphan-done-${Date.now()}`),
+        inputSnapshot: {
+          targetUrl: "https://example.com/orphan-completed",
+          requestMethod: "GET",
+          auditMode: "passive_public",
+          source: "web",
+        },
+        scoreVersion: "score-v1",
+        engineVersion: "audit-engine-v1",
+      });
+      await ageAuditCreatedAt(audit.id, ORPHAN_AGE_MS);
+      await audits.markRunning(audit.id);
+      await audits.markCompleted(audit.id, {
+        overallScore: 88,
+        grade: "B",
+        scoreVersion: "score-v1",
+        engineVersion: "audit-engine-v1",
+        scoreBreakdown: {
+          reliability: 20,
+          apiCorrectness: 18,
+          securityHygiene: 15,
+          agentUsability: 15,
+          marketplaceReadiness: 20,
+          capsApplied: [],
+          scoreVersion: "score-v1",
+        },
+      });
+
+      await wipeQueueMarkers();
+
+      const queue = recoveryQueue({ orphanGraceMs: 30_000 });
+      await queue.recoverOrphanPendingAudits();
+
+      expect(await countPendingJobsFor(audit.id)).toBe(0);
+      expect((await audits.findById(audit.id))?.status).toBe("completed");
+    }, 30_000);
+
+    it("recovery enqueue failure remains retryable and does not delete audit", async () => {
+      const { audit, audits } = await createPendingAudit(`orphan-fail-${Date.now()}`);
+      await ageAuditCreatedAt(audit.id, ORPHAN_AGE_MS);
+      await wipeQueueMarkers();
+
+      const queue = recoveryQueue({ orphanGraceMs: 30_000 });
+      const originalEnqueue = queue.enqueue.bind(queue);
+      const enqueueSpy = vi.spyOn(queue, "enqueue").mockImplementation(async (job) => {
+        if (job.auditId === audit.id) {
+          throw new Error("REDIS_DOWN");
+        }
+        return originalEnqueue(job);
+      });
+
+      await queue.recoverOrphanPendingAudits();
+      expect(await countPendingJobsFor(audit.id)).toBe(0);
+      enqueueSpy.mockRestore();
+
+      // Claim released so retry can succeed; audit row is never deleted
+      expect(await redis.client.get(`${AUDIT_JOB_RECOVERY_PREFIX}${audit.id}`)).toBeNull();
+      expect((await audits.findById(audit.id))?.status).toBe("pending");
+
+      const retry = await queue.recoverOrphanPendingAudits();
+      expect(retry.enqueued).toBeGreaterThanOrEqual(1);
+      expect(await countPendingJobsFor(audit.id)).toBe(1);
+      expect((await audits.findById(audit.id))?.status).toBe("pending");
+    }, 30_000);
+
+    it("recovery logs and queue jobs never include raw URL or query", async () => {
+      const secretPath = "orphan-safe?token=supersecret&api_key=abc";
+      const { audit } = await createPendingAudit(`orphan-safe-log-${Date.now()}`);
+      await ageAuditCreatedAt(audit.id, ORPHAN_AGE_MS);
+      await wipeQueueMarkers();
+
+      const infoSpy = vi.spyOn(logger, "info");
+      const warnSpy = vi.spyOn(logger, "warn");
+
+      const queue = recoveryQueue({ orphanGraceMs: 30_000 });
+      await queue.recoverOrphanPendingAudits();
+
+      const rawJobs = await redis.client.lrange(AUDIT_JOB_PENDING_KEY, 0, -1);
+      for (const raw of rawJobs) {
+        assertSafeSerializedJob(raw);
+        expect(raw).not.toMatch(/https?:\/\//i);
+        expect(raw).not.toContain("?");
+        expect(raw).not.toContain("token=");
+        expect(raw).not.toContain("api_key");
+        expect(raw).not.toContain(secretPath);
+      }
+
+      for (const call of [...infoSpy.mock.calls, ...warnSpy.mock.calls]) {
+        const serialized = JSON.stringify(call);
+        expect(serialized).not.toMatch(/https?:\/\/example\.com/i);
+        expect(serialized).not.toContain("token=supersecret");
+        expect(serialized).not.toContain("api_key=abc");
+        // Logs use auditId prefix only — never the full UUID
+        expect(serialized).not.toContain(audit.id);
+      }
+
+      infoSpy.mockRestore();
+      warnSpy.mockRestore();
+    }, 30_000);
+  });
 });
