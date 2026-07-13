@@ -3,86 +3,58 @@ import Image from "next/image";
 
 export function SiteFooter() {
   return (
-    <footer className="relative mt-auto overflow-hidden border-t border-[var(--al-color-border)] bg-[linear-gradient(180deg,rgba(255,255,255,0.4)_0%,rgba(246,245,248,0.95)_100%)]">
-      <div
-        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[rgba(124,108,240,0.5)] to-transparent"
-        aria-hidden="true"
-      />
-      <div
-        className="pointer-events-none absolute -top-24 left-1/2 h-48 w-[40rem] -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(124,108,240,0.1),transparent_70%)] blur-2xl"
-        aria-hidden="true"
-      />
-      <div className="al-container relative py-14 sm:py-16">
-        <div className="grid gap-12 sm:grid-cols-[1.5fr_1fr]">
-          <div className="space-y-4">
-            <div className="flex items-center gap-2.5">
+    <footer className="mt-auto border-t border-[var(--al-color-border)] bg-[var(--al-color-surface)]">
+      <div className="al-container py-8 sm:py-10">
+        <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
+          <div className="max-w-sm space-y-3">
+            <div className="flex items-center gap-2">
               <Image
                 src="/brand/agentlint-logo-mark.png"
                 alt=""
-                width={32}
-                height={32}
-                className="h-8 w-8"
+                width={28}
+                height={28}
+                className="h-7 w-7"
                 aria-hidden="true"
               />
               <span className="font-[family-name:var(--al-font-display)] text-sm font-bold tracking-tight">
                 AgentLint
               </span>
             </div>
-            <p className="max-w-md text-sm leading-6 text-[var(--al-color-charcoal-muted)]">
-              Passive public readiness audits for agents, MCP services, and APIs. Deterministic
-              scoring, actionable findings, and optional AI guidance — without destructive testing.
+            <p className="text-sm leading-6 text-[var(--al-color-charcoal-muted)]">
+              Passive public readiness audits for agents, MCP services, and APIs.
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-8 text-sm">
+          <div className="flex flex-wrap gap-x-10 gap-y-4 text-sm">
             <div>
-              <p className="font-[family-name:var(--al-font-display)] font-bold text-[var(--al-color-charcoal)]">
-                Product
-              </p>
-              <ul className="mt-3 space-y-2.5 text-[var(--al-color-charcoal-muted)]">
+              <p className="font-semibold text-[var(--al-color-charcoal)]">Product</p>
+              <ul className="mt-2 space-y-2 text-[var(--al-color-charcoal-muted)]">
                 <li>
-                  <Link
-                    href="/audit"
-                    className="transition-colors hover:text-[var(--al-color-charcoal)]"
-                  >
+                  <Link href="/audit" className="hover:text-[var(--al-color-charcoal)]">
                     Audit an API
                   </Link>
                 </li>
                 <li>
-                  <Link
-                    href="/#how-it-works"
-                    className="transition-colors hover:text-[var(--al-color-charcoal)]"
-                  >
+                  <Link href="/#how-it-works" className="hover:text-[var(--al-color-charcoal)]">
                     How it works
                   </Link>
                 </li>
                 <li>
-                  <Link
-                    href="/#what-we-check"
-                    className="transition-colors hover:text-[var(--al-color-charcoal)]"
-                  >
+                  <Link href="/#what-we-check" className="hover:text-[var(--al-color-charcoal)]">
                     What we check
                   </Link>
                 </li>
               </ul>
             </div>
             <div>
-              <p className="font-[family-name:var(--al-font-display)] font-bold text-[var(--al-color-charcoal)]">
-                Trust
-              </p>
-              <ul className="mt-3 space-y-2.5 text-[var(--al-color-charcoal-muted)]">
+              <p className="font-semibold text-[var(--al-color-charcoal)]">Trust</p>
+              <ul className="mt-2 space-y-2 text-[var(--al-color-charcoal-muted)]">
                 <li>
-                  <Link
-                    href="/#safety"
-                    className="transition-colors hover:text-[var(--al-color-charcoal)]"
-                  >
+                  <Link href="/#safety" className="hover:text-[var(--al-color-charcoal)]">
                     Safety
                   </Link>
                 </li>
                 <li>
-                  <Link
-                    href="/#limitations"
-                    className="transition-colors hover:text-[var(--al-color-charcoal)]"
-                  >
+                  <Link href="/#limitations" className="hover:text-[var(--al-color-charcoal)]">
                     Limitations
                   </Link>
                 </li>
@@ -90,14 +62,12 @@ export function SiteFooter() {
             </div>
           </div>
         </div>
-        <div className="mt-12 border-t border-[var(--al-color-border)] pt-6 text-xs leading-5 text-[var(--al-color-charcoal-soft)]">
+        <div className="mt-8 border-t border-[var(--al-color-border)] pt-5 text-xs leading-5 text-[var(--al-color-charcoal-soft)]">
           <p>
-            AgentLint is a readiness, reliability, and integration-quality scanner. It is not a
-            penetration test, formal security certification, or continuous monitoring service. Only
-            public targets you are authorized to test should be submitted. Response bodies are not
-            persisted.
+            AgentLint is a readiness scanner — not a penetration test or continuous monitoring
+            service. Only public targets you are authorized to test should be submitted.
           </p>
-          <p className="mt-3">© {new Date().getFullYear()} AgentLint.</p>
+          <p className="mt-2">© {new Date().getFullYear()} AgentLint.</p>
         </div>
       </div>
     </footer>

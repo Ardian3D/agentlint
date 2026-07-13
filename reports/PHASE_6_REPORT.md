@@ -707,3 +707,109 @@ Binary screenshots may be **not committed** if repository policy disallows binar
 **Pending product-owner visual review.** See `docs/internal/PHASE_6_VISUAL_REVIEW.md`.
 
 **Do not start Phase 7** until product-owner accepts.
+
+---
+
+## 41. Phase 6 Visual Redesign V3 — Composite Reference Board
+
+| Field              | Value                                                                                                                              |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| **Status**         | Automated validation **green** — product-owner visual review **pending**                                                           |
+| **Date**           | 2026-07-14                                                                                                                         |
+| **Commit message** | `feat: rebuild phase 6 UI from visual reference board`                                                                             |
+| **Scope**          | Frontend visual redesign only — **no** Phase 7, backend/API, DB, engine, scoring, queue, Redis, AI contracts, handles, rate limits |
+
+### 41.1 Reference file analyzed
+
+- **Primary:** `design-references/agentlint-ui-reference-board.png`
+- Single composite image with **9 panels** (panel labels are identifiers only, not UI copy)
+
+### 41.2 Nine panels mapped
+
+| #   | Panel label          | Target                                     |
+| --- | -------------------- | ------------------------------------------ |
+| 1   | landing-desktop-1440 | `/` desktop hero + full landing sections   |
+| 2   | audit-form-desktop   | `/audit` two-column form + sidebar         |
+| 3   | completed-report     | Report completed with ScoreRing + bars     |
+| 4   | landing-mobile-390   | `/` mobile (hamburger, stacked hero)       |
+| 5   | processing-page      | ProgressStepper processing layout          |
+| 6   | ai-failed-report     | AI unavailable; deterministic score intact |
+| 7   | rejected-state       | Target rejected EmptyState                 |
+| 8   | timeout-state        | Audit timed out EmptyState                 |
+| 9   | report-unavailable   | Report unavailable ErrorState              |
+
+### 41.3 Pages redesigned
+
+- Landing: sharp headline “Audit public APIs before agents depend on them.”; ReportPreview; compact trust row; all sections retained; no orbs/marquee/blur
+- Audit: form left, helpers right; mobile stacks helpers under form
+- Processing: ProgressStepper (lime current step); approximate steps only
+- Report: ScoreRing, CategoryBar, findings list, AI panel with purple accent label
+- Terminal states: RejectedState, TimeoutState, report unavailable
+
+### 41.4 Components
+
+SiteHeader, SiteFooter, PageShell, buttons, StatusBadge, ScoreRing, CategoryBar, ReportPreview, AuditForm, ProgressStepper, ReportView (findings + AI + share), EmptyState / ErrorState / RejectedState / TimeoutState.
+
+Tokens: warm off-white `#F7F8F5`, lime `#B7E532`, AI purple `#6D5BD0` only on advisory.
+
+### 41.5 Responsive results
+
+Validated targets: 360 × 800, 390 × 844, 768 × 1024, 1024 × 768, 1440 × 900.
+
+Rules enforced in layout: no horizontal overflow checks in e2e; desktop nav without hamburger; mobile hamburger without desktop primary nav; no giant blank viewport between hero and next section.
+
+### 41.6 Accessibility results
+
+Semantic landmarks, focus-visible (lime-dark), form labels, aria-live status, Escape mobile menu, score/grade as text, no `dangerouslySetInnerHTML`, reduced-motion baseline.
+
+### 41.7 Screenshots
+
+Directory: **`artifacts/phase6-visual-review-v3/`**
+
+| File                       | State                   |
+| -------------------------- | ----------------------- |
+| `landing-desktop-1440.png` | Landing @ 1440          |
+| `landing-mobile-390.png`   | Landing @ 390           |
+| `audit-form-desktop.png`   | Audit form              |
+| `processing-page.png`      | Processing mock         |
+| `completed-report.png`     | Completed report mock   |
+| `ai-failed-report.png`     | AI failed, score intact |
+| `rejected-state.png`       | Rejected terminal       |
+| `timeout-state.png`        | Timeout terminal        |
+| `report-unavailable.png`   | Live 404 report path    |
+
+### 41.8 Documentation
+
+| Doc                                      | Purpose                            |
+| ---------------------------------------- | ---------------------------------- |
+| `docs/DESIGN_SYSTEM.md`                  | V3 tokens, components, a11y, copy  |
+| `docs/internal/PHASE_6_VISUAL_REVIEW.md` | Owner checklist + V3 panel mapping |
+| This section                             | Closure record                     |
+
+### 41.9 Command results
+
+| Command                   | Exit | Result                                    |
+| ------------------------- | ---- | ----------------------------------------- |
+| `pnpm lint`               | 0    | Pass                                      |
+| `pnpm typecheck`          | 0    | Pass                                      |
+| `pnpm test:web`           | 0    | Pass (18 tests)                           |
+| `pnpm test:e2e`           | 0    | Pass (26 tests, includes V3 screenshots)  |
+| `pnpm test:accessibility` | 0    | Pass (5 tests; also covered in e2e suite) |
+| `pnpm test:public-copy`   | 0    | Pass (43 files)                           |
+| `pnpm test:api`           | 0    | Pass (70 tests)                           |
+| `pnpm test:architecture`  | 0    | Pass (engine 9 + AI 7 + api 10)           |
+| `pnpm format:check`       | 0    | Pass                                      |
+| `pnpm build`              | 0    | Pass (includes `/visual-review/[state]`)  |
+
+### 41.10 Known visual differences
+
+- Reference board is illustrative; product copy and real findings structure may differ slightly
+- Processing steps are approximate (no backend sub-step status enum)
+- Live completed-report screenshots use `/visual-review/*` mocks
+- Landing ReportPreview numbers are illustrative layout only
+
+### 41.11 Product-owner review
+
+**Pending product-owner visual review.** See `docs/internal/PHASE_6_VISUAL_REVIEW.md`.
+
+**Do not start Phase 7** until product-owner accepts.

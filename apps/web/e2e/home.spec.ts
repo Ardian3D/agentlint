@@ -5,7 +5,9 @@ const FORBIDDEN = ["hackathon", "judges", "prize", "bounty", "award", "submissio
 test.describe("landing page", () => {
   test("renders product identity and core sections", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText(/readiness audits/i);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(
+      /Audit public APIs before agents depend on them/i,
+    );
     await expect(page.getByRole("heading", { name: /How it works/i })).toBeVisible();
     await expect(page.getByRole("heading", { name: /What AgentLint checks/i })).toBeVisible();
     await expect(page.getByRole("heading", { name: /Safety by default/i })).toBeVisible();
@@ -20,6 +22,21 @@ test.describe("landing page", () => {
 
     // Hero preview score includes text, not color alone
     await expect(page.getByText(/Grade B/i).first()).toBeVisible();
+
+    // Sharp headline — no blur filter on hero h1
+    const heroBlur = await page
+      .locator("h1")
+      .first()
+      .evaluate((el) => {
+        return getComputedStyle(el).filter.includes("blur");
+      });
+    expect(heroBlur).toBe(false);
+
+    // Desktop nav without visible hamburger (button may exist in DOM but is CSS-hidden)
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    await expect(page.getByRole("navigation", { name: /Primary/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Open menu/i })).toBeHidden();
 
     const body = (await page.locator("body").innerText()).toLowerCase();
     for (const term of FORBIDDEN) {
@@ -40,6 +57,8 @@ test.describe("landing page", () => {
   test("navbar mobile menu is accessible", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
+    // Mobile: hamburger visible, desktop primary nav hidden
+    await expect(page.getByRole("navigation", { name: /Primary/i })).toHaveCount(0);
     const openMenu = page.getByRole("button", { name: /Open menu/i });
     await expect(openMenu).toBeVisible();
     await openMenu.click();

@@ -35,30 +35,24 @@ export default async function ReportPage({
 
   return (
     <PageShell>
-      <div className="relative overflow-hidden">
-        <div
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_55%_35%_at_80%_0%,rgba(124,108,240,0.1),transparent_55%)]"
-          aria-hidden="true"
-        />
-        <div className="al-container-lg relative z-[1] py-12 sm:py-16">
-          {errorMessage && (
-            <ErrorState
-              title="Report not available"
-              body={errorMessage}
-              actionHref="/audit"
-              actionLabel="Start a new audit"
-            />
-          )}
-          {report && report.status !== "completed" && (
-            <ErrorState
-              title="Report status"
-              body={publicTerminalMessage(report.status)}
-              actionHref="/audit"
-              actionLabel="Start a new audit"
-            />
-          )}
-          {report && report.status === "completed" && <ReportView report={report} />}
-        </div>
+      <div className="al-container-lg py-10 sm:py-14">
+        {errorMessage && (
+          <ErrorState
+            title="Report unavailable"
+            body={errorMessage}
+            actionHref="/audit"
+            actionLabel="Start a new audit"
+          />
+        )}
+        {report && report.status !== "completed" && (
+          <ErrorState
+            title="Report unavailable"
+            body={publicTerminalMessage(report.status)}
+            actionHref="/audit"
+            actionLabel="Start a new audit"
+          />
+        )}
+        {report && report.status === "completed" && <ReportView report={report} />}
       </div>
     </PageShell>
   );

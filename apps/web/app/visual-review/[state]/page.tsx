@@ -3,9 +3,9 @@ import type { ReactNode } from "react";
 import type { PublicReportView } from "@agentlint/shared";
 import { PageShell } from "../../../components/page-shell";
 import { ReportView } from "../../../components/report-view";
-import { ErrorState, LoadingState } from "../../../components/ui/empty-state";
+import { ErrorState, RejectedState, TimeoutState } from "../../../components/ui/empty-state";
 import { StatusBadge } from "../../../components/ui/status-badge";
-import { ButtonLink } from "../../../components/ui/buttons";
+import { ProgressStepper } from "../../../components/ui/progress-stepper";
 
 export const metadata: Metadata = {
   title: "Visual review (internal)",
@@ -31,11 +31,11 @@ const baseReport: PublicReportView = {
     overall: 82,
     grade: "B",
     breakdown: {
-      reliability: 22,
-      apiCorrectness: 18,
-      securityHygiene: 16,
-      agentUsability: 14,
-      marketplaceReadiness: 12,
+      reliability: 88,
+      apiCorrectness: 84,
+      securityHygiene: 79,
+      agentUsability: 80,
+      marketplaceReadiness: 76,
       capsApplied: [],
       scoreVersion: "score-v1",
     },
@@ -108,35 +108,40 @@ const baseReport: PublicReportView = {
   errorCode: null,
 };
 
-function processingShell(title: string, status: string, body: string) {
+const PROCESSING_STEPS = [
+  { key: "validate", label: "Validating target" },
+  { key: "sample", label: "Sampling responses" },
+  { key: "checks", label: "Running checks" },
+  { key: "finalize", label: "Finalizing report" },
+  { key: "ai", label: "Optional AI guidance" },
+] as const;
+
+function ProcessingFixture() {
   return (
-    <section className="al-card-soft p-6 sm:p-8" aria-live="polite">
+    <section className="al-card-soft p-6 sm:p-8" aria-live="polite" aria-busy="true">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 space-y-2">
           <p className="al-section-label">Audit status</p>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
+          <h1 className="al-display text-2xl font-semibold tracking-tight sm:text-3xl">
+            Running your audit
+          </h1>
           <p className="text-sm text-[var(--al-color-charcoal-muted)]">
             Target:{" "}
-            <span className="font-medium text-[var(--al-color-charcoal)]">api.example.com</span>
+            <span className="break-all font-medium text-[var(--al-color-charcoal)]">
+              https://api.example.com/agent
+            </span>
           </p>
         </div>
-        <StatusBadge status={status} />
+        <StatusBadge status="processing" />
       </div>
-      <div
-        role="status"
-        className="mt-8 rounded-[var(--al-radius-lg)] border border-[var(--al-color-border)] bg-[var(--al-color-surface-muted)] px-5 py-5"
-      >
-        <p className="font-semibold capitalize text-[var(--al-color-charcoal)]">
-          {status.replace("_", " ")}
-        </p>
-        <p className="mt-2 text-sm leading-6 text-[var(--al-color-charcoal-muted)]">{body}</p>
-        <div className="mt-5 flex flex-wrap gap-3">
-          <ButtonLink href="/audit" variant="primary">
-            Try another URL
-          </ButtonLink>
-          <ButtonLink href="/" variant="secondary">
-            Back to home
-          </ButtonLink>
+      <div className="mt-8 grid gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:items-start">
+        <ProgressStepper steps={PROCESSING_STEPS} activeIndex={2} />
+        <div className="rounded-[var(--al-radius-lg)] border border-[var(--al-color-border)] bg-[var(--al-color-surface-muted)] px-4 py-4 sm:px-5">
+          <p className="text-sm font-semibold text-[var(--al-color-charcoal)]">What is happening</p>
+          <p className="mt-2 text-sm leading-6 text-[var(--al-color-charcoal-muted)]">
+            Running passive public checks. This usually completes within about a minute. Steps are
+            approximate based on progress — no fake percentage is shown.
+          </p>
         </div>
       </div>
     </section>
@@ -164,33 +169,40 @@ export default async function VisualReviewPage({ params }: { params: Promise<{ s
       );
       break;
     case "rejected":
-      content = processingShell(
-        "Target rejected",
-        "rejected",
-        "This target cannot be audited under the public-target safety policy.",
+      content = (
+        <RejectedState>
+          <p className="mt-4 break-all text-sm text-[var(--al-color-charcoal-muted)]">
+            Target:{" "}
+            <span className="font-medium text-[var(--al-color-charcoal)]">api.example.com</span>
+          </p>
+        </RejectedState>
       );
       break;
     case "timeout":
-      content = processingShell(
-        "Audit timed out",
-        "timed_out",
-        "The audit did not finish within the allowed time window. Try again later.",
+      content = (
+        <TimeoutState>
+          <p className="mt-4 break-all text-sm text-[var(--al-color-charcoal-muted)]">
+            Target:{" "}
+            <span className="font-medium text-[var(--al-color-charcoal)]">api.example.com</span>
+          </p>
+        </TimeoutState>
       );
       break;
     case "failed":
-      content = processingShell(
-        "Audit failed",
-        "failed",
-        "The audit could not be completed. You can start a new audit with a public URL.",
+      content = (
+        <ErrorState
+          title="Audit failed"
+          body="The audit could not be completed. You can start a new audit with a public URL."
+          actionHref="/audit"
+          actionLabel="Try another URL"
+          secondaryHref="/"
+          secondaryLabel="Back to home"
+          tone="warning"
+        />
       );
       break;
     case "processing":
-      content = (
-        <LoadingState
-          title="Running your audit"
-          body="Validating target, sampling responses, and running deterministic checks. Optional AI guidance may follow."
-        />
-      );
+      content = <ProcessingFixture />;
       break;
     case "api-unavailable":
       content = (
@@ -213,7 +225,7 @@ export default async function VisualReviewPage({ params }: { params: Promise<{ s
 
   return (
     <PageShell>
-      <div className="al-container-lg py-12 sm:py-16">
+      <div className="al-container-lg py-10 sm:py-14">
         <p className="mb-6 text-center text-xs font-medium uppercase tracking-[0.08em] text-[var(--al-color-charcoal-soft)]">
           Visual review mock · not a live audit
         </p>

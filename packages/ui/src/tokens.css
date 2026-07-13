@@ -1,48 +1,63 @@
 :root {
-  /* ── Colors ─────────────────────────────────────────── */
-  --al-color-off-white: #f6f5f8;
+  /* ── Phase 6 V3 — Composite reference board palette ── */
+  --al-color-off-white: #f7f8f5;
   --al-color-white: #ffffff;
-  --al-color-charcoal: #0c0e12;
-  --al-color-charcoal-muted: #4a5160;
-  --al-color-charcoal-soft: #6b7285;
-  --al-color-lime: #c8ff3d;
-  --al-color-lime-strong: #b0ef1a;
-  --al-color-lavender: #c4b5fd;
-  --al-color-lavender-deep: #7c6cf0;
-  --al-color-lavender-soft: #efeaff;
-  --al-color-lilac: #a78bfa;
-  --al-color-violet: #6d5efc;
-  --al-color-ink: #090a0d;
-  --al-color-border: rgba(12, 14, 18, 0.08);
-  --al-color-border-strong: rgba(12, 14, 18, 0.14);
+  --al-color-charcoal: #111315;
+  --al-color-charcoal-muted: #667085;
+  --al-color-charcoal-soft: #98a2b3;
+  --al-color-lime: #b7e532;
+  --al-color-lime-strong: #a4d021;
+  --al-color-lime-dark: #26330f;
+  --al-color-lavender: #a89be8;
+  --al-color-lavender-deep: #6d5bd0;
+  --al-color-lavender-soft: #f0eefb;
+  --al-color-lilac: #8b7dd9;
+  --al-color-violet: #6d5bd0;
+  --al-color-ink: #0b0d0f;
+  --al-color-border: #e4e7ec;
+  --al-color-border-strong: #d0d5dd;
   --al-color-surface: #ffffff;
-  --al-color-surface-muted: #f1f0f5;
-  --al-color-danger: #b91c1c;
-  --al-color-danger-bg: #fef2f2;
-  --al-color-danger-border: #fecaca;
-  --al-color-warning: #92400e;
-  --al-color-warning-bg: #fffbeb;
+  --al-color-surface-muted: #f2f4f0;
+  --al-color-danger: #d92d20;
+  --al-color-danger-bg: #fef3f2;
+  --al-color-danger-border: #fecdca;
+  --al-color-warning: #e87916;
+  --al-color-warning-bg: #fff6ed;
   --al-color-success: #166534;
   --al-color-success-bg: #f0fdf4;
+
+  /* Semantic aliases matching the V3 brief */
+  --background: var(--al-color-off-white);
+  --surface: var(--al-color-surface);
+  --surface-subtle: var(--al-color-surface-muted);
+  --text-primary: var(--al-color-charcoal);
+  --text-secondary: var(--al-color-charcoal-muted);
+  --border: var(--al-color-border);
+  --accent: var(--al-color-lime);
+  --accent-hover: var(--al-color-lime-strong);
+  --accent-dark: var(--al-color-lime-dark);
+  --ai-accent: var(--al-color-lavender-deep);
+  --danger: var(--al-color-danger);
+  --warning: var(--al-color-warning);
 
   /* ── Typography ─────────────────────────────────────── */
   --al-font-sans: var(--font-geist-sans), "Inter", system-ui, -apple-system, sans-serif;
   --al-font-display:
     var(--font-display), var(--font-geist-sans), "Plus Jakarta Sans", system-ui, sans-serif;
   --al-font-mono: var(--font-geist-mono), ui-monospace, "Cascadia Code", Menlo, monospace;
-  --al-text-hero: clamp(2.75rem, 7vw, 5.25rem);
-  --al-text-h1: clamp(2.15rem, 4.2vw, 3.25rem);
-  --al-text-h2: clamp(1.75rem, 3vw, 2.5rem);
-  --al-text-h3: 1.2rem;
-  --al-text-body: 1.0625rem;
-  --al-text-sm: 0.9rem;
-  --al-text-xs: 0.78rem;
-  --al-leading-tight: 1.02;
-  --al-leading-snug: 1.28;
-  --al-leading-body: 1.65;
-  --al-tracking-tighter: -0.05em;
-  --al-tracking-tight: -0.035em;
-  --al-tracking-wide: 0.1em;
+  --al-text-hero: clamp(2.25rem, 5.5vw, 3.75rem);
+  --al-text-h1: clamp(1.85rem, 3.6vw, 2.75rem);
+  --al-text-h2: clamp(1.5rem, 2.6vw, 2rem);
+  --al-text-h3: 1.125rem;
+  --al-text-body: 1rem;
+  --al-text-sm: 0.875rem;
+  --al-text-xs: 0.75rem;
+  --al-leading-tight: 1.08;
+  --al-leading-snug: 1.3;
+  --al-leading-body: 1.6;
+  --al-tracking-tighter: -0.035em;
+  --al-tracking-tight: -0.02em;
+  --al-tracking-wide: 0.06em;
 
   /* ── Spacing ────────────────────────────────────────── */
   --al-space-1: 0.25rem;
@@ -62,31 +77,31 @@
   --al-container-sm: 40rem;
   --al-container-md: 48rem;
   --al-container-lg: 64rem;
-  --al-container-xl: 76rem;
+  --al-container-xl: 72rem;
   --al-container-pad: clamp(1.25rem, 4vw, 2rem);
 
-  /* ── Radius ─────────────────────────────────────────── */
-  --al-radius-sm: 10px;
-  --al-radius-md: 14px;
-  --al-radius-lg: 18px;
-  --al-radius-xl: 24px;
-  --al-radius-2xl: 32px;
+  /* ── Radius (12–16px) ───────────────────────────────── */
+  --al-radius-sm: 8px;
+  --al-radius-md: 12px;
+  --al-radius-lg: 14px;
+  --al-radius-xl: 16px;
+  --al-radius-2xl: 20px;
   --al-radius-full: 9999px;
 
-  /* ── Shadows ────────────────────────────────────────── */
-  --al-shadow-xs: 0 1px 2px rgba(12, 14, 18, 0.04);
-  --al-shadow-sm: 0 2px 8px rgba(12, 14, 18, 0.05), 0 1px 2px rgba(12, 14, 18, 0.04);
-  --al-shadow-md: 0 8px 28px rgba(12, 14, 18, 0.07), 0 2px 8px rgba(12, 14, 18, 0.04);
-  --al-shadow-lg: 0 24px 60px rgba(12, 14, 18, 0.1), 0 8px 20px rgba(12, 14, 18, 0.05);
-  --al-shadow-glow: 0 0 80px rgba(124, 108, 240, 0.28);
-  --al-shadow-glow-lime: 0 0 48px rgba(200, 255, 61, 0.35);
+  /* ── Shadows — soft, for focal surfaces only ────────── */
+  --al-shadow-xs: 0 1px 2px rgba(17, 19, 21, 0.04);
+  --al-shadow-sm: 0 1px 3px rgba(17, 19, 21, 0.05), 0 1px 2px rgba(17, 19, 21, 0.03);
+  --al-shadow-md: 0 4px 16px rgba(17, 19, 21, 0.06), 0 1px 4px rgba(17, 19, 21, 0.04);
+  --al-shadow-lg: 0 12px 32px rgba(17, 19, 21, 0.08), 0 4px 12px rgba(17, 19, 21, 0.04);
+  --al-shadow-glow: none;
+  --al-shadow-glow-lime: 0 4px 14px rgba(183, 229, 50, 0.28);
 
   /* ── Motion ─────────────────────────────────────────── */
   --al-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --al-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
-  --al-duration-fast: 160ms;
-  --al-duration: 280ms;
-  --al-duration-slow: 520ms;
+  --al-duration-fast: 140ms;
+  --al-duration: 220ms;
+  --al-duration-slow: 360ms;
 
   /* ── Z-index ────────────────────────────────────────── */
   --al-z-header: 40;

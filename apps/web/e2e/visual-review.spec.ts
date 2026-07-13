@@ -3,10 +3,10 @@ import path from "node:path";
 import fs from "node:fs";
 
 /**
- * Generates Phase 6 visual review screenshots under artifacts/phase6-visual-review/.
+ * Generates Phase 6 visual review screenshots under artifacts/phase6-visual-review-v3/.
  * Not a strict visual regression suite — captures local review artifacts only.
  */
-const OUT = path.resolve(process.cwd(), "../../artifacts/phase6-visual-review");
+const OUT = path.resolve(process.cwd(), "../../artifacts/phase6-visual-review-v3");
 
 test.describe("phase 6 visual review screenshots", () => {
   test.beforeAll(() => {
@@ -70,7 +70,9 @@ test.describe("phase 6 visual review screenshots", () => {
     await page.goto("/visual-review/ai-failed");
     await expect(page.getByText(/Grade B/i).first()).toBeVisible();
     await expect(page.getByText(/Does not affect score/i)).toBeVisible();
-    await expect(page.getByText(/Deterministic results above remain complete/i)).toBeVisible();
+    await expect(
+      page.getByText(/Deterministic score and findings above remain complete/i),
+    ).toBeVisible();
     await page.screenshot({
       path: path.join(OUT, "ai-failed-report.png"),
       fullPage: true,

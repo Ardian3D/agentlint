@@ -1,97 +1,92 @@
 # AgentLint Design System
 
-- **Phase:** 6 — Visual Product Refinement
-- **Scope:** Public web product (`apps/web`)
+- **Phase:** 6 — Visual Redesign V3 (Composite Reference Board)
+- **Scope:** Public web product (`apps/web`) only — no backend/API changes
 - **Status:** Implemented; product-owner visual review pending
+- **Primary reference:** `design-references/agentlint-ui-reference-board.png`
 
 ## 1. Visual direction
 
-AgentLint should feel like a **professional SaaS readiness product**:
+AgentLint should feel like a **modern technical SaaS readiness product**:
 
-- Clean light interface (white / off-white)
-- Elegant lavender / lilac accents
-- Strong text contrast on charcoal
-- Soft borders, subtle shadows, modern radii
-- Generous whitespace and clear section rhythm
-- Technical but approachable copy
+- Warm off-white background (`#F7F8F5`)
+- Strong black / charcoal typography
+- Lime green as the primary brand accent
+- Very subtle borders and soft shadows on focal surfaces only
+- Minimal gradients and decorative elements
+- Generous but controlled whitespace
+- Editorial hierarchy, compact navigation
+- Clear product-focused layouts
 
 **Not:**
 
-- Cyberpunk / neon
-- Heavy gradients on every surface
-- Fake terminal aesthetic as the main theme
+- Ambient purple glow
+- Blurry headline animations
+- Gradient-heavy score cards
+- Marquee tickers
+- Excessive pills or cards-for-everything
+- Giant empty sections or huge footers
+- Desktop navbar with hamburger at the same time
+- Fake terminal aesthetic
 - Generic AI template look
-- Crowded developer-dashboard chrome
 
-**Soft gradients only for:** hero glow, background accent, score highlight, decorative blur.
-
-**Reference inspiration** (layout, spacing, hierarchy — not raw copy):
-
-- `design-references/d2900dedd2bef316ee325370a84a82d6.jpg`
+**Purple** is reserved for a small AI advisory accent only.
 
 ## 2. Color tokens
 
-Defined in `packages/ui/src/tokens.css` and mirrored in `packages/ui/src/tokens.ts`.
+Defined in `packages/ui/src/tokens.css` (semantic aliases included).
 
-| Token                       | Value                 | Use                                       |
-| --------------------------- | --------------------- | ----------------------------------------- |
-| `--al-color-off-white`      | `#f7f8f5`             | Page background                           |
-| `--al-color-white`          | `#ffffff`             | Cards, surfaces                           |
-| `--al-color-charcoal`       | `#1a1d21`             | Primary text, primary buttons, score card |
-| `--al-color-charcoal-muted` | `#4b5563`             | Body secondary                            |
-| `--al-color-charcoal-soft`  | `#6b7280`             | Captions, metadata                        |
-| `--al-color-lavender`       | `#c4b5fd`             | Soft accent                               |
-| `--al-color-lavender-deep`  | `#8b7cf6`             | Focus rings, labels, active states        |
-| `--al-color-lavender-soft`  | `#ede9fe`             | Soft fills, AI advisory surface           |
-| `--al-color-lilac`          | `#a78bfa`             | Secondary accent                          |
-| `--al-color-lime`           | `#b8ff2c`             | Sparse CTA accent                         |
-| `--al-color-border`         | `rgba(26,29,33,0.1)`  | Default borders                           |
-| `--al-color-border-strong`  | `rgba(26,29,33,0.16)` | Inputs, stronger dividers                 |
-| `--al-color-surface-muted`  | `#f3f4f1`             | Nested surfaces                           |
-| Danger / warning / success  | see tokens            | Semantic states only                      |
+| Token / alias                                    | Value     | Use                          |
+| ------------------------------------------------ | --------- | ---------------------------- |
+| `--background` / `--al-color-off-white`          | `#F7F8F5` | Page background              |
+| `--surface` / `--al-color-surface`               | `#FFFFFF` | Cards, surfaces              |
+| `--surface-subtle` / `--al-color-surface-muted`  | `#F2F4F0` | Nested surfaces              |
+| `--text-primary` / `--al-color-charcoal`         | `#111315` | Primary text                 |
+| `--text-secondary` / `--al-color-charcoal-muted` | `#667085` | Body secondary               |
+| `--border` / `--al-color-border`                 | `#E4E7EC` | Default borders              |
+| `--accent` / `--al-color-lime`                   | `#B7E532` | Primary brand accent         |
+| `--accent-hover` / `--al-color-lime-strong`      | `#A4D021` | Hover accent                 |
+| `--accent-dark` / `--al-color-lime-dark`         | `#26330F` | Lime-on-text / focus         |
+| `--ai-accent` / `--al-color-lavender-deep`       | `#6D5BD0` | AI advisory only             |
+| `--danger`                                       | `#D92D20` | Errors                       |
+| `--warning`                                      | `#E87916` | Warning / timeout / rejected |
 
 ## 3. Typography
 
-| Role    | Token / size                         | Notes                    |
-| ------- | ------------------------------------ | ------------------------ |
-| Hero    | `--al-text-hero` ≈ 36–68px (`clamp`) | Strong, tight tracking   |
-| H1      | `--al-text-h1`                       | Page titles              |
-| H2      | `--al-text-h2`                       | Section titles           |
-| Body    | `--al-text-body` ≈ 17px              | Comfortable reading      |
-| Small   | `--al-text-sm`                       | Forms, secondary         |
-| Caption | `--al-text-xs`                       | Metadata, technical keys |
+| Role            | Token / size                         | Notes               |
+| --------------- | ------------------------------------ | ------------------- |
+| Hero            | `--al-text-hero` ≈ 36–60px (`clamp`) | Sharp, no blur      |
+| H1              | `--al-text-h1`                       | Page titles         |
+| H2              | `--al-text-h2`                       | Section titles      |
+| Body            | `--al-text-body`                     | Comfortable reading |
+| Small / caption | `--al-text-sm` / `--al-text-xs`      | Forms, metadata     |
 
-Font stack: system UI (`Segoe UI`, system-ui, sans-serif). Mono for finding keys only inside expandable technical details.
+Font stack: Geist / system UI for body; display stack for headlines. Mono only for expandable technical finding keys.
 
-Max comfortable copy width: ~60–70 characters (`max-w-lg` / `max-w-xl` patterns).
+Minimal uppercase labels; no excessive letter-spacing.
 
-## 4. Spacing
+## 4. Spacing & radius
 
-Scale: 4 / 8 / 12 / 16 / 20 / 24 / 32 / 40 / 48 / 64 / 80 / 96 px via `--al-space-*`.
+Spacing via `--al-space-*` (4–96px scale). Section rhythm: `py-14 sm:py-20` for major sections (no giant blank viewports).
 
-Section vertical rhythm: `py-16 sm:py-20` for major sections; denser forms use `space-y-4`–`space-y-6`.
+| Token | Value | Use             |
+| ----- | ----- | --------------- |
+| `sm`  | 8px   | Small chips     |
+| `md`  | 12px  | Inputs, buttons |
+| `lg`  | 14px  | List rows       |
+| `xl`  | 16px  | Cards           |
+| `2xl` | 20px  | Large panels    |
 
-## 5. Radius
+## 5. Shadows
 
-| Token  | Value | Use                 |
-| ------ | ----- | ------------------- |
-| `sm`   | 8px   | Small chips         |
-| `md`   | 12px  | Inputs, list rows   |
-| `lg`   | 16px  | Cards               |
-| `xl`   | 20px  | Soft elevated cards |
-| `2xl`  | 24px  | Large panels        |
-| `full` | pill  | Buttons, badges     |
-
-## 6. Shadows
-
-Very subtle elevation only:
+Soft elevation only on focal surfaces:
 
 - `xs` / `sm` — default cards
-- `md` — soft elevated cards, score card
+- `md` — elevated report / form surfaces
 - `lg` — rare emphasis
-- `glow` — lavender ambient (hero only)
+- `glow` disabled for V3 (`none`); lime CTA may use soft lime shadow only
 
-## 7. Layout / containers
+## 6. Layout / containers
 
 | Class              | Max width  |
 | ------------------ | ---------- |
@@ -102,98 +97,81 @@ Very subtle elevation only:
 
 Horizontal padding: `clamp(1.25rem, 4vw, 2rem)`.
 
-## 8. Components
+## 7. Components
 
-Reusable building blocks under `apps/web/components/`:
+Reusable blocks under `apps/web/components/` (only where reused):
 
-| Component                                          | Path                     | Role                             |
-| -------------------------------------------------- | ------------------------ | -------------------------------- |
-| `PageShell`                                        | `page-shell.tsx`         | Header + main + footer           |
-| `SiteHeader`                                       | `site-header.tsx`        | Sticky glass nav + mobile menu   |
-| `SiteFooter`                                       | `site-footer.tsx`        | Product/trust links + disclaimer |
-| `Container`                                        | `ui/container.tsx`       | Width variants                   |
-| `SectionHeading`                                   | `ui/section-heading.tsx` | Label + title + lead             |
-| `PrimaryButton` / `SecondaryButton` / `ButtonLink` | `ui/buttons.tsx`         | Actions                          |
-| `Badge`                                            | `ui/badge.tsx`           | Status / labels                  |
-| `FeatureCard`                                      | `ui/feature-card.tsx`    | How-it-works / checks            |
-| `ScoreCard` / `PreviewScoreCard`                   | `ui/score-card.tsx`      | Score focal point                |
-| `StatusBadge`                                      | `ui/status-badge.tsx`    | Audit lifecycle                  |
-| `TrustBanner`                                      | `ui/trust-banner.tsx`    | Product facts (no fake logos)    |
-| `EmptyState` / `ErrorState` / `LoadingState`       | `ui/empty-state.tsx`     | Terminal UX states               |
-| `AuditForm`                                        | `audit-form.tsx`         | Create audit                     |
-| `StatusPoller`                                     | `status-poller.tsx`      | Processing steps (no fake %)     |
-| `ReportView`                                       | `report-view.tsx`        | Score, findings, AI, share       |
+| Component                                                                       | Path                      | Role                                              |
+| ------------------------------------------------------------------------------- | ------------------------- | ------------------------------------------------- |
+| `PageShell`                                                                     | `page-shell.tsx`          | Header + main + footer                            |
+| `SiteHeader`                                                                    | `site-header.tsx`         | Compact nav; desktop links; mobile hamburger only |
+| `SiteFooter`                                                                    | `site-footer.tsx`         | Compact product footer                            |
+| `SectionHeading`                                                                | `ui/section-heading.tsx`  | Label + title + lead                              |
+| `PrimaryButton` / `SecondaryButton` / `ButtonLink`                              | `ui/buttons.tsx`          | Actions                                           |
+| `Badge`                                                                         | `ui/badge.tsx`            | Status / labels                                   |
+| `ScoreRing`                                                                     | `ui/score-ring.tsx`       | Deterministic score + grade as text               |
+| `CategoryBar`                                                                   | `ui/category-bar.tsx`     | Category breakdown bars                           |
+| `ReportPreview`                                                                 | `ui/report-preview.tsx`   | Landing / example report preview                  |
+| `ProgressStepper`                                                               | `ui/progress-stepper.tsx` | Processing steps (no fake %)                      |
+| `StatusBadge`                                                                   | `ui/status-badge.tsx`     | Audit lifecycle                                   |
+| `EmptyState` / `ErrorState` / `LoadingState` / `RejectedState` / `TimeoutState` | `ui/empty-state.tsx`      | Terminal UX states                                |
+| `AuditForm`                                                                     | `audit-form.tsx`          | Create audit                                      |
+| `StatusPoller`                                                                  | `status-poller.tsx`       | Processing + terminal routing                     |
+| `ReportView`                                                                    | `report-view.tsx`         | Score, findings, AI, share                        |
 
-Utility classes live in `apps/web/app/globals.css` (`.al-btn*`, `.al-card*`, `.al-input*`, `.al-badge*`, motion, header glass, hero glow).
+Utility classes: `apps/web/app/globals.css` (`.al-btn*`, `.al-card*`, `.al-input*`, `.al-badge*`).
 
-## 9. Responsive rules
+## 8. Responsive rules
 
 Validated breakpoints: **360, 390, 768, 1024, 1440**.
 
-Rules:
+- No horizontal overflow
+- No empty blank viewport between hero and next section
+- No accidental large `min-height: 100vh` on ordinary sections
+- Desktop: primary nav visible, hamburger hidden
+- Mobile: hamburger visible, desktop nav hidden
+- Long URLs wrap safely (`break-all`)
+- Sidebar (audit form helpers) stacks under form on small screens
 
-- No horizontal scroll
-- Stack grids on small screens
-- Break long URLs (`break-all`)
-- Touch-friendly targets (buttons ≥ ~44px via padding)
-- Avoid desktop-only tables for findings
-- Mobile nav: hamburger + Escape to close + body scroll lock
-
-## 10. Accessibility
+## 9. Accessibility
 
 - Semantic landmarks: skip link, `header`, `main#main-content`, `footer`, `nav`
-- Visible `:focus-visible` ring (lavender deep)
-- Form labels + `aria-invalid` / `aria-describedby` for errors
+- Visible `:focus-visible` ring (lime-dark)
+- Form labels + `aria-invalid` / `aria-describedby`
 - `role="alert"` for form errors; `aria-live` for status/loading
 - Score/grade always include text (never color alone)
-- Decorative icons `aria-hidden`
+- Accessible mobile menu (Escape, `aria-expanded`, body scroll lock)
 - No `dangerouslySetInnerHTML`
-- Keyboard: tab order, Escape closes mobile menu
+- `prefers-reduced-motion` respected
 
-## 11. Motion
-
-Minimal:
-
-- Fade/slide-in on hero (`.al-animate-in`)
-- Soft pulse for in-progress status (`.al-pulse`)
-- Button active press feedback
-
-All gated by:
-
-```css
-@media (prefers-reduced-motion: reduce) { ... }
-```
-
-No parallax, no looping decorative loops that distract.
-
-## 12. Copy rules
+## 10. Copy rules
 
 **Use:** passive audit, deterministic checks, public API readiness, optional AI guidance, actionable findings.
 
 **Do not use (public surfaces):** hackathon, competition, submission, judges, prize, bounty, award.
 
-**Do not claim:** full security audit, penetration testing, guaranteed secure, continuous monitoring, complete vulnerability detection.
-
-AI section must stay visually and verbally separated:
+AI section label:
 
 > **AI advisory — does not affect score**
 
 Info findings: **Optional improvement**.
 
-## 13. Routes redesigned
+Hero direction:
 
-| Route                         | Notes                                                                          |
-| ----------------------------- | ------------------------------------------------------------------------------ |
-| `/`                           | Full landing sections                                                          |
-| `/audit`                      | Form hierarchy + helper cards                                                  |
-| `/audits/[publicHandle]`      | Step indicator, honest terminal states                                         |
-| `/reports/[publicHandle]`     | Score-first report layout                                                      |
-| `error.tsx` / `not-found.tsx` | Safe recovery CTAs                                                             |
-| `/visual-review/[state]`      | **Presentation-only** mock for screenshots (noindex; not a public fixture API) |
+> Audit public APIs before agents depend on them.
 
-## 14. Related docs
+## 11. Routes redesigned (V3)
 
-- `docs/internal/DESIGN_DIRECTION.md` — Phase 0 reference analysis
-- `docs/internal/PHASE_6_VISUAL_REVIEW.md` — owner review checklist
+| Route                     | Reference panel                                   | Notes                                                  |
+| ------------------------- | ------------------------------------------------- | ------------------------------------------------------ |
+| `/`                       | landing-desktop-1440 / landing-mobile-390         | Two-column hero + ReportPreview; all sections retained |
+| `/audit`                  | audit-form-desktop                                | Form left, helpers right; stack on mobile              |
+| `/audits/[publicHandle]`  | processing / rejected / timeout                   | ProgressStepper; EmptyState variants                   |
+| `/reports/[publicHandle]` | completed-report / ai-failed / report-unavailable | ScoreRing, CategoryBar, AI panel                       |
+| `/visual-review/[state]`  | all mock states                                   | Presentation-only, noindex                             |
+
+## 12. Related docs
+
+- `docs/internal/PHASE_6_VISUAL_REVIEW.md` — owner checklist + V3 screenshots
 - `docs/WEB_PRODUCT.md` — product behavior (unchanged by visual pass)
-- `reports/PHASE_6_REPORT.md` — Phase 6 closure + visual refinement section
+- `reports/PHASE_6_REPORT.md` — Phase 6 closure + Visual Redesign V3 section

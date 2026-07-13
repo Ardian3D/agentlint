@@ -81,12 +81,7 @@ export function MagneticButton({
 
   return (
     <motion.div style={{ x: springX, y: springY }} className="inline-flex">
-      <Link
-        href={href}
-        className={cls}
-        onMouseMove={onMove}
-        onMouseLeave={onLeave}
-      >
+      <Link href={href} className={cls} onMouseMove={onMove} onMouseLeave={onLeave}>
         {children}
       </Link>
     </motion.div>

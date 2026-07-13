@@ -4,10 +4,15 @@ test.describe("accessibility baseline", () => {
   test("landing has main landmark and labeled form controls", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator("main#main-content")).toBeVisible();
-    await expect(page.getByLabel(/Public agent or API URL/i)).toBeVisible();
-    // Score/grade on example preview includes text, not color alone
+    // Hero uses ReportPreview (score/grade as text) — form is on /audit
     await expect(page.getByText(/Grade B/i).first()).toBeVisible();
     await expect(page.getByRole("link", { name: /Skip to content/i })).toBeAttached();
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: /Audit public APIs before agents depend on them/i,
+      }),
+    ).toBeVisible();
   });
 
   test("audit form associates errors with input", async ({ page }) => {

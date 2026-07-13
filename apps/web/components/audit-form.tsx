@@ -178,7 +178,7 @@ export function AuditForm({ compact = false }: { compact?: boolean }) {
           checked={consent}
           disabled={busy}
           onChange={(e) => setConsent(e.target.checked)}
-          className="mt-1 h-4 w-4 rounded border-[var(--al-color-border-strong)] accent-[var(--al-color-lavender-deep)]"
+          className="mt-1 h-4 w-4 rounded border-[var(--al-color-border-strong)] accent-[var(--al-color-lime-dark)]"
         />
         <label
           htmlFor={consentId}
