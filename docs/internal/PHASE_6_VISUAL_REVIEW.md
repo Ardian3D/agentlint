@@ -1,8 +1,8 @@
 # Phase 6 Visual Review
 
-**Status: Pending product-owner visual review**
+**Status: Completed / Accepted** — product-owner visual review signed off **2026-07-14**.
 
-This checklist is for product-owner acceptance of the Phase 6 **Visual Redesign V3** (composite reference board). Automated tests may be green; this file remains pending until a human visual pass is completed.
+This checklist records product-owner acceptance of the Phase 6 **Visual Redesign V3**, built from the **composite reference board** (`design-references/agentlint-ui-reference-board.png`). Automated tests may be green independently; this file is now closed after human visual pass.
 
 ## Phase 6 Visual Redesign V3 — Composite Reference Board
 
@@ -11,20 +11,21 @@ This checklist is for product-owner acceptance of the Phase 6 **Visual Redesign 
 - **File:** `design-references/agentlint-ui-reference-board.png`
 - **Format:** Single composite image with **9 panels**
 - Panel labels are identifiers only (not UI copy)
+- Visual redesign V3 used this composite reference board as the primary design source
 
 ### Nine panels mapped
 
-| #   | Panel label          | Target route / state              |
-| --- | -------------------- | --------------------------------- |
-| 1   | landing-desktop-1440 | `/` desktop                       |
-| 2   | audit-form-desktop   | `/audit`                          |
-| 3   | completed-report     | `/reports/[handle]` completed     |
-| 4   | landing-mobile-390   | `/` mobile                        |
-| 5   | processing-page      | `/audits/[handle]` processing     |
-| 6   | ai-failed-report     | Report with AI failed/unavailable |
-| 7   | rejected-state       | Rejected audit terminal state     |
-| 8   | timeout-state        | Timed-out audit terminal state    |
-| 9   | report-unavailable   | Report not available / error      |
+| #   | Panel label          | Target route / state              | Owner result |
+| --- | -------------------- | --------------------------------- | ------------ |
+| 1   | landing-desktop-1440 | `/` desktop                       | PASS         |
+| 2   | audit-form-desktop   | `/audit`                          | PASS         |
+| 3   | completed-report     | `/reports/[handle]` completed     | PASS         |
+| 4   | landing-mobile-390   | `/` mobile                        | PASS         |
+| 5   | processing-page      | `/audits/[handle]` processing     | PASS         |
+| 6   | ai-failed-report     | Report with AI failed/unavailable | PASS         |
+| 7   | rejected-state       | Rejected audit terminal state     | PASS         |
+| 8   | timeout-state        | Timed-out audit terminal state    | PASS         |
+| 9   | report-unavailable   | Report not available / error      | PASS         |
 
 ### Pages redesigned
 
@@ -77,7 +78,7 @@ Mock presentation routes (no live API, noindex):
 
 ### Product-owner review
 
-**Pending** — do not treat V3 as closed until owner checklist below is signed off.
+**Accepted** — V3 visual redesign (composite reference board) closed **2026-07-14**.
 
 ---
 
@@ -85,56 +86,66 @@ Mock presentation routes (no live API, noindex):
 
 ### Overall
 
-- [ ] Feels like a professional technical SaaS product (not a template or cyberpunk demo)
-- [ ] Consistent spacing, radius, and type hierarchy across pages
-- [ ] Lime primary accent; purple only on AI advisory
-- [ ] No neon, heavy gradients, marquee, or fake terminal theme
-- [ ] No giant blank viewport between hero and next section
+- [x] Feels like a professional technical SaaS product (not a template or cyberpunk demo)
+- [x] Consistent spacing, radius, and type hierarchy across pages
+- [x] Lime primary accent; purple only on AI advisory
+- [x] No neon, heavy gradients, marquee, or fake terminal theme
+- [x] No giant blank viewport between hero and next section
 
 ### Landing
 
-- [ ] Hero headline sharp (no blur): “Audit public APIs before agents depend on them.”
-- [ ] Primary + secondary CTA clear
-- [ ] Report preview on the right (desktop) / below copy (mobile)
-- [ ] Trust feature row compact under hero
-- [ ] How it works / What we check / Safety / Limitations / final CTA / footer present
-- [ ] Desktop nav without hamburger; mobile hamburger without desktop links
+- [x] Hero headline sharp (no blur): “Audit public APIs before agents depend on them.”
+- [x] Primary + secondary CTA clear
+- [x] Report preview on the right (desktop) / below copy (mobile)
+- [x] Trust feature row compact under hero
+- [x] How it works / What we check / Safety / Limitations / final CTA / footer present
+- [x] Desktop nav without hamburger; mobile hamburger without desktop links
 
 ### Audit form
 
-- [ ] URL field is the primary focus
-- [ ] Optional fields feel secondary
-- [ ] Consent compact and understandable
-- [ ] Helper sidebar (desktop) / under form (mobile)
-- [ ] Error state does not break layout
+- [x] URL field is the primary focus
+- [x] Optional fields feel secondary
+- [x] Consent compact and understandable
+- [x] Helper sidebar (desktop) / under form (mobile)
+- [x] Error state does not break layout
 
 ### Processing
 
-- [ ] Status and target hostname clear
-- [ ] ProgressStepper present without fake percentage
-- [ ] Current step uses lime accent
-- [ ] Rejected / timeout / failed states honest and actionable
+- [x] Status and target hostname clear
+- [x] ProgressStepper present without fake percentage
+- [x] Current step uses lime accent
+- [x] Rejected / timeout / failed states honest and actionable
 
 ### Report
 
-- [ ] Score + grade are the focal point (text, not color alone)
-- [ ] Category bars readable
-- [ ] Findings grouped; info labeled “Optional improvement”
-- [ ] Technical details expandable; findingKey not dominant
-- [ ] AI advisory: “AI advisory — does not affect score”
-- [ ] AI failed does not hide deterministic score/findings
-- [ ] Copy share link feedback works
-- [ ] No internal UUID shown
+- [x] Score + grade are the focal point (text, not color alone)
+- [x] Category bars readable
+- [x] Findings grouped; info labeled “Optional improvement”
+- [x] Technical details expandable; findingKey not dominant
+- [x] AI advisory: “AI advisory — does not affect score”
+- [x] AI failed does not hide deterministic score/findings
+- [x] Copy share link feedback works
+- [x] No internal UUID shown
 
 ### Responsive
 
-- [ ] 360 / 390 / 768 / 1024 / 1440 — no horizontal scroll
-- [ ] Long URLs wrap safely
-- [ ] Footer proportional
+- [x] 360 / 390 / 768 / 1024 / 1440 — no horizontal scroll
+- [x] Long URLs wrap safely
+- [x] Footer proportional
 
 ### Accessibility
 
-- [ ] Keyboard navigation works
-- [ ] Focus visible
-- [ ] Form labels associated
-- [ ] Mobile menu Escape closes
+- [x] Keyboard navigation works
+- [x] Focus visible
+- [x] Form labels associated
+- [x] Mobile menu Escape closes
+
+## Sign-off
+
+| Field                | Value                                   |
+| -------------------- | --------------------------------------- |
+| **Decision**         | **Accepted**                            |
+| **Date**             | **2026-07-14**                          |
+| **Reviewer**         | Product owner                           |
+| **Visual baseline**  | Composite reference board (9 panels) V3 |
+| **Manual checklist** | `docs/internal/PHASE_6_MANUAL_TEST.md`  |

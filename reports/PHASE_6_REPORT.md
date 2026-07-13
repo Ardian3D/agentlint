@@ -4,8 +4,8 @@
 
 | Field                            | Value                                                                                                           |
 | -------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| **Status**                       | **Completed (automated validation green)** — product-owner manual web review **pending**                        |
-| **Date**                         | 2026-07-13                                                                                                      |
+| **Status**                       | **ACCEPTED** — product-owner manual functional + visual review complete (**2026-07-14**)                        |
+| **Date**                         | 2026-07-14 (sign-off); automated implementation closure 2026-07-13                                              |
 | **Starting SHA**                 | `208ab8c22fa1c38ba48377aaa7fddebc9f36f9cd` (`docs: accept phase 5 manual ai review`)                            |
 | **Ending SHA**                   | `6fa372115264e14f1bf55ebc3e27397aa2ec4476` — `fix: recover orphaned phase 6 audit jobs`                         |
 | **Public API version**           | `/api/v1` (`POST/GET /api/v1/audits`, `GET /api/v1/reports/:publicHandle`)                                      |
@@ -331,11 +331,35 @@ Real migration closure list (all applied):
 
 ## 30. Manual Validation Status
 
-**Pending product-owner manual review**
+**Completed / Accepted** — product-owner manual functional review signed off **2026-07-14**.
 
-Checklist: `docs/internal/PHASE_6_MANUAL_TEST.md`
+Checklist: `docs/internal/PHASE_6_MANUAL_TEST.md`  
+Visual checklist: `docs/internal/PHASE_6_VISUAL_REVIEW.md` (Visual Redesign V3 from **composite reference board**)
 
-Do **not** start Phase 7 until product-owner accepts the web product review.
+| Area                                        | Result                                      |
+| ------------------------------------------- | ------------------------------------------- |
+| Landing page                                | PASS                                        |
+| Audit form                                  | PASS                                        |
+| Processing page                             | PASS                                        |
+| Completed report                            | PASS                                        |
+| AI failed report state                      | PASS                                        |
+| Rejected state                              | PASS                                        |
+| Timeout state                               | PASS                                        |
+| Report unavailable state                    | PASS                                        |
+| Desktop responsive design                   | PASS                                        |
+| Mobile 390px / 360px                        | PASS                                        |
+| Keyboard and accessibility review           | PASS                                        |
+| URL validation and private-target rejection | PASS                                        |
+| Valid audit submission and report flow      | PASS                                        |
+| Score, grade, category breakdown, findings  | PASS                                        |
+| AI advisory separation                      | PASS                                        |
+| Opaque share link                           | PASS                                        |
+| Security/noindex headers                    | PASS                                        |
+| Redis-down audit creation 503               | PASS                                        |
+| Queue/worker recovery                       | PASS / covered by validated automated tests |
+| **Overall product-owner decision**          | **ACCEPT**                                  |
+
+Phase 6 is **ACCEPTED**. Recommended next phase: **Phase 7**.
 
 ## 31. Risk Register Changes
 
@@ -359,7 +383,7 @@ Updated to **v1.7**:
 1. Status/report rate-limit checks remain fail-open when Redis is unavailable (documented). Audit **create** is fail-closed (503).
 2. Integration tests require migrated isolated DBs (`agentlint_test`, `agentlint_api_test`, `agentlint_ai_test`).
 3. Playwright may show Next.js `allowedDevOrigins` HMR warnings for `127.0.0.1` (mitigated in `next.config.ts`; does not fail tests).
-4. Product-owner manual web review still pending.
+4. ~~Product-owner manual web review still pending~~ — **closed 2026-07-14** (manual + visual accepted; Phase 6 **ACCEPTED**).
 5. ~~Orphan pending after full Redis loss~~ — closed in §39 (bounded DB recovery sweep + atomic claim).
 
 ## 34. Deviations from PRD
@@ -369,32 +393,32 @@ Updated to **v1.7**:
 
 ## 35. Blockers and Uncertainties
 
-- None blocking automated acceptance.
-- Manual product-owner review is the remaining gate before Phase 7 planning.
+- None. Product-owner manual functional and visual review accepted **2026-07-14**.
+- No remaining Phase 6 product gate before Phase 7 planning.
 
 ## 36. Remaining Work
 
-1. Product-owner completes `docs/internal/PHASE_6_MANUAL_TEST.md`.
-2. Address any UI/copy feedback from that review.
-3. Only then plan Phase 7 (x402 / payments) if accepted.
+1. ~~Product-owner completes `docs/internal/PHASE_6_MANUAL_TEST.md`~~ — **done 2026-07-14**.
+2. ~~Product-owner visual review (`PHASE_6_VISUAL_REVIEW.md`, composite board V3)~~ — **done 2026-07-14**.
+3. Plan and implement **Phase 7** (x402 / payments) per PRD — **not started** in this sign-off patch.
 
 ## 37. Recommended Next Phase
 
-**Do not start Phase 7 until product-owner manual web review is accepted.**
+**Phase 7** — payment readiness (x402) per PRD.
 
-After acceptance: Phase 7 payment readiness (x402) per PRD — not started in this phase.
+Phase 6 is **ACCEPTED**. Phase 7 is **not started** in this documentation sign-off patch.
 
 ---
 
 ## 38. Phase 6 Final Queue and Abuse-Control Closure
 
-| Field                | Value                                                                  |
-| -------------------- | ---------------------------------------------------------------------- |
-| **Status**           | Automated validation green — product-owner manual review **pending**   |
-| **Date**             | 2026-07-13                                                             |
-| **Commit message**   | `fix: close phase 6 queue and abuse-control gaps`                      |
-| **Final commit SHA** | `a693df10fd173844a78557c464e1012e7554fec2`                             |
-| **Scope**            | Security + durable queue only — **no** Phase 7 / x402 / wallet / chain |
+| Field                | Value                                                                            |
+| -------------------- | -------------------------------------------------------------------------------- |
+| **Status**           | Automated validation green; product-owner review later **ACCEPTED** (2026-07-14) |
+| **Date**             | 2026-07-13 (closure); sign-off 2026-07-14                                        |
+| **Commit message**   | `fix: close phase 6 queue and abuse-control gaps`                                |
+| **Final commit SHA** | `a693df10fd173844a78557c464e1012e7554fec2`                                       |
+| **Scope**            | Security + durable queue only — **no** Phase 7 / x402 / wallet / chain           |
 
 ### 38.1 Public URL query rejection
 
@@ -522,21 +546,21 @@ Phase 5 AI fixtures remain green; AI does not mutate score/grade/`report_json`.
 
 ### 38.10 Manual product-owner review
 
-**Still pending.** Checklist expanded in `docs/internal/PHASE_6_MANUAL_TEST.md` (query rejection, idempotency, headers, worker restart recovery, Redis-down create, share URL without UUID, mobile/keyboard).
+**Accepted 2026-07-14.** Checklist in `docs/internal/PHASE_6_MANUAL_TEST.md` (query rejection, idempotency, headers, worker restart recovery, Redis-down create, share URL without UUID, mobile/keyboard) — all PASS / ACCEPT.
 
-**Do not start Phase 7** until product-owner accepts.
+Recommended next phase: **Phase 7**.
 
 ---
 
 ## 39. Phase 6 Redis-Loss Recovery Closure
 
-| Field                | Value                                                                |
-| -------------------- | -------------------------------------------------------------------- |
-| **Status**           | Automated validation green — product-owner manual review **pending** |
-| **Date**             | 2026-07-13                                                           |
-| **Commit message**   | `fix: recover orphaned phase 6 audit jobs`                           |
-| **Final commit SHA** | `6fa372115264e14f1bf55ebc3e27397aa2ec4476`                           |
-| **Scope**            | Durability residual + docs consistency only — **no** Phase 7         |
+| Field                | Value                                                                            |
+| -------------------- | -------------------------------------------------------------------------------- |
+| **Status**           | Automated validation green; product-owner review later **ACCEPTED** (2026-07-14) |
+| **Date**             | 2026-07-13 (closure); sign-off 2026-07-14                                        |
+| **Commit message**   | `fix: recover orphaned phase 6 audit jobs`                                       |
+| **Final commit SHA** | `6fa372115264e14f1bf55ebc3e27397aa2ec4476`                                       |
+| **Scope**            | Durability residual + docs consistency only — **no** Phase 7                     |
 
 ### 39.1 Residual closed
 
@@ -588,7 +612,7 @@ After **full Redis data loss** (pending/processing/outbox/lease/dedup wiped), a 
 | `pnpm format:check`      | 0         | Pass                                      |
 | `pnpm build`             | 0         | Pass                                      |
 
-**Do not start Phase 7** until product-owner accepts.
+Product-owner review later **ACCEPTED** (**2026-07-14**). Recommended next phase: **Phase 7**.
 
 ---
 
@@ -596,8 +620,8 @@ After **full Redis data loss** (pending/processing/outbox/lease/dedup wiped), a 
 
 | Field              | Value                                                                                                                                  |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| **Status**         | Automated validation **green** — product-owner visual review **pending**                                                               |
-| **Date**           | 2026-07-13                                                                                                                             |
+| **Status**         | Automated validation **green**; product-owner visual review later **ACCEPTED** (2026-07-14; final baseline is V3 composite board §41)  |
+| **Date**           | 2026-07-13 (refinement); sign-off 2026-07-14                                                                                           |
 | **Commit message** | `feat: refine phase 6 web product design`                                                                                              |
 | **Scope**          | Frontend visual redesign only — **no** Phase 7, x402, payment, wallet, blockchain, backend behavior, migrations, or public fixture API |
 
@@ -645,7 +669,7 @@ After **full Redis data loss** (pending/processing/outbox/lease/dedup wiped), a 
 
 ### 40.5 Responsive validation
 
-Playwright checks for **360 / 390 / 768** overflow on landing; design targets also **1024 / 1440**. Manual owner review still required for full visual QA.
+Playwright checks for **360 / 390 / 768** overflow on landing; design targets also **1024 / 1440**. Product-owner visual QA completed **2026-07-14** (final baseline: V3 composite reference board, §41).
 
 ### 40.6 Accessibility validation
 
@@ -675,11 +699,11 @@ Binary screenshots may be **not committed** if repository policy disallows binar
 
 ### 40.8 Documentation
 
-| Doc                                      | Purpose                                                   |
-| ---------------------------------------- | --------------------------------------------------------- |
-| `docs/DESIGN_SYSTEM.md`                  | Tokens, components, a11y, motion, copy rules              |
-| `docs/internal/PHASE_6_VISUAL_REVIEW.md` | Owner checklist — **Pending product-owner visual review** |
-| This section                             | Closure record                                            |
+| Doc                                      | Purpose                                                  |
+| ---------------------------------------- | -------------------------------------------------------- |
+| `docs/DESIGN_SYSTEM.md`                  | Tokens, components, a11y, motion, copy rules             |
+| `docs/internal/PHASE_6_VISUAL_REVIEW.md` | Owner checklist — **Accepted 2026-07-14** (V3 composite) |
+| This section                             | Closure record                                           |
 
 ### 40.9 Command results
 
@@ -704,9 +728,7 @@ Binary screenshots may be **not committed** if repository policy disallows binar
 
 ### 40.11 Manual visual review
 
-**Pending product-owner visual review.** See `docs/internal/PHASE_6_VISUAL_REVIEW.md`.
-
-**Do not start Phase 7** until product-owner accepts.
+Superseded by V3 composite-board baseline (§41). Product-owner visual review **Accepted 2026-07-14**. See `docs/internal/PHASE_6_VISUAL_REVIEW.md`.
 
 ---
 
@@ -714,8 +736,8 @@ Binary screenshots may be **not committed** if repository policy disallows binar
 
 | Field              | Value                                                                                                                              |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| **Status**         | Automated validation **green** — product-owner visual review **pending**                                                           |
-| **Date**           | 2026-07-14                                                                                                                         |
+| **Status**         | Automated validation **green** — product-owner visual review **ACCEPTED** (2026-07-14)                                             |
+| **Date**           | 2026-07-14 (V3 rebuild + product-owner visual sign-off)                                                                            |
 | **Commit message** | `feat: rebuild phase 6 UI from visual reference board`                                                                             |
 | **Scope**          | Frontend visual redesign only — **no** Phase 7, backend/API, DB, engine, scoring, queue, Redis, AI contracts, handles, rate limits |
 
@@ -810,6 +832,34 @@ Directory: **`artifacts/phase6-visual-review-v3/`**
 
 ### 41.11 Product-owner review
 
-**Pending product-owner visual review.** See `docs/internal/PHASE_6_VISUAL_REVIEW.md`.
+**Accepted 2026-07-14.** Visual redesign V3 used the **composite reference board** (`design-references/agentlint-ui-reference-board.png`, 9 panels). See `docs/internal/PHASE_6_VISUAL_REVIEW.md`.
 
-**Do not start Phase 7** until product-owner accepts.
+All owner visual items PASS (landing, audit form, processing, completed report, AI failed, rejected, timeout, report unavailable, desktop + mobile 390/360, keyboard/a11y).
+
+Phase 6 overall decision: **ACCEPTED**. Recommended next phase: **Phase 7** (not started in this sign-off documentation patch).
+
+---
+
+## 42. Phase 6 Final Product-Owner Sign-Off
+
+| Field                   | Value                                                                                                                                        |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Status**              | **ACCEPTED**                                                                                                                                 |
+| **Sign-off date**       | **2026-07-14**                                                                                                                               |
+| **Scope of this patch** | Documentation only — no source, backend, API, DB, design system, engine, scoring, queue, Redis, AI contracts, or production behavior changes |
+| **Manual review**       | Completed / Accepted — `docs/internal/PHASE_6_MANUAL_TEST.md`                                                                                |
+| **Visual review**       | Completed / Accepted — `docs/internal/PHASE_6_VISUAL_REVIEW.md` (V3 **composite reference board**)                                           |
+| **Overall decision**    | **ACCEPT**                                                                                                                                   |
+| **Recommended next**    | **Phase 7** (payment readiness / x402) — **not started** here                                                                                |
+
+### 42.1 Commands run on this sign-off patch
+
+Only the following were run for this documentation update (no full suite re-run claimed):
+
+| Command                 | Purpose                                      |
+| ----------------------- | -------------------------------------------- |
+| `pnpm format:check`     | Formatting gate for docs-only change         |
+| `pnpm test:public-copy` | Public copy policy scan                      |
+| `git status`            | Confirm docs-only working tree before commit |
+
+Historical automated command tables in §23, §38.7, §39.4, §40.9, and §41.9 remain records of earlier implementation closures and are **not** re-asserted as having been re-run on this patch.
