@@ -1,7 +1,7 @@
 ﻿# AgentLint Risk Register
 
-- **Version:** 1.9 (Phase 7 payment security closure; manual testnet review still pending)
-- **Date:** 2026-07-14 (Phase 7 payment security closure)
+- **Version:** 1.10 (Phase 7 documentation consistency; security closure evidence aligned; live testnet review still pending)
+- **Date:** 2026-07-14 (Phase 7 documentation consistency closure)
 - **Source:** PRD v1.1 §39 expanded for Phase 0 operations
 - **Owner model:** Component-level until a named operator is assigned
 
@@ -45,7 +45,7 @@ Probability and impact use: **Low | Medium | High | Critical**.
 | **Detection**      | Fan-out metrics; rate-limit hits; abuse reports.                                                                                                                                                                                                                                                                                                                                                                           |
 | **Owner**          | API rate-limit middleware + ops dashboard                                                                                                                                                                                                                                                                                                                                                                                  |
 | **Phase 3 status** | Partial — network destination controls landed; volume abuse controls not yet.                                                                                                                                                                                                                                                                                                                                              |
-| **Phase 6 status** | Mitigated for MVP create path (fail-closed limiter + query rejection + durable queue); residual abuse risk if attackers rotate IPs under limit.                                                                                                                                                                                                                                                                            |
+| **Phase 6 status** | **Accepted / closed for Phase 6 product review** — mitigated for MVP create path (fail-closed limiter + query rejection + durable queue). Residual operational abuse risk if attackers rotate IPs under limit remains an ops concern, not an open Phase 6 gate.                                                                                                                                                            |
 
 ## R-004 DDoS amplification
 
@@ -82,7 +82,7 @@ Probability and impact use: **Low | Medium | High | Critical**.
 | **Detection**      | AI failure rate; timeout metrics; fixture suite for timeout/429.                                                                                                                           |
 | **Owner**          | `@agentlint/ai-enrichment`                                                                                                                                                                 |
 | **Phase 5 status** | Mitigated for library path; public orchestration still later.                                                                                                                              |
-| **Phase 6 status** | Mitigated for public path — optional post-complete enrichment; AI failure does not change audit/report status or score.                                                                    |
+| **Phase 6 status** | **Accepted / closed for Phase 6 product review** — mitigated for public path (optional post-complete enrichment; AI failure does not change audit/report status or score).                 |
 
 ## R-007 DeepSeek prompt injection
 
@@ -110,14 +110,15 @@ Probability and impact use: **Low | Medium | High | Critical**.
 
 ## R-009 Duplicate paid execution
 
-| Field           | Detail                                                                                                            |
-| --------------- | ----------------------------------------------------------------------------------------------------------------- |
-| **Description** | Client retries after payment cause multiple outbound scans or inconsistent charges perception.                    |
-| **Probability** | Medium                                                                                                            |
-| **Impact**      | High                                                                                                              |
-| **Mitigation**  | Idempotency-Key + payment reference locks; same key returns stored result; Redis locks; unique constraints in DB. |
-| **Detection**   | Duplicate-prevention counters; payment vs audit cardinality checks.                                               |
-| **Owner**       | API idempotency layer                                                                                             |
+| Field           | Detail                                                                                                                                                                                                                                                                                                                                                                                                    |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Client retries after payment cause multiple outbound scans, duplicate audits, or inconsistent charges perception.                                                                                                                                                                                                                                                                                         |
+| **Probability** | Medium                                                                                                                                                                                                                                                                                                                                                                                                    |
+| **Impact**      | High                                                                                                                                                                                                                                                                                                                                                                                                      |
+| **Mitigation**  | **Phase 7 security closure:** required `Idempotency-Key`; unique `idempotency_key_hash` (paid-operation binding); always-on request fingerprint; unique authorization fingerprint + settlement tx hash; verify/settle ownership fencing (claim token / CAS); settled-only unlock; settled-without-audit recovery (single audit attach); reconciliation without re-settle; no public markPaid/forceSettle. |
+| **Detection**   | Dual-service shared-DB race test; dual verify/settle fixtures; recovery dual-worker fixtures; payment vs audit cardinality checks.                                                                                                                                                                                                                                                                        |
+| **Owner**       | `@agentlint/payments` + `payment_intents` + API ASP route                                                                                                                                                                                                                                                                                                                                                 |
+| **Phase 7**     | Automated mitigations **implemented**. Residual: live facilitator E2E still required for Phase 7 acceptance (not claimed offline).                                                                                                                                                                                                                                                                        |
 
 ## R-010 x402 integration mismatch
 
@@ -167,15 +168,15 @@ Probability and impact use: **Low | Medium | High | Critical**.
 
 ## R-014 Public report privacy
 
-| Field              | Detail                                                                                                                                                                                       |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Description**    | Unlisted reports guessed or sensitive query strings exposed; private findings become public.                                                                                                 |
-| **Probability**    | Medium                                                                                                                                                                                       |
-| **Impact**         | High                                                                                                                                                                                         |
-| **Mitigation**     | Cryptographically unguessable slugs; default visibility unlisted; `noindex`; redact secrets; no full bodies; avoid sensitive query strings in display URL.                                   |
-| **Detection**      | Access logs; privacy review of sample reports.                                                                                                                                               |
-| **Owner**          | reports package + web report pages                                                                                                                                                           |
-| **Phase 6 status** | Mitigated for public routes — 128-bit `public_handle`, unlisted default, private → 404, `X-Robots-Tag: noindex`, redacted public DTO. Residual: product-owner manual privacy review pending. |
+| Field              | Detail                                                                                                                                                                                                                                                                            |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description**    | Unlisted reports guessed or sensitive query strings exposed; private findings become public.                                                                                                                                                                                      |
+| **Probability**    | Medium                                                                                                                                                                                                                                                                            |
+| **Impact**         | High                                                                                                                                                                                                                                                                              |
+| **Mitigation**     | Cryptographically unguessable slugs; default visibility unlisted; `noindex`; redact secrets; no full bodies; avoid sensitive query strings in display URL.                                                                                                                        |
+| **Detection**      | Access logs; privacy review of sample reports.                                                                                                                                                                                                                                    |
+| **Owner**          | reports package + web report pages                                                                                                                                                                                                                                                |
+| **Phase 6 status** | **Accepted / closed for Phase 6 product review** — mitigated for public routes (128-bit `public_handle`, unlisted default, private → 404, `X-Robots-Tag: noindex`, redacted public DTO). Residual product privacy hygiene remains ongoing ops practice, not an open Phase 6 gate. |
 
 ## R-015 Scope creep
 
@@ -243,13 +244,13 @@ Probability and impact use: **Low | Medium | High | Critical**.
 | **Detection**      | Product-owner Phase 6 UI review; public-copy scanner for forbidden internal marketing claims.                                                                                                                                  |
 | **Owner**          | web UI (Phase 6)                                                                                                                                                                                                               |
 | **Phase 5 status** | Non-blocking residual from product-owner sign-off 2026-07-13 (offline mock review accepted).                                                                                                                                   |
-| **Phase 6 status** | Mitigated in presentation mapping (info as optional improvement; advisory AI labels; technical details expandable). Product-owner UI review still pending.                                                                     |
+| **Phase 6 status** | **Accepted / closed for Phase 6 product and visual review** — mitigated in presentation mapping (info as optional improvement; advisory AI labels; technical details expandable).                                              |
 
 ## R-020 Deadline risk
 
 | Field           | Detail                                                                                                                                      |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Description** | Internal campaign deadline is tight relative to Phases 1â€“10.                                                                              |
+| **Description** | Internal campaign deadline is tight relative to Phases 1–10.                                                                                |
 | **Probability** | High                                                                                                                                        |
 | **Impact**      | High                                                                                                                                        |
 | **Mitigation**  | Strict phase order; cut non-goals; parallelize only after security gate; early payment SDK spike in Phase 7 planning; submit listing early. |
@@ -327,7 +328,7 @@ Probability and impact use: **Low | Medium | High | Critical**.
 | Field           | Detail                                                                                                                                                                                                                                      |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Description** | Malicious or compromised npm packages (including OKX, AI, or transitive deps) could exfiltrate secrets or alter audit/payment behavior.                                                                                                     |
-| **Probability** | Lowâ€“Medium                                                                                                                                                                                                                                |
+| **Probability** | Low–Medium                                                                                                                                                                                                                                  |
 | **Impact**      | Critical                                                                                                                                                                                                                                    |
 | **Mitigation**  | Pin lockfile (`pnpm-lock.yaml`); use `pnpm install --frozen-lockfile` in CI; minimize dependencies; review new deps; prefer official OKX and DeepSeek packages; dependency audit in Phase 9; no postinstall scripts from untrusted sources. |
 | **Detection**   | `pnpm audit`; lockfile diffs in review; CI install from frozen lockfile only.                                                                                                                                                               |
@@ -338,7 +339,7 @@ Probability and impact use: **Low | Medium | High | Critical**.
 | Field           | Detail                                                                                                                                                                                                                                      |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Description** | Outbound audit HTTP client might ignore TLS errors or allow insecure protocols, weakening security hygiene findings and enabling MITM against AgentLint itself when scanning targets.                                                       |
-| **Probability** | Lowâ€“Medium                                                                                                                                                                                                                                |
+| **Probability** | Low–Medium                                                                                                                                                                                                                                  |
 | **Impact**      | High                                                                                                                                                                                                                                        |
 | **Mitigation**  | **Phase 3 + hardening:** `rejectUnauthorized: true` always; SNI = original hostname with pinned IP; integration test rejects self-signed when openssl available; no insecure agent flags; env `HTTP(S)_PROXY` not used by pinned transport. |
 | **Detection**   | Config review; pinned-transport integration tests; no insecure agent flags in production path.                                                                                                                                              |

@@ -3,14 +3,26 @@
 **Automated status:** Payment security closure complete → **READY_FOR_MANUAL_TESTNET_REVIEW**  
 **Phase 7 ACCEPTED:** **No** — this checklist + live smoke still required.
 
-Use X Layer **testnet only**. Do not use mainnet or real-value funds.  
+Use X Layer **testnet only**. Do **not** use mainnet or real-value funds.  
 Do **not** claim live facilitator acceptance until this review is signed.
+
+## Acceptance gate (REQUIRED)
+
+For **Phase 7 acceptance**, the following is **REQUIRED** (not optional):
+
+1. **One live testnet paid audit end-to-end** against the real hosted OKX facilitator on X Layer testnet.
+2. Evidence may come from either:
+   - Browser paid flow (wallet connect → official ExactEvmScheme authorization → `PAYMENT-SIGNATURE` → settled → exactly one audit), and/or
+   - `X402_SMOKE_CONFIRM=YES pnpm x402:smoke` (script path)
+3. The result must show a **real facilitator** verify/settle path — offline fixtures and mock transports alone are **not** sufficient for Phase 7 ACCEPTED.
+4. Still forbidden: mainnet, real-value funds, funded production wallets committed to repo, automated CI live smoke claims.
 
 ## Prerequisites (automated already green)
 
-- `pnpm x402:fixture` (43 offline cases)
+- `pnpm x402:fixture` (**43/43** offline cases)
 - `pnpm test:payments` + ASP payment + dual-service race integration tests
 - Migration `0005_payment_security_closure` applied
+- Official production facilitator wiring present (credentials only at runtime; never committed)
 
 ## Setup (live testnet)
 
@@ -27,36 +39,38 @@ Do **not** claim live facilitator acceptance until this review is signed.
 
 ## Checklist
 
-| #   | Step                                                                   | Pass? | Notes |
-| --- | ---------------------------------------------------------------------- | ----- | ----- |
-| 1   | TESTNET label visible                                                  |       |       |
-| 2   | Price / network / asset / recipient clear before signing               |       |       |
-| 3   | Wallet not connected automatically on page load                        |       |       |
-| 4   | Wrong network state shows safe switch to X Layer testnet               |       |       |
-| 5   | Payment signature request understandable (official x402 auth)          |       |       |
-| 6   | No seed phrase / private key request                                   |       |       |
-| 7   | Payment success starts exactly one audit                               |       |       |
-| 8   | Refresh restores paid state from server                                |       |       |
-| 9   | Duplicate click does not pay twice                                     |       |       |
-| 10  | Expired requirement handled safely                                     |       |       |
-| 11  | Facilitator unavailable state is honest                                |       |       |
-| 12  | Settlement pending says **do not pay again** (no re-settle demand)     |       |       |
-| 13  | Report still uses opaque handle                                        |       |       |
-| 14  | No raw payment payload / signature in UI or console                    |       |       |
-| 15  | Mobile and keyboard navigation                                         |       |       |
-| 16  | Explorer link (if shown) uses verified testnet explorer + safe tx hash |       |       |
-| 17  | Missing Idempotency-Key rejected safely                                |       |       |
-| 18  | Free preview path (`POST /api/v1/audits`) still works                  |       |       |
-| 19  | Optional: `X402_SMOKE_CONFIRM=YES pnpm x402:smoke` only if intentional |       |       |
-| 20  | Manual review status remains pending until this form is signed         |       |       |
+| #   | Step                                                                                          | Pass? | Notes |
+| --- | --------------------------------------------------------------------------------------------- | ----- | ----- |
+| 1   | TESTNET label visible                                                                         |       |       |
+| 2   | Price / network / asset / recipient clear before signing                                      |       |       |
+| 3   | Wallet not connected automatically on page load                                               |       |       |
+| 4   | Wrong network state shows safe switch to X Layer testnet                                      |       |       |
+| 5   | Payment signature request understandable (official x402 auth)                                 |       |       |
+| 6   | No seed phrase / private key request                                                          |       |       |
+| 7   | Payment success starts exactly one audit                                                      |       |       |
+| 8   | Refresh restores paid state from server                                                       |       |       |
+| 9   | Duplicate click does not pay twice                                                            |       |       |
+| 10  | Expired requirement handled safely                                                            |       |       |
+| 11  | Facilitator unavailable state is honest                                                       |       |       |
+| 12  | Settlement pending says **do not pay again** (no re-settle demand)                            |       |       |
+| 13  | Report still uses opaque handle                                                               |       |       |
+| 14  | No raw payment payload / signature in UI or console                                           |       |       |
+| 15  | Mobile and keyboard navigation                                                                |       |       |
+| 16  | Explorer link (if shown) uses verified testnet explorer + safe tx hash                        |       |       |
+| 17  | Missing Idempotency-Key rejected safely                                                       |       |       |
+| 18  | Free preview path (`POST /api/v1/audits`) still works                                         |       |       |
+| 19  | **REQUIRED:** live testnet paid audit E2E (browser and/or `x402:smoke`) with real facilitator |       |       |
+| 20  | Manual review status remains pending until this form is signed                                |       |       |
 
 ## Product-owner decision
 
 - [ ] **Pending** product-owner payment / testnet review
-- [ ] Accepted (only after live steps pass)
+- [ ] Accepted (only after **required** live testnet paid audit E2E passes)
 - [ ] Changes requested
 
 Reviewer: _______________  
 Date: _______________
+
+Live E2E evidence (tx / public handle / notes): _______________
 
 **Do not start Phase 8 until this review is accepted.**
