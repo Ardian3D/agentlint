@@ -418,7 +418,7 @@ Compatibility is **not blocked**. Remaining non-code gates: product-owner paymen
 | ------------- | ------------------------------------------ |
 | Branch        | `master`                                   |
 | Message       | `fix: close phase 7 payment security gaps` |
-| Final SHA     | `7b0ac9344c858e6ba989aad598887163acd5e2e7` |
+| Final SHA     | `32ea91745db7d39466e9b7f83965da27f386cad0` |
 | Remote / push | **None**                                   |
 
 ### 38.14 Phase status after patch
