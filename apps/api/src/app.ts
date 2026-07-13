@@ -11,6 +11,7 @@ import { createHealthRouter } from "./routes/health.js";
 import { createReadyRouter } from "./routes/ready.js";
 import { createAuditsRouter } from "./routes/audits.js";
 import { createReportsRouter } from "./routes/reports.js";
+import { createAspRouter } from "./routes/asp.js";
 import {
   RateLimiter,
   type RateLimitConstants,
@@ -19,6 +20,12 @@ import {
 import { AuditJobQueue } from "./services/audit-job-queue.js";
 import { PublicAuditApplicationService } from "./services/public-audit-application.js";
 import { DomainError, DomainErrorCode } from "@agentlint/shared";
+import {
+  FacilitatorAdapter,
+  PaymentApplicationService,
+  loadX402Config,
+  type FacilitatorTransport,
+} from "@agentlint/payments";
 
 export type CreateAppOptions = {
   env: ApiEnv;
@@ -37,6 +44,10 @@ export type CreateAppOptions = {
    * Production always uses DEFAULT_RATE_LIMITS.
    */
   rateLimits?: RateLimitConstants;
+  /** Injected facilitator transport for tests (never network). */
+  facilitatorTransport?: FacilitatorTransport;
+  /** Override process env for x402 config (tests). */
+  x402Env?: NodeJS.ProcessEnv;
 };
 
 export type AppWithServices = Express & {
@@ -78,7 +89,14 @@ export function createApp(options: CreateAppOptions): AppWithServices {
         .filter(Boolean),
       credentials: false,
       methods: ["GET", "POST", "OPTIONS"],
-      allowedHeaders: ["Content-Type", "Idempotency-Key", "X-Request-Id"],
+      allowedHeaders: [
+        "Content-Type",
+        "Idempotency-Key",
+        "X-Request-Id",
+        "PAYMENT-SIGNATURE",
+        "Payment-Signature",
+      ],
+      exposedHeaders: ["PAYMENT-REQUIRED", "PAYMENT-RESPONSE"],
       maxAge: 600,
     }),
   );
@@ -128,15 +146,32 @@ export function createApp(options: CreateAppOptions): AppWithServices {
     rateLimits,
   });
 
+  // Phase 7 x402 — disabled by default; paid surface is POST /asp/v1/audit only.
+  const x402Config = loadX402Config(options.x402Env ?? process.env);
+  const facilitator = new FacilitatorAdapter({
+    config: x402Config,
+    transport: options.facilitatorTransport,
+  });
+  const paymentService = new PaymentApplicationService({
+    db,
+    hashSecret: env.PERSISTENCE_HASH_SECRET,
+    config: x402Config,
+    facilitator,
+    log: (msg, fields) => logger.info(fields ?? {}, msg),
+  });
+
   app.locals.jobQueue = jobQueue;
   app.locals.auditService = auditService;
 
   app.use(createHealthRouter(version));
   app.use(createReadyRouter({ env, db, redis }));
 
-  // PRD §23.4 / §23.6 public API (versioned under /api/v1)
+  // PRD §23.4 / §23.6 public API (versioned under /api/v1) — free/preview create path.
   app.use("/api/v1/audits", createAuditsRouter(auditService));
   app.use("/api/v1/reports", createReportsRouter(auditService));
+
+  // PRD §23.5 paid A2MCP endpoint
+  app.use("/asp/v1", createAspRouter({ paymentService, auditService }));
 
   // Map domain errors that escape services
   app.use(

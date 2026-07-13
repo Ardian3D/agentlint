@@ -31,6 +31,9 @@ importers:
       "@agentlint/database":
         specifier: workspace:*
         version: link:../../packages/database
+      "@agentlint/payments":
+        specifier: workspace:*
+        version: link:../../packages/payments
       "@agentlint/shared":
         specifier: workspace:*
         version: link:../../packages/shared
@@ -288,6 +291,40 @@ importers:
         version: 9.39.4(jiti@2.7.0)
       tsx:
         specifier: ^4.20.3
+        version: 4.23.0
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+      typescript-eslint:
+        specifier: ^8.34.1
+        version: 8.63.0(eslint@9.39.4(jiti@2.7.0))(typescript@5.9.3)
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.7(@types/node@22.20.1)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.0)
+
+  packages/payments:
+    dependencies:
+      "@agentlint/config":
+        specifier: workspace:*
+        version: link:../config
+      "@agentlint/database":
+        specifier: workspace:*
+        version: link:../database
+      "@agentlint/shared":
+        specifier: workspace:*
+        version: link:../shared
+      zod:
+        specifier: ^3.25.76
+        version: 3.25.76
+    devDependencies:
+      "@types/node":
+        specifier: ^22.15.32
+        version: 22.20.1
+      eslint:
+        specifier: ^9.29.0
+        version: 9.39.4(jiti@2.7.0)
+      tsx:
+        specifier: ^4.23.0
         version: 4.23.0
       typescript:
         specifier: ^5.8.3

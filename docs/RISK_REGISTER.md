@@ -121,14 +121,15 @@ Probability and impact use: **Low | Medium | High | Critical**.
 
 ## R-010 x402 integration mismatch
 
-| Field           | Detail                                                                                                                       |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| **Description** | OKX SDK API, header names, or network config differ from assumptions; paid path fails at listing time.                       |
-| **Probability** | Medium                                                                                                                       |
-| **Impact**      | High                                                                                                                         |
-| **Mitigation**  | Isolate payment adapter; follow official `@okxweb3/x402-*` docs; early Phase 7 spike; testnet then one real mainnet payment. |
-| **Detection**   | Payment verification error rate; integration tests.                                                                          |
-| **Owner**       | `apps/api` x402 middleware                                                                                                   |
+| Field           | Detail                                                                                                                              |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | OKX SDK API, header names, or network config differ from assumptions; paid path fails at listing time.                              |
+| **Probability** | Medium                                                                                                                              |
+| **Impact**      | High                                                                                                                                |
+| **Mitigation**  | Isolated `@agentlint/payments` adapter; official V2 headers; CAIP-2 testnet only when enabled; offline fixtures + mock facilitator. |
+| **Detection**   | Payment verification error rate; `pnpm test:payments` / `pnpm x402:fixture`; integration ASP tests.                                 |
+| **Owner**       | `@agentlint/payments` + `apps/api` ASP route                                                                                        |
+| **Phase 7**     | Compatibility **SUPPORTED** (X Layer testnet 1952). Live facilitator still needs OKX credentials when `X402_ENABLED=true` in prod.  |
 
 ## R-011 Payment replay attacks
 
@@ -137,9 +138,10 @@ Probability and impact use: **Low | Medium | High | Critical**.
 | **Description** | Attacker reuses a prior payment authorization to obtain free audits.                                                                   |
 | **Probability** | Medium                                                                                                                                 |
 | **Impact**      | High                                                                                                                                   |
-| **Mitigation**  | Server-side facilitator verification; one-time use of payment references; persist hashed payment refs; reject already-consumed proofs. |
-| **Detection**   | Replay rejection metrics; security tests for reused payment payloads.                                                                  |
-| **Owner**       | payment middleware + `PAYMENT_EVENTS`                                                                                                  |
+| **Mitigation**  | Authorization fingerprint unique index; settlement tx unique; CAS status transitions; resource/amount/network/asset/recipient binding. |
+| **Detection**   | Replay fixtures; concurrent CAS tests; ASP integration tests.                                                                          |
+| **Owner**       | `payment_intents` + `@agentlint/payments`                                                                                              |
+| **Phase 7**     | Implemented offline; product-owner live payment review still **pending**.                                                              |
 
 ## R-012 Secret leakage (product)
 

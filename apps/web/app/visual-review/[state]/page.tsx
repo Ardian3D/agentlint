@@ -118,14 +118,18 @@ const PROCESSING_STEPS = [
 
 function ProcessingFixture() {
   return (
-    <section className="al-card-soft p-6 sm:p-8" aria-live="polite" aria-busy="true">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 space-y-2">
+    <section
+      className="mx-auto w-full max-w-4xl rounded-[var(--al-radius-xl)] border border-[var(--al-color-border)] bg-[var(--al-color-surface)] px-6 py-10 shadow-[var(--al-shadow-md)] sm:px-12 sm:py-14 lg:px-14 lg:py-16"
+      aria-live="polite"
+      aria-busy="true"
+    >
+      <header className="flex flex-wrap items-start justify-between gap-x-8 gap-y-5">
+        <div className="min-w-0 max-w-xl space-y-4">
           <p className="al-section-label">Audit status</p>
-          <h1 className="al-display text-2xl font-semibold tracking-tight sm:text-3xl">
+          <h1 className="al-display text-[1.75rem] font-bold tracking-tight text-[var(--al-color-charcoal)] sm:text-3xl">
             Running your audit
           </h1>
-          <p className="text-sm text-[var(--al-color-charcoal-muted)]">
+          <p className="text-sm leading-7 text-[var(--al-color-charcoal-muted)] sm:text-[0.9375rem]">
             Target:{" "}
             <span className="break-all font-medium text-[var(--al-color-charcoal)]">
               https://api.example.com/agent
@@ -133,16 +137,16 @@ function ProcessingFixture() {
           </p>
         </div>
         <StatusBadge status="processing" />
-      </div>
-      <div className="mt-8 grid gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:items-start">
+      </header>
+      <div className="mt-12 border-t border-[var(--al-color-border)] pt-12 sm:mt-14 sm:pt-14">
         <ProgressStepper steps={PROCESSING_STEPS} activeIndex={2} />
-        <div className="rounded-[var(--al-radius-lg)] border border-[var(--al-color-border)] bg-[var(--al-color-surface-muted)] px-4 py-4 sm:px-5">
-          <p className="text-sm font-semibold text-[var(--al-color-charcoal)]">What is happening</p>
-          <p className="mt-2 text-sm leading-6 text-[var(--al-color-charcoal-muted)]">
-            Running passive public checks. This usually completes within about a minute. Steps are
-            approximate based on progress — no fake percentage is shown.
-          </p>
-        </div>
+      </div>
+      <div className="mt-12 rounded-[var(--al-radius-lg)] border border-[var(--al-color-border)] bg-[var(--al-color-surface-muted)] px-6 py-6 sm:mt-14 sm:px-8 sm:py-7">
+        <p className="text-sm font-semibold text-[var(--al-color-charcoal)]">What is happening</p>
+        <p className="mt-3 max-w-2xl text-sm leading-7 text-[var(--al-color-charcoal-muted)]">
+          Running passive public checks. This usually completes within about a minute. Steps are
+          approximate based on progress — no fake percentage is shown.
+        </p>
       </div>
     </section>
   );
@@ -225,8 +229,8 @@ export default async function VisualReviewPage({ params }: { params: Promise<{ s
 
   return (
     <PageShell>
-      <div className="al-container-lg py-10 sm:py-14">
-        <p className="mb-6 text-center text-xs font-medium uppercase tracking-[0.08em] text-[var(--al-color-charcoal-soft)]">
+      <div className="al-container py-14 sm:py-20 lg:py-24">
+        <p className="mb-8 text-center text-xs font-medium uppercase tracking-[0.08em] text-[var(--al-color-charcoal-soft)] sm:mb-10">
           Visual review mock · not a live audit
         </p>
         {content}

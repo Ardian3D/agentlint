@@ -9,12 +9,28 @@
 
 AgentLint persists audit targets, audit attempts, sample run metadata, findings, immutable report snapshots, payment event stubs, AI enrichment metadata, ownership challenges, and usage events.
 
-### Phase 6 queue note (no new migration)
+### Phase 6 queue note
 
 Public audit jobs are stored in **Redis** (pending/processing/outbox/dead lists + lease keys), not PostgreSQL.
 Job payloads contain **safe identifiers only** (`auditId`, attempt, timestamps) — never request URLs or query strings.
 Workers load the sampling URL from `audit_targets.normalized_url` (path-only, no credentials/query).
-Migration `0003_audit_public_handle` remains the latest schema change for public handles.
+
+### Phase 7 payment intents (migration `0004_payment_intents`)
+
+Paid ASP audits (`POST /asp/v1/audit`) create a **`payment_intents`** row **before** the audit exists.
+Settlement unlocks audit creation; only then may `public_handle` (and optionally `audit_id`) be attached.
+`payment_events` remains the post-audit ledger when a real audit UUID is known.
+
+| Column                                    | Notes                                              |
+| ----------------------------------------- | -------------------------------------------------- |
+| `requirement_id`                          | Server-generated opaque id (unique)                |
+| `amount_base_units`                       | Integer digit string (never float / JS number)     |
+| `authorization_fingerprint`               | Unique when set (replay guard)                     |
+| `settlement_tx_hash`                      | Unique when set                                    |
+| `status`                                  | `required` → … → **`settled`** unlocks paid access |
+| Raw signed payloads / facilitator secrets | **Never stored**                                   |
+
+Latest migration: `0004_payment_intents` (after `0003_audit_public_handle`).
 
 ```mermaid
 erDiagram
@@ -159,17 +175,18 @@ erDiagram
 
 ## Table purpose
 
-| Table                  | Purpose                                                       |
-| ---------------------- | ------------------------------------------------------------- |
-| `audit_targets`        | Normalized target identity (no credentials)                   |
-| `audits`               | One row per audit attempt; re-audits append                   |
-| `audit_runs`           | Sample request **metadata only** (zero-based `sample_index`)  |
-| `findings`             | Stable `finding_key` per audit                                |
-| `reports`              | One finalized immutable JSON snapshot per audit               |
-| `payment_events`       | Payment ledger history for Phase 7 (**Audit 1 → N** events)   |
-| `ai_enrichments`       | One enrichment metadata row per audit (MVP); optional AI only |
-| `ownership_challenges` | Future ownership verification tokens (hashed)                 |
-| `usage_events`         | Bounded product analytics events                              |
+| Table                  | Purpose                                                          |
+| ---------------------- | ---------------------------------------------------------------- |
+| `audit_targets`        | Normalized target identity (no credentials)                      |
+| `audits`               | One row per audit attempt; re-audits append                      |
+| `audit_runs`           | Sample request **metadata only** (zero-based `sample_index`)     |
+| `findings`             | Stable `finding_key` per audit                                   |
+| `reports`              | One finalized immutable JSON snapshot per audit                  |
+| `payment_events`       | Payment ledger history (**Audit 1 → N** events; post-settlement) |
+| `payment_intents`      | Phase 7 x402 intents / resource bindings (pre-audit; CAS status) |
+| `ai_enrichments`       | One enrichment metadata row per audit (MVP); optional AI only    |
+| `ownership_challenges` | Future ownership verification tokens (hashed)                    |
+| `usage_events`         | Bounded product analytics events                                 |
 
 ## Enums
 

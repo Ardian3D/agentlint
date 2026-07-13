@@ -66,6 +66,7 @@ describe("AI package isolation", () => {
       expect(text).not.toMatch(/scoreAudit/);
       expect(text).not.toMatch(/x402/);
       expect(text).not.toMatch(/@okxweb3/);
+      expect(text).not.toMatch(/@agentlint\/payments/);
     }
   });
 

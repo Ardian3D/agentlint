@@ -16,6 +16,11 @@ export { FindingRepository } from "./repositories/finding-repository.js";
 export { ReportRepository } from "./repositories/report-repository.js";
 export { PaymentEventRepository } from "./repositories/payment-event-repository.js";
 export {
+  PaymentIntentRepository,
+  type CreatePaymentIntentInput,
+  type PaymentIntentRecord,
+} from "./repositories/payment-intent-repository.js";
+export {
   AiEnrichmentRepository,
   DEFAULT_AI_CLAIM_LEASE_MS,
   type AiEnrichmentRecord,

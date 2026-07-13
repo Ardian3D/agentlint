@@ -163,14 +163,19 @@ export function StatusPoller({
   }
 
   return (
-    <section className="al-card-soft p-6 sm:p-8" aria-live="polite" aria-busy={!terminal}>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 space-y-2">
+    <section
+      className="mx-auto w-full max-w-4xl rounded-[var(--al-radius-xl)] border border-[var(--al-color-border)] bg-[var(--al-color-surface)] px-6 py-10 shadow-[var(--al-shadow-md)] sm:px-12 sm:py-14 lg:px-14 lg:py-16"
+      aria-live="polite"
+      aria-busy={!terminal}
+    >
+      {/* Header */}
+      <header className="flex flex-wrap items-start justify-between gap-x-8 gap-y-5">
+        <div className="min-w-0 max-w-xl space-y-4">
           <p className="al-section-label">Audit status</p>
-          <h1 className="al-display text-2xl font-bold tracking-tight text-[var(--al-color-charcoal)] sm:text-3xl">
+          <h1 className="al-display text-[1.75rem] font-bold tracking-tight text-[var(--al-color-charcoal)] sm:text-3xl">
             Running your audit
           </h1>
-          <p className="text-sm text-[var(--al-color-charcoal-muted)]">
+          <p className="text-sm leading-7 text-[var(--al-color-charcoal-muted)] sm:text-[0.9375rem]">
             Target:{" "}
             <span className="break-all font-medium text-[var(--al-color-charcoal)]">
               {safeDisplayUrl(snapshot.displayUrl, 80)}
@@ -178,32 +183,35 @@ export function StatusPoller({
           </p>
         </div>
         <StatusBadge status={terminal ?? "processing"} />
+      </header>
+
+      {/* Stepper — roomy horizontal band with clear separation */}
+      <div className="mt-12 border-t border-[var(--al-color-border)] pt-12 sm:mt-14 sm:pt-14">
+        <ProgressStepper steps={STEPS} activeIndex={activeStep} />
       </div>
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:items-start">
-        <ProgressStepper steps={STEPS} activeIndex={activeStep} />
-        <div className="rounded-[var(--al-radius-lg)] border border-[var(--al-color-border)] bg-[var(--al-color-surface-muted)] px-4 py-4 sm:px-5">
-          <p className="text-sm font-semibold text-[var(--al-color-charcoal)]">What is happening</p>
-          <p className="mt-2 text-sm leading-6 text-[var(--al-color-charcoal-muted)]">
-            Running passive public checks. This usually completes within about a minute. Steps are
-            approximate based on progress — no fake percentage is shown.
-          </p>
-        </div>
+      {/* Supporting copy — stacked below, generous padding */}
+      <div className="mt-12 rounded-[var(--al-radius-lg)] border border-[var(--al-color-border)] bg-[var(--al-color-surface-muted)] px-6 py-6 sm:mt-14 sm:px-8 sm:py-7">
+        <p className="text-sm font-semibold text-[var(--al-color-charcoal)]">What is happening</p>
+        <p className="mt-3 max-w-2xl text-sm leading-7 text-[var(--al-color-charcoal-muted)]">
+          Running passive public checks. This usually completes within about a minute. Steps are
+          approximate based on progress — no fake percentage is shown.
+        </p>
       </div>
 
       {snapshot.message && !terminal && (
-        <p role="alert" className="mt-5 text-sm text-[var(--al-color-warning)]">
+        <p role="alert" className="mt-8 text-sm leading-6 text-[var(--al-color-warning)]">
           {snapshot.message} Retrying…
         </p>
       )}
 
       {state.kind === "error" && (
-        <p role="alert" className="mt-5 text-sm text-[var(--al-color-danger)]">
+        <p role="alert" className="mt-8 text-sm leading-6 text-[var(--al-color-danger)]">
           {state.message}
         </p>
       )}
 
-      <p className="mt-8 text-xs text-[var(--al-color-charcoal-soft)]">
+      <p className="mt-12 text-xs leading-6 text-[var(--al-color-charcoal-soft)] sm:mt-14">
         Share links use an opaque handle. Internal identifiers are never shown on this page.{" "}
         <Link
           href="/audit"

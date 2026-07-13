@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { PageShell } from "../../components/page-shell";
 import { AuditForm } from "../../components/audit-form";
 import { Badge } from "../../components/ui/badge";
+import { PaymentPanel } from "../../components/payment-panel";
 
 export const metadata: Metadata = {
   title: "Run an audit",
@@ -77,6 +78,8 @@ export default function AuditPage() {
                 <li>Unlisted share link with an opaque handle</li>
               </ul>
             </div>
+
+            <PaymentPanel state="idle" />
           </aside>
         </div>
       </div>

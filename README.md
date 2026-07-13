@@ -19,7 +19,7 @@ Planned product capabilities:
 - Marketplace listing clarity feedback
 - Shareable report and badge
 
-**Current technical status:** Phases 1–6 are implemented. Phase 4 deterministic audit engine (`@agentlint/audit-engine`), Phase 5 constrained DeepSeek enrichment (`@agentlint/ai-enrichment`, disabled by default), and Phase 6 public web product + public/unlisted report APIs (`apps/web`, `apps/api`) are available. Paid x402 routes, ownership verification, and admin/team workspaces are **not** available yet. Do not treat paid marketplace integration as shipped until Phase 7+.
+**Current technical status:** Phases 1–7 are implemented at the code level. Phase 4 deterministic audit engine (`@agentlint/audit-engine`), Phase 5 constrained DeepSeek enrichment (`@agentlint/ai-enrichment`, disabled by default), Phase 6 public web product + public/unlisted report APIs (`apps/web`, `apps/api`), and Phase 7 **testnet-only** x402 V2 payment gating (`@agentlint/payments`, `POST /asp/v1/audit`) are available. **x402 is disabled by default** (`X402_ENABLED=false`). Product-owner payment review and security audit remain **pending** before treating paid marketplace integration as production-ready. Ownership verification and admin/team workspaces are not available yet.
 
 ## Monorepo structure
 
@@ -34,6 +34,7 @@ packages/
   ui/                  Design tokens and UI foundation
   audit-engine/        Target Safety Guard + Safe HTTP + deterministic engine (Phase 3–4)
   ai-enrichment/       Constrained DeepSeek enrichment (Phase 5; optional)
+  payments/            x402 V2 payment gating (Phase 7; testnet; disabled by default)
 brand-assets/          Logo and brand assets
 docs/
   public/              Public product documentation
@@ -44,6 +45,7 @@ docs/
   AI_ENRICHMENT.md     AI enrichment architecture and invariants
   WEB_PRODUCT.md       Public web product and API (Phase 6)
   PUBLIC_REPORTS.md    Public/unlisted report model (Phase 6)
+  X402_PAYMENTS.md     x402 V2 testnet payments (Phase 7)
 scripts/public-copy/   Public identity language scanner
 tests/                 Cross-cutting test notes
 ```
@@ -209,13 +211,13 @@ Public surfaces must not include competition, award, or temporary-campaign frami
 - **Constrained AI enrichment (Phase 5)** is available as `@agentlint/ai-enrichment`. AI is **disabled by default**, never changes scores/findings, and stores output only in `ai_enrichments`. See `docs/AI_ENRICHMENT.md`. Offline: `pnpm ai:fixture`.
 - **Public web product (Phase 6)** exposes `POST/GET /api/v1/audits` and `GET /api/v1/reports/:handle` with rate limits, opaque public handles, and unlisted default visibility. See `docs/WEB_PRODUCT.md` and `docs/PUBLIC_REPORTS.md`.
 - **No public DeepSeek mutation route** — callers cannot submit AI output; enrichment is server-orchestrated and optional.
-- **No x402 payment path** yet (Phase 7+).
+- **x402 V2 paid path (Phase 7)** — `POST /asp/v1/audit` on **X Layer testnet only** when `X402_ENABLED=true`. Free preview remains `POST /api/v1/audits`. Offline fixtures: `pnpm x402:fixture`. See `docs/X402_PAYMENTS.md`.
 - Public product routes use the Target Safety Guard only; private-target bypass and fixture mode are not available on the public API.
-- Persistence stores hashes of sensitive tokens, not raw secrets; keep `PERSISTENCE_HASH_SECRET` private. Never put DeepSeek keys in client bundles.
+- Persistence stores hashes of sensitive tokens, not raw secrets; keep `PERSISTENCE_HASH_SECRET` private. Never put DeepSeek keys or payment private keys in client bundles.
 
 ## Integrations
 
-AgentLint is designed to support paid machine-to-machine calls through **x402** on **X Layer**, and agent marketplace invocation patterns. Payment integration is scheduled for a later phase; a Phase 1 compatibility spike lives under `docs/internal/` only.
+AgentLint supports paid machine-to-machine calls through **x402 V2** on **X Layer testnet** (Phase 7). Production paid mode is off by default and refuses mainnet while Phase 7 constraints apply. See `docs/X402_PAYMENTS.md` and `docs/internal/PHASE_7_X402_XLAYER_COMPATIBILITY.md`.
 
 ## Canonical product requirements
 

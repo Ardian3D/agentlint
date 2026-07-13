@@ -36,7 +36,9 @@ There is no searchable public report directory in Phase 6.
 - Limitations + sampling summary
 - AI block: `not_requested | pending | completed | failed | skipped`
 
-Never includes: internal audit UUID, DB ids, stacks, raw bodies, raw evidence secrets, idempotency hashes, claim leases, provider errors, raw prompts, payment tokens.
+Never includes: internal audit UUID, DB ids, stacks, raw bodies, raw evidence secrets, idempotency hashes, claim leases, provider errors, raw prompts, payment tokens, raw x402 authorization headers, facilitator responses, or payment intent row ids.
+
+Phase 7 paid create (`POST /asp/v1/audit`) still returns only the public audit DTO + `meta.paymentStatus` / `meta.testnet` after settlement. Reports continue to use the same opaque `publicHandle`.
 
 ## 4. Read-time composition
 

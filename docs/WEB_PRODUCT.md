@@ -133,8 +133,18 @@ Rejected / timed out / failed messages are honest and non-technical. Global `err
 
 ## 13. Non-goals (Phase 6)
 
-- x402 / wallets / blockchain
 - Login, teams, admin dashboard
 - Public searchable report directory
 - Ownership verification
 - Fixture mode on public API
+
+## 14. Phase 7 payment surface (additive)
+
+| Path                  | Role                                                        |
+| --------------------- | ----------------------------------------------------------- |
+| `POST /api/v1/audits` | Free / preview create (unchanged)                           |
+| `POST /asp/v1/audit`  | **Paid** A2MCP path (x402 V2, X Layer testnet when enabled) |
+
+- Default: `X402_ENABLED=false` — paid route returns safe 503; free path still works.
+- Web shows a testnet-labeled payment panel on the audit page (no auto-connect wallet).
+- See `docs/X402_PAYMENTS.md` and `docs/internal/PHASE_7_X402_XLAYER_COMPATIBILITY.md`.

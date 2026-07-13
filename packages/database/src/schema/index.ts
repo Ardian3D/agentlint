@@ -5,6 +5,7 @@ export * from "./audit-runs.js";
 export * from "./findings.js";
 export * from "./reports.js";
 export * from "./payment-events.js";
+export * from "./payment-intents.js";
 export * from "./ai-enrichments.js";
 export * from "./ownership-challenges.js";
 export * from "./usage-events.js";
@@ -16,6 +17,7 @@ import { auditRuns } from "./audit-runs.js";
 import { findings } from "./findings.js";
 import { reports } from "./reports.js";
 import { paymentEvents } from "./payment-events.js";
+import { paymentIntents } from "./payment-intents.js";
 import { aiEnrichments } from "./ai-enrichments.js";
 import { ownershipChallenges } from "./ownership-challenges.js";
 import { usageEvents } from "./usage-events.js";
@@ -29,6 +31,7 @@ export const schema = {
   findings,
   reports,
   paymentEvents,
+  paymentIntents,
   aiEnrichments,
   ownershipChallenges,
   usageEvents,

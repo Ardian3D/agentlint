@@ -16,7 +16,7 @@ export default async function AuditStatusPage({
 
   return (
     <PageShell>
-      <div className="al-container-md py-10 sm:py-14">
+      <div className="al-container py-14 sm:py-20 lg:py-24">
         <StatusPoller publicHandle={publicHandle} />
       </div>
     </PageShell>

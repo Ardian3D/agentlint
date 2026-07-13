@@ -26,11 +26,10 @@ describe("Phase 6 architecture boundaries", () => {
       !f.endsWith("x402-spike.compile.ts"),
   );
 
-  it("public production routes do not import x402 payment packages", () => {
+  it("production routes do not import official @okxweb3 packages directly (adapter isolation)", () => {
     for (const file of srcFiles) {
       const text = readFileSync(file, "utf8");
       expect(text).not.toMatch(/@okxweb3\/x402/);
-      expect(text).not.toMatch(/from ["'].*x402/);
     }
     // Spike file exists but must not be imported by server/app
     const server = readFileSync(join(apiRoot, "server.ts"), "utf8");
@@ -38,6 +37,14 @@ describe("Phase 6 architecture boundaries", () => {
     expect(server).not.toMatch(/x402-spike/);
     expect(app).not.toMatch(/x402-spike/);
     expect(app).not.toMatch(/@okxweb3\/x402/);
+  });
+
+  it("paid ASP route exists and has no manual settlement/debug endpoints", () => {
+    const asp = readFileSync(join(apiRoot, "routes/asp.ts"), "utf8");
+    expect(asp).toMatch(/PaymentApplicationService/);
+    expect(asp).not.toMatch(/markPaid|forceSettle|debugPayment/i);
+    const app = readFileSync(join(apiRoot, "app.ts"), "utf8");
+    expect(app).toMatch(/\/asp\/v1/);
   });
 
   it("api does not import fixture/testing modules from audit-engine", () => {
