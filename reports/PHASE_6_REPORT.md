@@ -370,13 +370,13 @@ After acceptance: Phase 7 payment readiness (x402) per PRD — not started in th
 
 ## 38. Phase 6 Final Queue and Abuse-Control Closure
 
-| Field                | Value                                                                                                        |
-| -------------------- | ------------------------------------------------------------------------------------------------------------ |
-| **Status**           | Automated validation green — product-owner manual review **pending**                                         |
-| **Date**             | 2026-07-13                                                                                                   |
-| **Commit message**   | `fix: close phase 6 queue and abuse-control gaps`                                                            |
-| **Final commit SHA** | See local `master` tip with message `fix: close phase 6 queue and abuse-control gaps` (`git rev-parse HEAD`) |
-| **Scope**            | Security + durable queue only — **no** Phase 7 / x402 / wallet / chain                                       |
+| Field                | Value                                                                  |
+| -------------------- | ---------------------------------------------------------------------- |
+| **Status**           | Automated validation green — product-owner manual review **pending**   |
+| **Date**             | 2026-07-13                                                             |
+| **Commit message**   | `fix: close phase 6 queue and abuse-control gaps`                      |
+| **Final commit SHA** | `a693df10fd173844a78557c464e1012e7554fec2`                             |
+| **Scope**            | Security + durable queue only — **no** Phase 7 / x402 / wallet / chain |
 
 ### 38.1 Public URL query rejection
 
