@@ -378,30 +378,30 @@ Compatibility is **not blocked**. Remaining non-code gates: product-owner paymen
 
 ### 38.11b Exact command results (security closure validation)
 
-| Command                    | Exit | Notes                                                                 |
-| -------------------------- | ---- | --------------------------------------------------------------------- |
-| `docker compose ps`        | 0    | postgres + redis healthy                                              |
-| `pnpm db:migrate`          | 0    | 6 SQL files present (incl. `0005_payment_security_closure.sql`)       |
-| `pnpm lint`                | 0    | 16/16 turbo tasks                                                     |
-| `pnpm typecheck`           | 0    | 16/16 turbo tasks                                                     |
-| `pnpm test`                | 0    | monorepo + public-copy check                                          |
-| `pnpm test:unit`           | 0    | Pass                                                                  |
-| `pnpm test:integration`    | 0    | Pass (incl. dual-service payment race)                                |
-| `pnpm test:security`       | 0    | 87 tests                                                              |
-| `pnpm test:architecture`   | 0    | audit-engine + ai + api boundaries                                    |
-| `pnpm test:engine`         | 0    | 30 passed, 7 skipped (integration fixtures)                           |
-| `pnpm test:ai`             | 0    | 100 tests                                                             |
-| `pnpm test:web`            | 0    | 22 tests (incl. paid-audit-flow)                                      |
-| `pnpm test:api`            | 0    | 81 tests                                                              |
-| `pnpm test:e2e`            | 0    | 26 passed                                                             |
-| `pnpm test:accessibility`  | 0    | 5 passed (retry alone after port conflict with parallel e2e)          |
-| `pnpm test:payments`       | 0    | 38 tests                                                              |
-| `pnpm test:public-copy`    | 0    | PASS (45 files)                                                       |
-| `pnpm format:check`        | 0    | All matched files Prettier-clean                                      |
-| `pnpm build`               | 0    | API + Next.js production build                                        |
-| `pnpm audit:fixture`       | 0    | Phase 4 scores unchanged (e.g. healthy 89/B; unreachable 40/F)        |
-| `pnpm ai:fixture`          | 0    | 16/16; score/grade unchanged                                          |
-| `pnpm x402:fixture`        | 0    | **43/43** offline                                                     |
+| Command                   | Exit | Notes                                                           |
+| ------------------------- | ---- | --------------------------------------------------------------- |
+| `docker compose ps`       | 0    | postgres + redis healthy                                        |
+| `pnpm db:migrate`         | 0    | 6 SQL files present (incl. `0005_payment_security_closure.sql`) |
+| `pnpm lint`               | 0    | 16/16 turbo tasks                                               |
+| `pnpm typecheck`          | 0    | 16/16 turbo tasks                                               |
+| `pnpm test`               | 0    | monorepo + public-copy check                                    |
+| `pnpm test:unit`          | 0    | Pass                                                            |
+| `pnpm test:integration`   | 0    | Pass (incl. dual-service payment race)                          |
+| `pnpm test:security`      | 0    | 87 tests                                                        |
+| `pnpm test:architecture`  | 0    | audit-engine + ai + api boundaries                              |
+| `pnpm test:engine`        | 0    | 30 passed, 7 skipped (integration fixtures)                     |
+| `pnpm test:ai`            | 0    | 100 tests                                                       |
+| `pnpm test:web`           | 0    | 22 tests (incl. paid-audit-flow)                                |
+| `pnpm test:api`           | 0    | 81 tests                                                        |
+| `pnpm test:e2e`           | 0    | 26 passed                                                       |
+| `pnpm test:accessibility` | 0    | 5 passed (retry alone after port conflict with parallel e2e)    |
+| `pnpm test:payments`      | 0    | 38 tests                                                        |
+| `pnpm test:public-copy`   | 0    | PASS (45 files)                                                 |
+| `pnpm format:check`       | 0    | All matched files Prettier-clean                                |
+| `pnpm build`              | 0    | API + Next.js production build                                  |
+| `pnpm audit:fixture`      | 0    | Phase 4 scores unchanged (e.g. healthy 89/B; unreachable 40/F)  |
+| `pnpm ai:fixture`         | 0    | 16/16; score/grade unchanged                                    |
+| `pnpm x402:fixture`       | 0    | **43/43** offline                                               |
 
 **Invariants checked:** Phase 4 scores unchanged · Phase 5 AI fixtures unchanged · Phase 6 free path unchanged · paid audit only after settled · no automated internet · no funded wallet · no live smoke claim · health/ready paths intact.
 
