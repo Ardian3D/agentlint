@@ -1,3 +1,5 @@
+import { stringifyJsonSafe } from "./json-safe.js";
+
 /** Official x402 V2 HTTP header names (from @okxweb3/x402-core). */
 export const PAYMENT_REQUIRED_HEADER = "PAYMENT-REQUIRED";
 export const PAYMENT_SIGNATURE_HEADER = "PAYMENT-SIGNATURE";
@@ -26,9 +28,10 @@ export function assertPaymentHeaderSize(headerValue: string, maxBytes: number): 
 /**
  * Encode payment-required object for the PAYMENT-REQUIRED header.
  * Uses base64url JSON (SDK-compatible transport).
+ * BigInt values (if any) become canonical decimal strings at this boundary only.
  */
 export function encodePaymentRequiredHeader(body: unknown): string {
-  const json = JSON.stringify(body);
+  const json = stringifyJsonSafe(body);
   return Buffer.from(json, "utf8").toString("base64url");
 }
 
@@ -39,12 +42,23 @@ export function decodePaymentSignatureHeader(header: string): unknown {
   if (trimmed.startsWith("{")) {
     return JSON.parse(trimmed) as unknown;
   }
-  const json = Buffer.from(trimmed, "base64url").toString("utf8");
-  return JSON.parse(json) as unknown;
+  // Official @okxweb3 uses standard base64; we also accept base64url.
+  try {
+    const json = Buffer.from(trimmed, "base64url").toString("utf8");
+    return JSON.parse(json) as unknown;
+  } catch {
+    const json = Buffer.from(trimmed, "base64").toString("utf8");
+    return JSON.parse(json) as unknown;
+  }
 }
 
+/**
+ * Encode PAYMENT-SIGNATURE payload.
+ * Serialization boundary: BigInt → decimal string (exact), never Number().
+ * Matches SDK intent (JSON + base64); AgentLint uses base64url for URL-safe headers.
+ */
 export function encodePaymentSignatureHeader(payload: unknown): string {
-  const json = JSON.stringify(payload);
+  const json = stringifyJsonSafe(payload);
   return Buffer.from(json, "utf8").toString("base64url");
 }
 

@@ -53,4 +53,15 @@ describe("paid audit flow helpers", () => {
     expect(r.kind).toBe("error");
     if (r.kind === "error") expect(r.state).toBe("facilitator_unavailable");
   });
+
+  it("maps BigInt serialization failure to safe copy without raw payload", () => {
+    const r = mapPaidError(new Error("Do not know how to serialize a BigInt"));
+    expect(r.kind).toBe("error");
+    if (r.kind === "error") {
+      expect(r.state).toBe("payment_failed");
+      expect(r.message).toMatch(/prepare the payment authorization/i);
+      expect(r.message).not.toMatch(/BigInt|signature|0x[a-f0-9]{40}/i);
+      expect(r.code).toBe("PAYMENT_AUTHORIZATION_SERIALIZE_FAILED");
+    }
+  });
 });

@@ -103,7 +103,7 @@ apps/api
        → tests: injected FacilitatorTransport / mock client (offline)
   → PaymentIntentRepository / PaymentEventRepository
   → PaymentReconciliationService + SettledAuditRecoveryService (workers)
-apps/web → @agentlint/payments/browser + PaidAuditPanel + EIP-1193 (connect-on-click)
+apps/web → AuditWorkspace (shared form + mode selector) + PaymentPanel + @agentlint/payments/browser + EIP-1193 (connect-on-click)
 audit-engine ✗ no payments imports
 ai-enrichment ✗ no payments imports
 @okxweb3/* ✗ only in approved payments adapters (facilitator + buyer auth builder)
@@ -460,3 +460,70 @@ Compatibility and automated security closure are **not blocked**. Remaining non-
 **Manual testnet/payment review pending**  
 **READY_FOR_MANUAL_TESTNET_REVIEW**  
 **Phase 7 NOT ACCEPTED** — do not start Phase 8.
+
+---
+
+## 39. Phase 7 Paid Audit UX and BigInt Serialization Closure
+
+### 39.1 Problem
+
+1. **UX:** Free form (left) and Paid form (right) were separate — two Target URL fields, payment state/errors in a separate card, unclear Free vs Paid decision, narrow paid sidebar.
+2. **BigInt:** Browser error `Do not know how to serialize a BigInt` when building official ExactEvmScheme authorization for wallet sign / `PAYMENT-SIGNATURE`.
+
+### 39.2 UX solution
+
+- `/audit` uses **AuditWorkspace**: mode selector (Free preview | Paid audit — X Layer testnet) + **one shared form** + context/payment panel.
+- Form values (URL, name, description, consent) **preserved** across mode switches.
+- Free: CTA “Start readiness audit” → `POST /api/v1/audits`; free context sidebar.
+- Paid: same form → **PaymentPanel** (TESTNET, network/CAIP-2, asset, amount, recipient, expiry, operation, progress, inline errors/actions).
+- Paid actions disabled until form valid + consent.
+- No standalone persistent “Payment failed” card outside the panel.
+
+### 39.3 BigInt root cause
+
+| Item                | Detail                                                                                                                                                                                                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Cause**           | Official `ExactEvmScheme` / EIP-3009 path passes **BigInt** for uint256 fields (`value`, `validAfter`, `validBefore`, and domain `chainId` as number/BigInt) into `signer.signTypedData`.                                                                                                        |
+| **Failure site**    | `createEip1193BuyerSigner` → `provider.request({ method: "eth_signTypedData_v4", params: [address, JSON.stringify(typedData)] })` — bare **`JSON.stringify`** throws on BigInt. Secondary risk: `encodePaymentSignatureHeader` used bare `JSON.stringify` if any BigInt remained on the payload. |
+| **File / function** | `packages/payments/src/buyer/build-payment-authorization.ts` — `createEip1193BuyerSigner` / `buildSignTypedDataV4ParamsJson`; `packages/payments/src/contracts/headers.ts` — `encodePaymentSignatureHeader`.                                                                                     |
+
+### 39.4 Fix (serialization boundary)
+
+- Added scoped helpers: `jsonSafeForTransport` / `stringifyJsonSafe` in `packages/payments/src/contracts/json-safe.ts` (BigInt → **decimal string**, recursive; **no** `Number()`, **no** `BigInt.prototype.toJSON` patch).
+- Wallet path: `buildSignTypedDataV4ParamsJson` uses `stringifyJsonSafe` for the EIP-1193 JSON param only.
+- Header path: `encodePaymentSignatureHeader` / `encodePaymentRequiredHeader` use `stringifyJsonSafe`.
+- Safe UI copy on serialize failure: “We couldn’t prepare the payment authorization. No payment was submitted.”
+- Does **not** change amount/nonce/domain/signature semantics, pricing, network, facilitator, or DB.
+
+### 39.5 Files changed (high level)
+
+- Web: `audit-workspace.tsx`, `audit-mode-selector.tsx`, `audit-form.tsx`, `payment-panel.tsx`, `app/audit/page.tsx`, `paid-audit-flow.ts`; removed obsolete `paid-audit-panel.tsx`.
+- Payments: `json-safe.ts`, `headers.ts`, `build-payment-authorization.ts`, `browser.ts` exports.
+- Tests: payments json-safe + buyer; web unit + e2e `audit-workspace.spec.ts`.
+- Docs: `WEB_PRODUCT.md`, `X402_PAYMENTS.md`, `PHASE_7_MANUAL_TEST.md`, this report §39.
+
+### 39.6 Validation command results (UX + BigInt closure)
+
+| Command                   | Result                                                                                           |
+| ------------------------- | ------------------------------------------------------------------------------------------------ |
+| `pnpm lint`               | PASS                                                                                             |
+| `pnpm typecheck`          | PASS                                                                                             |
+| `pnpm test:web`           | PASS (29 tests)                                                                                  |
+| `pnpm test:payments`      | PASS (46 tests)                                                                                  |
+| `pnpm test:api`           | PASS (81 tests) — requires local Redis without a concurrent API worker consuming the audit queue |
+| `pnpm test:e2e`           | PASS (Playwright; includes `audit-workspace.spec.ts`)                                            |
+| `pnpm test:accessibility` | PASS (5 tests)                                                                                   |
+| `pnpm test:architecture`  | PASS                                                                                             |
+| `pnpm test:public-copy`   | PASS                                                                                             |
+| `pnpm format:check`       | PASS                                                                                             |
+| `pnpm build`              | PASS (recorded after this section is finalized)                                                  |
+
+No live payment was submitted automatically.
+
+### 39.7 Manual live payment
+
+**Not performed automatically.** Product-owner live payment review still **pending**.
+
+### 39.8 Phase status
+
+Still **READY_FOR_MANUAL_TESTNET_REVIEW** — Phase 7 **NOT ACCEPTED**. Do not start Phase 8.

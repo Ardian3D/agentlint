@@ -1,15 +1,35 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
-import { ApiClientError, createAudit } from "../lib/api-client";
-import { validateTargetUrlClient } from "../lib/validate-url";
+import { useId, type FormEvent } from "react";
+import type { AuditFormValues, AuditMode } from "../lib/audit-form-values";
 
-type FormState =
-  "idle" | "validating" | "submitting" | "accepted" | "rejected" | "rate_limited" | "server_error";
+export type AuditFormProps = {
+  values: AuditFormValues;
+  onChange: (next: Partial<AuditFormValues>) => void;
+  mode: AuditMode;
+  /** Free mode submit; paid mode uses external payment actions. */
+  onFreeSubmit?: (event: FormEvent) => void | Promise<void>;
+  busy?: boolean;
+  error?: string | null;
+  /** Hide primary free CTA (paid mode). */
+  showFreeCta?: boolean;
+  compact?: boolean;
+};
 
-export function AuditForm({ compact = false }: { compact?: boolean }) {
-  const router = useRouter();
+/**
+ * Shared audit form for Free preview and Paid audit modes.
+ * One Target URL field only — parent owns values so mode switches preserve them.
+ */
+export function AuditForm({
+  values,
+  onChange,
+  mode,
+  onFreeSubmit,
+  busy = false,
+  error = null,
+  showFreeCta = true,
+  compact = false,
+}: AuditFormProps) {
   const urlId = useId();
   const nameId = useId();
   const descId = useId();
@@ -17,87 +37,25 @@ export function AuditForm({ compact = false }: { compact?: boolean }) {
   const errorId = useId();
   const statusId = useId();
 
-  const [targetUrl, setTargetUrl] = useState("");
-  const [serviceName, setServiceName] = useState("");
-  const [serviceDescription, setServiceDescription] = useState("");
-  const [consent, setConsent] = useState(false);
-  const [state, setState] = useState<FormState>("idle");
-  const [error, setError] = useState<string | null>(null);
-
-  async function onSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    setError(null);
-    setState("validating");
-
-    const validation = validateTargetUrlClient(targetUrl);
-    if (!validation.ok) {
-      setError(validation.message);
-      setState("idle");
+    if (mode === "paid") {
+      // Paid actions live in the payment panel; form submit is a no-op.
       return;
     }
-    if (!consent) {
-      setError("Confirm that the target is public and you are authorized to audit it.");
-      setState("idle");
-      return;
-    }
-
-    setState("submitting");
-    try {
-      const idempotencyKey =
-        typeof crypto !== "undefined" && "randomUUID" in crypto
-          ? crypto.randomUUID()
-          : `web-${Date.now()}`;
-
-      const result = await createAudit(
-        {
-          targetUrl: validation.normalized,
-          serviceName: serviceName.trim() || undefined,
-          serviceDescription: serviceDescription.trim() || undefined,
-          reportVisibility: "unlisted",
-        },
-        { idempotencyKey },
-      );
-
-      setState("accepted");
-      router.push(`/audits/${encodeURIComponent(result.data.publicHandle)}`);
-    } catch (err) {
-      if (err instanceof ApiClientError) {
-        if (err.status === 429) {
-          setState("rate_limited");
-          setError(err.message || "Too many requests. Please try again later.");
-          return;
-        }
-        if (
-          err.status === 403 ||
-          err.code === "TARGET_PRIVATE_NETWORK" ||
-          err.code === "TARGET_BLOCKED"
-        ) {
-          setState("rejected");
-          setError(err.message || "Target cannot be audited under public-target safety policy.");
-          return;
-        }
-        if (err.status >= 400 && err.status < 500) {
-          setState("idle");
-          setError(err.message);
-          return;
-        }
-        setState("server_error");
-        setError("Something went wrong while starting the audit. Please try again.");
-        return;
-      }
-      setState("server_error");
-      setError("Network error. Check your connection and try again.");
+    if (onFreeSubmit) {
+      await onFreeSubmit(event);
     }
   }
 
-  const busy = state === "submitting" || state === "validating" || state === "accepted";
-
   return (
     <form
-      onSubmit={onSubmit}
+      onSubmit={(e) => void handleSubmit(e)}
       className={compact ? "space-y-4" : "al-card-soft space-y-6 p-6 sm:p-8"}
       noValidate
       aria-describedby={error ? errorId : undefined}
+      data-testid="shared-audit-form"
+      data-mode={mode}
     >
       <div className="space-y-2">
         <label
@@ -113,12 +71,13 @@ export function AuditForm({ compact = false }: { compact?: boolean }) {
           inputMode="url"
           autoComplete="url"
           disabled={busy}
-          value={targetUrl}
-          onChange={(e) => setTargetUrl(e.target.value)}
+          value={values.targetUrl}
+          onChange={(e) => onChange({ targetUrl: e.target.value })}
           placeholder="https://api.example.com/agent"
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${urlId}-hint ${errorId}` : `${urlId}-hint`}
-          className={`al-input ${compact ? "" : "al-input-lg"}`}
+          data-testid="shared-target-url"
+          className={`al-input min-w-0 break-all ${compact ? "" : "al-input-lg"}`}
         />
         <p id={`${urlId}-hint`} className="text-xs leading-5 text-[var(--al-color-charcoal-muted)]">
           Must be a public HTTP(S) URL. Paths are allowed. Do not include credentials, query
@@ -142,8 +101,9 @@ export function AuditForm({ compact = false }: { compact?: boolean }) {
               type="text"
               maxLength={200}
               disabled={busy}
-              value={serviceName}
-              onChange={(e) => setServiceName(e.target.value)}
+              value={values.serviceName}
+              onChange={(e) => onChange({ serviceName: e.target.value })}
+              data-testid="shared-service-name"
               className="al-input"
             />
           </div>
@@ -162,8 +122,9 @@ export function AuditForm({ compact = false }: { compact?: boolean }) {
               maxLength={2000}
               rows={3}
               disabled={busy}
-              value={serviceDescription}
-              onChange={(e) => setServiceDescription(e.target.value)}
+              value={values.serviceDescription}
+              onChange={(e) => onChange({ serviceDescription: e.target.value })}
+              data-testid="shared-service-description"
               className="al-input resize-y"
             />
           </div>
@@ -175,9 +136,10 @@ export function AuditForm({ compact = false }: { compact?: boolean }) {
           id={consentId}
           name="consent"
           type="checkbox"
-          checked={consent}
+          checked={values.consent}
           disabled={busy}
-          onChange={(e) => setConsent(e.target.checked)}
+          onChange={(e) => onChange({ consent: e.target.checked })}
+          data-testid="shared-consent"
           className="mt-1 h-4 w-4 rounded border-[var(--al-color-border-strong)] accent-[var(--al-color-lime-dark)]"
         />
         <label
@@ -193,6 +155,7 @@ export function AuditForm({ compact = false }: { compact?: boolean }) {
         <p
           id={errorId}
           role="alert"
+          data-testid="shared-form-error"
           className="rounded-[var(--al-radius-md)] border border-[var(--al-color-danger-border)] bg-[var(--al-color-danger-bg)] px-4 py-3 text-sm text-[var(--al-color-danger)]"
         >
           {error}
@@ -200,22 +163,29 @@ export function AuditForm({ compact = false }: { compact?: boolean }) {
       )}
 
       <p id={statusId} className="sr-only" aria-live="polite">
-        {state === "submitting"
-          ? "Submitting audit"
-          : state === "accepted"
-            ? "Audit accepted, redirecting"
-            : state === "rate_limited"
-              ? "Rate limited"
-              : ""}
+        {busy && mode === "free" ? "Submitting audit" : ""}
       </p>
 
-      <button
-        type="submit"
-        disabled={busy}
-        className="al-btn al-btn-primary al-btn-lg al-btn-full al-shimmer sm:w-auto"
-      >
-        {busy ? "Starting audit…" : "Start readiness audit"}
-      </button>
+      {showFreeCta && mode === "free" ? (
+        <button
+          type="submit"
+          disabled={busy}
+          data-testid="free-start-audit"
+          className="al-btn al-btn-primary al-btn-lg al-btn-full al-shimmer sm:w-auto"
+        >
+          {busy ? "Starting audit…" : "Start readiness audit"}
+        </button>
+      ) : null}
+
+      {mode === "paid" ? (
+        <p
+          className="text-sm leading-6 text-[var(--al-color-charcoal-muted)]"
+          data-testid="paid-form-hint"
+        >
+          Complete the payment steps on the right (or below on mobile). The same target URL is used
+          for the paid challenge and audit.
+        </p>
+      ) : null}
     </form>
   );
 }

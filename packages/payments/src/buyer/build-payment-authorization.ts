@@ -7,6 +7,7 @@ import { ExactEvmScheme } from "@okxweb3/x402-evm";
 import type { PaymentPayloadV2, PaymentRequirementAccept } from "../contracts/types.js";
 import { X402_PROTOCOL_VERSION } from "../contracts/types.js";
 import { encodePaymentSignatureHeader } from "../contracts/headers.js";
+import { stringifyJsonSafe } from "../contracts/json-safe.js";
 import {
   XLAYER_TESTNET_USDT0_EIP712_NAME,
   XLAYER_TESTNET_USDT0_EIP712_VERSION,
@@ -28,6 +29,35 @@ export type BuyerSigner = {
 };
 
 /**
+ * Build eth_signTypedData_v4 params JSON for EIP-1193 wallets.
+ *
+ * ExactEvmScheme passes BigInt for uint256 fields (value, validAfter, validBefore, chainId).
+ * Wallets expect a JSON *string* param; bare JSON.stringify throws "Do not know how to serialize a BigInt".
+ * Convert BigInt → decimal string only at this transport boundary (never Number()).
+ */
+export function buildSignTypedDataV4ParamsJson(input: {
+  domain: Record<string, unknown>;
+  types: Record<string, unknown>;
+  primaryType: string;
+  message: Record<string, unknown>;
+}): string {
+  return stringifyJsonSafe({
+    types: {
+      EIP712Domain: [
+        { name: "name", type: "string" },
+        { name: "version", type: "string" },
+        { name: "chainId", type: "uint256" },
+        { name: "verifyingContract", type: "address" },
+      ],
+      ...input.types,
+    },
+    primaryType: input.primaryType,
+    domain: input.domain,
+    message: input.message,
+  });
+}
+
+/**
  * Wrap EIP-1193 provider as ClientEvmSigner for ExactEvmScheme.
  * Does not auto-connect; address must already be selected by user.
  */
@@ -38,25 +68,11 @@ export function createEip1193BuyerSigner(
   return {
     address,
     async signTypedData(message) {
+      // Keep BigInt through ExactEvmScheme; serialize only for the wallet JSON param.
+      const typedDataJson = buildSignTypedDataV4ParamsJson(message);
       const signature = await provider.request({
         method: "eth_signTypedData_v4",
-        params: [
-          address,
-          JSON.stringify({
-            types: {
-              EIP712Domain: [
-                { name: "name", type: "string" },
-                { name: "version", type: "string" },
-                { name: "chainId", type: "uint256" },
-                { name: "verifyingContract", type: "address" },
-              ],
-              ...(message.types as Record<string, unknown>),
-            },
-            primaryType: message.primaryType,
-            domain: message.domain,
-            message: message.message,
-          }),
-        ],
+        params: [address, typedDataJson],
       });
       if (typeof signature !== "string" || !signature.startsWith("0x")) {
         throw new Error("Wallet returned an invalid signature.");
@@ -113,7 +129,21 @@ export async function buildOfficialPaymentAuthorization(input: BuildAuthorizatio
     },
   };
 
-  const result = await scheme.createPaymentPayload(X402_PROTOCOL_VERSION, requirements as never);
+  let result: { x402Version?: number; payload?: unknown };
+  try {
+    result = await scheme.createPaymentPayload(X402_PROTOCOL_VERSION, requirements as never);
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      /serialize a BigInt|Do not know how to serialize/i.test(err.message)
+    ) {
+      // Surface a safe stage error for UI; never include typed-data/signature content.
+      const wrapped = new Error("PAYMENT_AUTHORIZATION_SERIALIZE_FAILED");
+      wrapped.name = "PaymentAuthorizationSerializeError";
+      throw wrapped;
+    }
+    throw err;
+  }
 
   const payload: PaymentPayloadV2 = {
     x402Version: result.x402Version ?? X402_PROTOCOL_VERSION,
@@ -135,6 +165,7 @@ export async function buildOfficialPaymentAuthorization(input: BuildAuthorizatio
     (payload.payload as Record<string, unknown>).requirementId = input.accepts.extra.requirementId;
   }
 
+  // PAYMENT-SIGNATURE boundary: encode once via stringifyJsonSafe (BigInt → decimal string).
   return {
     payload,
     paymentSignatureHeader: encodePaymentSignatureHeader(payload),

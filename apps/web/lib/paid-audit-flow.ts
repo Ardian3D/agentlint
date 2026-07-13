@@ -113,6 +113,20 @@ export function mapPaidError(err: unknown): PaidFlowResult {
   if (err instanceof Error && /user rejected|denied|reject/i.test(err.message)) {
     return { kind: "error", state: "rejected", message: "Wallet signature was rejected." };
   }
+  if (
+    err instanceof Error &&
+    (/PAYMENT_AUTHORIZATION_SERIALIZE_FAILED|serialize a BigInt|Do not know how to serialize/i.test(
+      err.message,
+    ) ||
+      err.name === "PaymentAuthorizationSerializeError")
+  ) {
+    return {
+      kind: "error",
+      state: "payment_failed",
+      message: "We couldn’t prepare the payment authorization. No payment was submitted.",
+      code: "PAYMENT_AUTHORIZATION_SERIALIZE_FAILED",
+    };
+  }
   return {
     kind: "error",
     state: "payment_failed",
@@ -190,6 +204,7 @@ export async function signAndSubmitPaidAudit(params: {
       signer,
     });
     paymentSignatureHeader = built.paymentSignatureHeader;
+    // Never log paymentSignatureHeader or built.payload (contains authorization).
   } catch (err) {
     return mapPaidError(err);
   }

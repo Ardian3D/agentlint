@@ -71,6 +71,8 @@ export {
   MAX_PAYMENT_SIGNATURE_HEADER_BYTES,
 } from "./contracts/headers.js";
 
+export { jsonSafeForTransport, stringifyJsonSafe } from "./contracts/json-safe.js";
+
 export {
   canTransitionPaymentIntent,
   unlocksPaidResource,

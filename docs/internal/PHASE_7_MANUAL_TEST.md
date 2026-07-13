@@ -12,10 +12,20 @@ For **Phase 7 acceptance**, the following is **REQUIRED** (not optional):
 
 1. **One live testnet paid audit end-to-end** against the real hosted OKX facilitator on X Layer testnet.
 2. Evidence may come from either:
-   - Browser paid flow (wallet connect → official ExactEvmScheme authorization → `PAYMENT-SIGNATURE` → settled → exactly one audit), and/or
+   - Browser paid flow on `/audit` → mode **Paid audit** → shared form → Request paid challenge → Connect wallet & pay → official ExactEvmScheme authorization → `PAYMENT-SIGNATURE` → settled → exactly one audit, and/or
    - `X402_SMOKE_CONFIRM=YES pnpm x402:smoke` (script path)
 3. The result must show a **real facilitator** verify/settle path — offline fixtures and mock transports alone are **not** sufficient for Phase 7 ACCEPTED.
 4. Still forbidden: mainnet, real-value funds, funded production wallets committed to repo, automated CI live smoke claims.
+
+### UX smoke (no live payment required for this sub-check)
+
+Before signing a real payment, confirm:
+
+1. `/audit` has **one** Target URL field (mode selector Free / Paid).
+2. Mode switch preserves form values.
+3. Paid panel shows TESTNET / network / amount / recipient; errors appear **inside** the payment panel.
+4. Click **Connect wallet & pay** does **not** show `Do not know how to serialize a BigInt` (BigInt serialization closure).
+5. Stop before approving a real payment unless intentionally completing the live E2E.
 
 ## Prerequisites (automated already green)
 

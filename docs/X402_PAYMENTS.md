@@ -33,6 +33,8 @@ Payment does **not** change deterministic scores, findings, or AI enrichment con
    - Safe JSON body (testnet labels, amount display, recipient summary, requirement id)
    - EIP-712 domain fields in `accepts[].extra` (`name`/`version` from official asset map)
 3. Browser/agent builds authorization via official **ExactEvmScheme** buyer (`@agentlint/payments` buyer adapter).
+   - EIP-712 signing keeps BigInt until the wallet JSON param / `PAYMENT-SIGNATURE` boundary.
+   - Scoped serializer: `stringifyJsonSafe` / `encodePaymentSignatureHeader` (BigInt → decimal string). Never `Number(bigint)` or global `BigInt.prototype.toJSON`.
 4. Client retries with official **`PAYMENT-SIGNATURE`** header + same `Idempotency-Key` + same body.
 5. Server claims verify/settle ownership (fencing), **verifies** via official facilitator client, then **settles**.
 6. Only status **`settled`** unlocks audit prepare + enqueue (stable paid idempotency key `x402-audit:<requirementId>`).

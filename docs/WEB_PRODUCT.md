@@ -145,11 +145,26 @@ Rejected / timed out / failed messages are honest and non-technical. Global `err
 | `POST /api/v1/audits` | Free / preview create (unchanged)                           |
 | `POST /asp/v1/audit`  | **Paid** A2MCP path (x402 V2, X Layer testnet when enabled) |
 
+### `/audit` information architecture (UX closure)
+
+- **One page**, **one shared form**, **one Target URL**, **one active mode**.
+- Mode selector (accessible tabs) under the page intro:
+  - **Free preview** — CTA “Start readiness audit” → `POST /api/v1/audits`
+  - **Paid audit — X Layer testnet** — same form values → payment panel → `POST /asp/v1/audit`
+- Switching mode **preserves** target URL, service name, description, and consent.
+- Free mode: context sidebar (requirements + what you get); **no** wallet/payment controls.
+- Paid mode: payment panel replaces free context (TESTNET badge, network/CAIP-2, asset, amount, recipient, expiry, operation, status, actions).
+- Payment errors and progress live **inside** the payment panel (no duplicate Target URL; no standalone persistent failure card under a second form).
+- Paid actions gated until form is valid **and** consent is checked.
+- Mobile: mode → form → payment/context; no duplicated fields; safe wrap for long URLs/addresses.
+
+### Payment / wallet rules
+
 - Default: `X402_ENABLED=false` — paid route returns safe 503; free path still works.
-- Web shows a **TESTNET**-labeled paid panel: network, token, exact amount, recipient summary, protected operation.
 - Wallet connect is **user-initiated only** (no auto-connect). Wrong chain offers switch to X Layer testnet (1952).
-- Authorization built via official ExactEvmScheme buyer in `@agentlint/payments` (no custom typed-data schema).
-- Settlement pending states tell the user **do not pay again**; settled response starts exactly one audit.
+- Authorization built via official ExactEvmScheme buyer in `@agentlint/payments/browser`.
+- **BigInt transport:** ExactEvmScheme uses BigInt for EIP-712 uint256 fields; `createEip1193BuyerSigner` serializes typed-data with a scoped `stringifyJsonSafe` (BigInt → decimal string) for `eth_signTypedData_v4`. `PAYMENT-SIGNATURE` encoding uses the same boundary. No `Number(bigint)`, no `BigInt.prototype.toJSON` patch.
+- Settlement pending: **“Payment is still being confirmed. Do not pay again.”**
 - Idempotency-Key required; refresh restores server state; duplicate click locked while active.
 - Never renders raw authorization/signature; never requests seed/private key; never sends OKX credentials to browser.
 - Live facilitator acceptance **not claimed** until manual testnet review.

@@ -8,6 +8,7 @@ export {
   buildOfficialPaymentAuthorization,
   createEip1193BuyerSigner,
   createMockBuyerSigner,
+  buildSignTypedDataV4ParamsJson,
   type BuyerSigner,
   type BuildAuthorizationInput,
   type Eip1193RequestProvider,
@@ -20,6 +21,8 @@ export {
   PAYMENT_REQUIRED_HEADER,
   PAYMENT_RESPONSE_HEADER,
 } from "./contracts/headers.js";
+
+export { jsonSafeForTransport, stringifyJsonSafe } from "./contracts/json-safe.js";
 
 export {
   X402_PROTOCOL_VERSION,
