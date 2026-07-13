@@ -40,6 +40,7 @@ temp/
 playwright-report/
 test-results/
 .nyc_output/
+artifacts/
 
 # Docker / local data
 docker-data/

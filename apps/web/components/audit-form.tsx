@@ -95,11 +95,7 @@ export function AuditForm({ compact = false }: { compact?: boolean }) {
   return (
     <form
       onSubmit={onSubmit}
-      className={
-        compact
-          ? "space-y-4"
-          : "space-y-5 rounded-[16px] border border-[var(--al-color-border)] bg-white p-6 shadow-[var(--al-shadow-sm)]"
-      }
+      className={compact ? "space-y-4" : "al-card-soft space-y-6 p-6 sm:p-8"}
       noValidate
       aria-describedby={error ? errorId : undefined}
     >
@@ -122,23 +118,23 @@ export function AuditForm({ compact = false }: { compact?: boolean }) {
           placeholder="https://api.example.com/agent"
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${urlId}-hint ${errorId}` : `${urlId}-hint`}
-          className="w-full rounded-[12px] border border-[var(--al-color-border)] bg-white px-4 py-3 text-sm text-[var(--al-color-charcoal)] outline-none transition focus:border-[var(--al-color-lime-strong)] focus:ring-2 focus:ring-[rgba(184,255,44,0.35)] disabled:opacity-60"
+          className={`al-input ${compact ? "" : "al-input-lg"}`}
         />
         <p id={`${urlId}-hint`} className="text-xs leading-5 text-[var(--al-color-charcoal-muted)]">
-          Use a public HTTP(S) path only. Do not include credentials, query parameters (?…), or
-          fragments (#…).
+          Must be a public HTTP(S) URL. Paths are allowed. Do not include credentials, query
+          parameters (?…), or fragments (#…).
         </p>
       </div>
 
       {!compact && (
-        <>
+        <div className="grid gap-5 sm:grid-cols-1">
           <div className="space-y-2">
             <label
               htmlFor={nameId}
-              className="block text-sm font-semibold text-[var(--al-color-charcoal)]"
+              className="block text-sm font-medium text-[var(--al-color-charcoal-muted)]"
             >
               Service name{" "}
-              <span className="font-normal text-[var(--al-color-charcoal-muted)]">(optional)</span>
+              <span className="font-normal text-[var(--al-color-charcoal-soft)]">(optional)</span>
             </label>
             <input
               id={nameId}
@@ -148,17 +144,17 @@ export function AuditForm({ compact = false }: { compact?: boolean }) {
               disabled={busy}
               value={serviceName}
               onChange={(e) => setServiceName(e.target.value)}
-              className="w-full rounded-[12px] border border-[var(--al-color-border)] bg-white px-4 py-3 text-sm outline-none focus:border-[var(--al-color-lime-strong)] focus:ring-2 focus:ring-[rgba(184,255,44,0.35)] disabled:opacity-60"
+              className="al-input"
             />
           </div>
 
           <div className="space-y-2">
             <label
               htmlFor={descId}
-              className="block text-sm font-semibold text-[var(--al-color-charcoal)]"
+              className="block text-sm font-medium text-[var(--al-color-charcoal-muted)]"
             >
               Short description{" "}
-              <span className="font-normal text-[var(--al-color-charcoal-muted)]">(optional)</span>
+              <span className="font-normal text-[var(--al-color-charcoal-soft)]">(optional)</span>
             </label>
             <textarea
               id={descId}
@@ -168,13 +164,13 @@ export function AuditForm({ compact = false }: { compact?: boolean }) {
               disabled={busy}
               value={serviceDescription}
               onChange={(e) => setServiceDescription(e.target.value)}
-              className="w-full rounded-[12px] border border-[var(--al-color-border)] bg-white px-4 py-3 text-sm outline-none focus:border-[var(--al-color-lime-strong)] focus:ring-2 focus:ring-[rgba(184,255,44,0.35)] disabled:opacity-60"
+              className="al-input resize-y"
             />
           </div>
-        </>
+        </div>
       )}
 
-      <div className="flex items-start gap-3">
+      <div className="flex items-start gap-3 rounded-[var(--al-radius-md)] border border-[var(--al-color-border)] bg-[var(--al-color-surface-muted)] px-4 py-3">
         <input
           id={consentId}
           name="consent"
@@ -182,7 +178,7 @@ export function AuditForm({ compact = false }: { compact?: boolean }) {
           checked={consent}
           disabled={busy}
           onChange={(e) => setConsent(e.target.checked)}
-          className="mt-1 h-4 w-4 rounded border-[var(--al-color-border)]"
+          className="mt-1 h-4 w-4 rounded border-[var(--al-color-border-strong)] accent-[var(--al-color-lavender-deep)]"
         />
         <label
           htmlFor={consentId}
@@ -197,7 +193,7 @@ export function AuditForm({ compact = false }: { compact?: boolean }) {
         <p
           id={errorId}
           role="alert"
-          className="rounded-[12px] border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+          className="rounded-[var(--al-radius-md)] border border-[var(--al-color-danger-border)] bg-[var(--al-color-danger-bg)] px-4 py-3 text-sm text-[var(--al-color-danger)]"
         >
           {error}
         </p>
@@ -216,7 +212,7 @@ export function AuditForm({ compact = false }: { compact?: boolean }) {
       <button
         type="submit"
         disabled={busy}
-        className="inline-flex w-full items-center justify-center rounded-[12px] bg-[var(--al-color-charcoal)] px-5 py-3 text-sm font-semibold text-white transition hover:bg-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--al-color-lime-strong)] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+        className="al-btn al-btn-primary al-btn-lg al-btn-full sm:w-auto"
       >
         {busy ? "Starting audit…" : "Start readiness audit"}
       </button>

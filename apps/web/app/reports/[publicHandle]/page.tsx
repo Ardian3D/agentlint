@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { SiteFooter } from "../../../components/site-footer";
-import { SiteHeader } from "../../../components/site-header";
+import { PageShell } from "../../../components/page-shell";
 import { ReportView } from "../../../components/report-view";
+import { ErrorState } from "../../../components/ui/empty-state";
 import { fetchPublicReport, ApiClientError } from "../../../lib/api-client";
 import { publicTerminalMessage } from "../../../lib/presentation";
 
@@ -29,39 +29,31 @@ export default async function ReportPage({
     if (error instanceof ApiClientError && error.status === 404) {
       errorMessage = "Report not found. Check the share link and try again.";
     } else {
-      errorMessage = "Report is temporarily unavailable.";
+      errorMessage = "Report is temporarily unavailable. Please try again in a moment.";
     }
   }
 
   return (
-    <main
-      id="main-content"
-      className="mx-auto flex min-h-screen w-full max-w-4xl flex-col px-6 py-10 sm:px-8"
-    >
-      <SiteHeader />
-      <div className="mt-12">
+    <PageShell>
+      <div className="al-container-lg py-12 sm:py-16">
         {errorMessage && (
-          <section
-            className="rounded-[16px] border border-[var(--al-color-border)] bg-white p-6 shadow-[var(--al-shadow-sm)]"
-            role="alert"
-          >
-            <h1 className="text-2xl font-semibold">Report not available</h1>
-            <p className="mt-3 text-sm text-[var(--al-color-charcoal-muted)]">{errorMessage}</p>
-          </section>
+          <ErrorState
+            title="Report not available"
+            body={errorMessage}
+            actionHref="/audit"
+            actionLabel="Start a new audit"
+          />
         )}
         {report && report.status !== "completed" && (
-          <section className="rounded-[16px] border border-[var(--al-color-border)] bg-white p-6 shadow-[var(--al-shadow-sm)]">
-            <h1 className="text-2xl font-semibold">Report status</h1>
-            <p className="mt-3 text-sm text-[var(--al-color-charcoal-muted)]">
-              {publicTerminalMessage(report.status)}
-            </p>
-          </section>
+          <ErrorState
+            title="Report status"
+            body={publicTerminalMessage(report.status)}
+            actionHref="/audit"
+            actionLabel="Start a new audit"
+          />
         )}
         {report && report.status === "completed" && <ReportView report={report} />}
       </div>
-      <div className="mt-16">
-        <SiteFooter />
-      </div>
-    </main>
+    </PageShell>
   );
 }

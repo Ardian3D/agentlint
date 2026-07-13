@@ -80,22 +80,51 @@ const fixtureReport: PublicReportView = {
   errorCode: null,
 };
 
-test.describe("report presentation fixture", () => {
-  test("renders score, findings, limitations, and separated AI guidance", async ({ page }) => {
-    await page.setContent(`
-      <!doctype html>
-      <html lang="en"><body>
-        <div id="root"></div>
-        <script type="application/json" id="fixture">${JSON.stringify(fixtureReport)}</script>
-      </body></html>
-    `);
+const fixtureAiFailed: PublicReportView = {
+  ...fixtureReport,
+  publicHandle: "fixturehandleai00000002",
+  score: {
+    ...fixtureReport.score!,
+    overall: 82,
+    grade: "B",
+  },
+  ai: {
+    status: "failed",
+    label: "advisory_non_scoring",
+    output: undefined,
+  },
+};
 
-    // Lightweight DOM assertions on serialized fixture content for SSR-independent checks
+test.describe("report presentation fixture", () => {
+  test("fixture payload contains score, findings, and separated AI guidance", async () => {
     const text = JSON.stringify(fixtureReport);
     expect(text).toContain('"overall":99');
     expect(text).toContain('"grade":"A"');
     expect(text).toContain("advisory_non_scoring");
     expect(text).not.toMatch(/password|api_key|authorization/i);
     expect(text).not.toContain("11111111-1111");
+  });
+
+  test("AI failed fixture keeps deterministic score", async () => {
+    expect(fixtureAiFailed.score?.overall).toBe(82);
+    expect(fixtureAiFailed.score?.grade).toBe("B");
+    expect(fixtureAiFailed.ai.status).toBe("failed");
+    expect(fixtureAiFailed.ai.output).toBeUndefined();
+  });
+
+  test("report unavailable page renders safe error state", async ({ page }) => {
+    await page.goto("/reports/nonexistenthandle000001");
+    await expect(
+      page.getByRole("heading", { name: /Report not available|Report unavailable/i }),
+    ).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByRole("link", { name: /Start a new audit/i })).toBeVisible();
+  });
+
+  test("not-found page renders clean empty state", async ({ page }) => {
+    await page.goto("/this-route-does-not-exist-phase6");
+    await expect(page.getByRole("heading", { name: /Page not found/i })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Back to home/i })).toBeVisible();
   });
 });

@@ -589,3 +589,121 @@ After **full Redis data loss** (pending/processing/outbox/lease/dedup wiped), a 
 | `pnpm build`             | 0         | Pass                                      |
 
 **Do not start Phase 7** until product-owner accepts.
+
+---
+
+## 40. Phase 6 Visual Product Refinement
+
+| Field              | Value                                                                                                                                  |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| **Status**         | Automated validation **green** — product-owner visual review **pending**                                                               |
+| **Date**           | 2026-07-13                                                                                                                             |
+| **Commit message** | `feat: refine phase 6 web product design`                                                                                              |
+| **Scope**          | Frontend visual redesign only — **no** Phase 7, x402, payment, wallet, blockchain, backend behavior, migrations, or public fixture API |
+
+### 40.1 Reference files reviewed
+
+| File                                                     | Notes                                                                                                                            |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `design-references/d2900dedd2bef316ee325370a84a82d6.jpg` | Lunaris-style multi-screen SaaS collage: soft lavender hero, card grids, generous whitespace, dual CTAs, floating product frames |
+| `docs/internal/DESIGN_DIRECTION.md`                      | Phase 0 analysis of what to adopt vs reject                                                                                      |
+
+**Inspiration taken:** layout rhythm, spacing, soft elevation, card treatment, dual CTAs, section composition, clean nav.  
+**Not copied:** brand names, fake social logos, template copy, heavy purple marketing frames, WordPress theme chrome.
+
+### 40.2 Design decisions
+
+- Clean light / off-white canvas with charcoal text and lavender focus accents
+- Lime reserved for sparse accent CTAs (not every button)
+- Sticky glass header; simple product nav + “Audit an API”
+- Score card as charcoal focal surface with text grade (not color-only)
+- AI advisory: dashed lavender panel + “Does not affect score”
+- Info findings: “Optional improvement”
+- Processing steps approximate only — **no fake progress percentage**
+- Presentation-only `/visual-review/[state]` for screenshots (noindex; no engine bypass)
+
+### 40.3 Components created / refined
+
+| Area      | Items                                                                                                                                                                                                         |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tokens    | `packages/ui/src/tokens.css`, `tokens.ts`                                                                                                                                                                     |
+| Utilities | `apps/web/app/globals.css` (container, card, btn, input, badge, motion, header glass, hero glow)                                                                                                              |
+| Shell     | `PageShell`, `SiteHeader`, `SiteFooter`                                                                                                                                                                       |
+| UI kit    | `Container`, `SectionHeading`, `PrimaryButton`/`SecondaryButton`/`ButtonLink`, `Badge`, `FeatureCard`, `ScoreCard`/`PreviewScoreCard`, `StatusBadge`, `TrustBanner`, `EmptyState`/`ErrorState`/`LoadingState` |
+| Flows     | `AuditForm`, `StatusPoller`, `ReportView`                                                                                                                                                                     |
+
+### 40.4 Routes redesigned
+
+| Route                         | Change                                                                                    |
+| ----------------------------- | ----------------------------------------------------------------------------------------- |
+| `/`                           | Full landing: hero, trust, how it works, checks, report preview, safety, limitations, CTA |
+| `/audit`                      | Hierarchy + helper cards for URL policy                                                   |
+| `/audits/[publicHandle]`      | Step indicator + honest terminal states                                                   |
+| `/reports/[publicHandle]`     | Score-first report + separated AI + share                                                 |
+| `error.tsx` / `not-found.tsx` | Calm recovery UI                                                                          |
+| `/visual-review/[state]`      | Mock presentation for visual artifacts only                                               |
+
+### 40.5 Responsive validation
+
+Playwright checks for **360 / 390 / 768** overflow on landing; design targets also **1024 / 1440**. Manual owner review still required for full visual QA.
+
+### 40.6 Accessibility validation
+
+- Main landmark + skip link
+- Labeled form controls; errors via `role=alert` + `aria-invalid`
+- Keyboard path to primary CTAs; Escape closes mobile menu
+- Score/grade include text
+- `prefers-reduced-motion` disables entrance/pulse animations
+
+### 40.7 Screenshots generated
+
+Directory: **`artifacts/phase6-visual-review/`**
+
+| File                       | State                   |
+| -------------------------- | ----------------------- |
+| `landing-desktop-1440.png` | Landing @ 1440          |
+| `landing-mobile-390.png`   | Landing @ 390           |
+| `audit-form-desktop.png`   | Audit form              |
+| `processing-page.png`      | Processing mock         |
+| `completed-report.png`     | Completed report mock   |
+| `ai-failed-report.png`     | AI failed, score intact |
+| `rejected-state.png`       | Rejected terminal       |
+| `timeout-state.png`        | Timeout terminal        |
+| `report-unavailable.png`   | Live 404 report path    |
+
+Binary screenshots may be **not committed** if repository policy disallows binary artifacts; location is documented here and in `docs/internal/PHASE_6_VISUAL_REVIEW.md`.
+
+### 40.8 Documentation
+
+| Doc                                      | Purpose                                                   |
+| ---------------------------------------- | --------------------------------------------------------- |
+| `docs/DESIGN_SYSTEM.md`                  | Tokens, components, a11y, motion, copy rules              |
+| `docs/internal/PHASE_6_VISUAL_REVIEW.md` | Owner checklist — **Pending product-owner visual review** |
+| This section                             | Closure record                                            |
+
+### 40.9 Command results
+
+| Command                   | Exit | Result                                                        |
+| ------------------------- | ---- | ------------------------------------------------------------- |
+| `pnpm lint`               | 0    | Pass                                                          |
+| `pnpm typecheck`          | 0    | Pass                                                          |
+| `pnpm test:web`           | 0    | Pass (18 tests)                                               |
+| `pnpm test:e2e`           | 0    | Pass (26 tests, includes visual screenshots)                  |
+| `pnpm test:accessibility` | 0    | Pass (5 tests)                                                |
+| `pnpm test:public-copy`   | 0    | Pass (29 files)                                               |
+| `pnpm test:api`           | 0    | Pass (70 tests; stop live `dev:api` first if it drains Redis) |
+| `pnpm test:architecture`  | 0    | Pass (engine 9 + AI 7 + api 10)                               |
+| `pnpm format:check`       | 0    | Pass                                                          |
+| `pnpm build`              | 0    | Pass (includes `/visual-review/[state]`)                      |
+
+### 40.10 Known visual issues
+
+- Live completed-report screenshots use **mock presentation data** (`/visual-review/*`) because e2e does not start a real public audit against the internet.
+- Report preview on landing is **illustrative layout only** (seeded UI numbers), not a public fixture bypass of the engine.
+- Product-owner may still want micro-adjustments to hero type scale or card density after human review.
+
+### 40.11 Manual visual review
+
+**Pending product-owner visual review.** See `docs/internal/PHASE_6_VISUAL_REVIEW.md`.
+
+**Do not start Phase 7** until product-owner accepts.

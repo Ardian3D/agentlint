@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import {
+  aiStatusLabel,
+  gradeDescription,
+  groupFindingsBySeverity,
+  safeDisplayUrl,
+  shareReportPath,
+} from "./presentation";
+import type { PublicFinding } from "@agentlint/shared";
+
+const sampleFinding = (severity: PublicFinding["severity"], key: string): PublicFinding => ({
+  findingKey: key,
+  checkId: key,
+  severity,
+  category: "security_hygiene",
+  title: "Sample",
+  summary: "Summary",
+  evidence: [],
+  remediation: "Fix it",
+  confidence: "medium",
+  source: "deterministic",
+  references: [],
+});
+
+describe("presentation helpers", () => {
+  it("describes grades without relying on color alone", () => {
+    expect(gradeDescription("A")).toMatch(/Strong/i);
+    expect(gradeDescription("B")).toMatch(/Good/i);
+    expect(gradeDescription("F")).toMatch(/Not ready/i);
+  });
+
+  it("groups findings by severity order", () => {
+    const groups = groupFindingsBySeverity([
+      sampleFinding("info", "i1"),
+      sampleFinding("critical", "c1"),
+      sampleFinding("medium", "m1"),
+    ]);
+    expect(groups.map((g) => g.severity)).toEqual(["critical", "medium", "info"]);
+  });
+
+  it("truncates long display URLs safely", () => {
+    const long = "https://example.com/" + "a".repeat(80);
+    const short = safeDisplayUrl(long, 40);
+    expect(short.length).toBeLessThanOrEqual(40);
+    expect(short.endsWith("…")).toBe(true);
+  });
+
+  it("builds share paths with encoded handles only", () => {
+    expect(shareReportPath("abc123")).toBe("/reports/abc123");
+    expect(shareReportPath("a/b")).toBe("/reports/a%2Fb");
+  });
+
+  it("labels AI advisory states honestly", () => {
+    expect(aiStatusLabel("completed")).toMatch(/available/i);
+    expect(aiStatusLabel("failed")).toMatch(/unavailable/i);
+    expect(aiStatusLabel("pending")).toMatch(/prepared/i);
+    expect(aiStatusLabel("skipped")).toMatch(/not generated/i);
+  });
+});

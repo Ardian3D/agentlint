@@ -26,7 +26,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:shadow"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[var(--al-z-skip)] focus:rounded-[var(--al-radius-md)] focus:bg-white focus:px-3 focus:py-2 focus:shadow-[var(--al-shadow-md)]"
         >
           Skip to content
         </a>

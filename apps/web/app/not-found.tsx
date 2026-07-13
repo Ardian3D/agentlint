@@ -1,18 +1,17 @@
-import Link from "next/link";
+import { EmptyState } from "../components/ui/empty-state";
 
 export default function NotFound() {
   return (
-    <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-6 py-16">
-      <h1 className="text-2xl font-semibold">Page not found</h1>
-      <p className="mt-3 text-sm text-[var(--al-color-charcoal-muted)]">
-        The page or report you requested is not available.
-      </p>
-      <Link
-        href="/"
-        className="mt-6 inline-flex w-fit rounded-[12px] bg-[var(--al-color-charcoal)] px-4 py-2 text-sm font-semibold text-white"
-      >
-        Back to home
-      </Link>
+    <main
+      id="main-content"
+      className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-6 py-16"
+    >
+      <EmptyState
+        title="Page not found"
+        body="The page or report you requested is not available."
+        actionHref="/"
+        actionLabel="Back to home"
+      />
     </main>
   );
 }

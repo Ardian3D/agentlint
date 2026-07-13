@@ -9,6 +9,10 @@
   box-sizing: border-box;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 html,
 body {
   margin: 0;
@@ -17,17 +21,29 @@ body {
 
 body {
   font-family: var(--al-font-sans);
+  font-size: var(--al-text-body);
+  line-height: var(--al-leading-body);
   background:
-    radial-gradient(circle at top right, rgba(184, 255, 44, 0.12), transparent 32%),
-    radial-gradient(circle at 10% 20%, rgba(196, 181, 253, 0.12), transparent 28%),
+    radial-gradient(ellipse 80% 50% at 90% -10%, rgba(196, 181, 253, 0.18), transparent 50%),
+    radial-gradient(ellipse 60% 40% at 0% 0%, rgba(184, 255, 44, 0.08), transparent 45%),
     var(--al-color-off-white);
   color: var(--al-color-charcoal);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 a {
   color: inherit;
   text-decoration: none;
 }
+
+img,
+svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* ── Accessibility ─────────────────────────────────────── */
 
 .sr-only {
   position: absolute;
@@ -42,6 +58,338 @@ a {
 }
 
 :focus-visible {
-  outline: 2px solid var(--al-color-lime-strong);
+  outline: 2px solid var(--al-color-lavender-deep);
   outline-offset: 2px;
+}
+
+/* ── Layout utilities ──────────────────────────────────── */
+
+.al-container {
+  width: 100%;
+  max-width: var(--al-container-xl);
+  margin-inline: auto;
+  padding-inline: var(--al-container-pad);
+}
+
+.al-container-lg {
+  width: 100%;
+  max-width: var(--al-container-lg);
+  margin-inline: auto;
+  padding-inline: var(--al-container-pad);
+}
+
+.al-container-md {
+  width: 100%;
+  max-width: var(--al-container-md);
+  margin-inline: auto;
+  padding-inline: var(--al-container-pad);
+}
+
+.al-container-sm {
+  width: 100%;
+  max-width: var(--al-container-sm);
+  margin-inline: auto;
+  padding-inline: var(--al-container-pad);
+}
+
+/* ── Surface / card ────────────────────────────────────── */
+
+.al-card {
+  border-radius: var(--al-radius-lg);
+  border: 1px solid var(--al-color-border);
+  background: var(--al-color-white);
+  box-shadow: var(--al-shadow-sm);
+}
+
+.al-card-soft {
+  border-radius: var(--al-radius-xl);
+  border: 1px solid var(--al-color-border);
+  background: var(--al-color-white);
+  box-shadow: var(--al-shadow-md);
+}
+
+/* ── Buttons ───────────────────────────────────────────── */
+
+.al-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: var(--al-radius-full);
+  font-size: var(--al-text-sm);
+  font-weight: 600;
+  line-height: 1.25;
+  padding: 0.75rem 1.375rem;
+  transition:
+    background-color var(--al-duration) var(--al-ease),
+    border-color var(--al-duration) var(--al-ease),
+    color var(--al-duration) var(--al-ease),
+    box-shadow var(--al-duration) var(--al-ease),
+    transform var(--al-duration-fast) var(--al-ease),
+    opacity var(--al-duration) var(--al-ease);
+  cursor: pointer;
+  border: 1px solid transparent;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.al-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.al-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.al-btn-primary {
+  background: var(--al-color-charcoal);
+  color: var(--al-color-white);
+}
+
+.al-btn-primary:hover:not(:disabled) {
+  background: #0f1114;
+  box-shadow: var(--al-shadow-sm);
+}
+
+.al-btn-accent {
+  background: var(--al-color-lime);
+  color: var(--al-color-charcoal);
+}
+
+.al-btn-accent:hover:not(:disabled) {
+  background: var(--al-color-lime-strong);
+}
+
+.al-btn-secondary {
+  background: var(--al-color-white);
+  color: var(--al-color-charcoal);
+  border-color: var(--al-color-border-strong);
+}
+
+.al-btn-secondary:hover:not(:disabled) {
+  border-color: var(--al-color-lavender-deep);
+  background: var(--al-color-lavender-soft);
+}
+
+.al-btn-ghost {
+  background: transparent;
+  color: var(--al-color-charcoal-muted);
+}
+
+.al-btn-ghost:hover:not(:disabled) {
+  color: var(--al-color-charcoal);
+  background: rgba(26, 29, 33, 0.04);
+}
+
+.al-btn-lg {
+  padding: 0.875rem 1.625rem;
+  font-size: 0.9375rem;
+}
+
+.al-btn-full {
+  width: 100%;
+}
+
+/* ── Form controls ─────────────────────────────────────── */
+
+.al-input {
+  width: 100%;
+  border-radius: var(--al-radius-md);
+  border: 1px solid var(--al-color-border-strong);
+  background: var(--al-color-white);
+  color: var(--al-color-charcoal);
+  font-size: var(--al-text-sm);
+  line-height: 1.4;
+  padding: 0.8125rem 1rem;
+  outline: none;
+  transition:
+    border-color var(--al-duration) var(--al-ease),
+    box-shadow var(--al-duration) var(--al-ease);
+}
+
+.al-input:focus {
+  border-color: var(--al-color-lavender-deep);
+  box-shadow: 0 0 0 3px rgba(139, 124, 246, 0.18);
+}
+
+.al-input:disabled {
+  opacity: 0.6;
+}
+
+.al-input-lg {
+  padding: 1rem 1.125rem;
+  font-size: 1rem;
+  border-radius: var(--al-radius-lg);
+}
+
+/* ── Badges ────────────────────────────────────────────── */
+
+.al-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: var(--al-radius-full);
+  font-size: var(--al-text-xs);
+  font-weight: 600;
+  letter-spacing: var(--al-tracking-wide);
+  text-transform: uppercase;
+  padding: 0.3rem 0.75rem;
+  line-height: 1.3;
+}
+
+.al-badge-lime {
+  background: rgba(184, 255, 44, 0.22);
+  color: var(--al-color-charcoal);
+}
+
+.al-badge-lavender {
+  background: rgba(196, 181, 253, 0.28);
+  color: var(--al-color-charcoal);
+}
+
+.al-badge-muted {
+  background: var(--al-color-surface-muted);
+  color: var(--al-color-charcoal-muted);
+}
+
+.al-badge-danger {
+  background: var(--al-color-danger-bg);
+  color: var(--al-color-danger);
+}
+
+.al-badge-success {
+  background: var(--al-color-success-bg);
+  color: var(--al-color-success);
+}
+
+.al-badge-warning {
+  background: var(--al-color-warning-bg);
+  color: var(--al-color-warning);
+}
+
+/* ── Section heading ───────────────────────────────────── */
+
+.al-section-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: var(--al-text-xs);
+  font-weight: 600;
+  letter-spacing: var(--al-tracking-wide);
+  text-transform: uppercase;
+  color: var(--al-color-lavender-deep);
+}
+
+.al-section-title {
+  margin: 0;
+  font-size: var(--al-text-h2);
+  font-weight: 650;
+  letter-spacing: var(--al-tracking-tight);
+  line-height: var(--al-leading-tight);
+  color: var(--al-color-charcoal);
+}
+
+.al-section-lead {
+  margin: 0;
+  max-width: 38rem;
+  font-size: var(--al-text-body);
+  line-height: var(--al-leading-body);
+  color: var(--al-color-charcoal-muted);
+}
+
+/* ── Motion ────────────────────────────────────────────── */
+
+@keyframes al-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes al-pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.al-animate-in {
+  animation: al-fade-in var(--al-duration-slow) var(--al-ease) both;
+}
+
+.al-pulse {
+  animation: al-pulse-soft 1.6s var(--al-ease) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .al-animate-in,
+  .al-pulse {
+    animation: none !important;
+  }
+
+  .al-btn:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* ── Sticky header glass ───────────────────────────────── */
+
+.al-header-glass {
+  background: rgba(247, 248, 245, 0.82);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--al-color-border);
+}
+
+/* ── Decorative hero glow ──────────────────────────────── */
+
+.al-hero-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.al-hero-glow::before {
+  content: "";
+  position: absolute;
+  top: -20%;
+  right: -10%;
+  width: min(520px, 70vw);
+  height: min(520px, 70vw);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(196, 181, 253, 0.28), transparent 68%);
+  filter: blur(8px);
+}
+
+.al-hero-glow::after {
+  content: "";
+  position: absolute;
+  bottom: 10%;
+  left: -8%;
+  width: min(360px, 50vw);
+  height: min(360px, 50vw);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(184, 255, 44, 0.12), transparent 70%);
+  filter: blur(10px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .al-hero-glow::before,
+  .al-hero-glow::after {
+    filter: none;
+  }
 }

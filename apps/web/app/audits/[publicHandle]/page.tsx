@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import { SiteFooter } from "../../../components/site-footer";
-import { SiteHeader } from "../../../components/site-header";
+import { PageShell } from "../../../components/page-shell";
 import { StatusPoller } from "../../../components/status-poller";
 
 export const metadata: Metadata = {
@@ -16,17 +15,10 @@ export default async function AuditStatusPage({
   const { publicHandle } = await params;
 
   return (
-    <main
-      id="main-content"
-      className="mx-auto flex min-h-screen w-full max-w-3xl flex-col px-6 py-10 sm:px-8"
-    >
-      <SiteHeader />
-      <div className="mt-12">
+    <PageShell>
+      <div className="al-container-md py-12 sm:py-16">
         <StatusPoller publicHandle={publicHandle} />
       </div>
-      <div className="mt-16">
-        <SiteFooter />
-      </div>
-    </main>
+    </PageShell>
   );
 }

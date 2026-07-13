@@ -1,14 +1,88 @@
 :root {
+  /* ── Colors ─────────────────────────────────────────── */
   --al-color-off-white: #f7f8f5;
   --al-color-white: #ffffff;
   --al-color-charcoal: #1a1d21;
   --al-color-charcoal-muted: #4b5563;
+  --al-color-charcoal-soft: #6b7280;
   --al-color-lime: #b8ff2c;
   --al-color-lime-strong: #9ae600;
   --al-color-lavender: #c4b5fd;
+  --al-color-lavender-deep: #8b7cf6;
+  --al-color-lavender-soft: #ede9fe;
+  --al-color-lilac: #a78bfa;
   --al-color-border: rgba(26, 29, 33, 0.1);
+  --al-color-border-strong: rgba(26, 29, 33, 0.16);
+  --al-color-surface: #ffffff;
+  --al-color-surface-muted: #f3f4f1;
+  --al-color-danger: #b91c1c;
+  --al-color-danger-bg: #fef2f2;
+  --al-color-danger-border: #fecaca;
+  --al-color-warning: #92400e;
+  --al-color-warning-bg: #fffbeb;
+  --al-color-success: #166534;
+  --al-color-success-bg: #f0fdf4;
+
+  /* ── Typography ─────────────────────────────────────── */
+  --al-font-sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --al-font-mono: ui-monospace, "Cascadia Code", "Segoe UI Mono", Menlo, monospace;
+  --al-text-hero: clamp(2.25rem, 5vw, 4.25rem);
+  --al-text-h1: clamp(1.875rem, 3vw, 2.5rem);
+  --al-text-h2: clamp(1.5rem, 2.5vw, 1.875rem);
+  --al-text-h3: 1.125rem;
+  --al-text-body: 1.0625rem;
+  --al-text-sm: 0.875rem;
+  --al-text-xs: 0.75rem;
+  --al-leading-tight: 1.15;
+  --al-leading-snug: 1.35;
+  --al-leading-body: 1.65;
+  --al-tracking-tight: -0.025em;
+  --al-tracking-wide: 0.06em;
+
+  /* ── Spacing ────────────────────────────────────────── */
+  --al-space-1: 0.25rem;
+  --al-space-2: 0.5rem;
+  --al-space-3: 0.75rem;
+  --al-space-4: 1rem;
+  --al-space-5: 1.25rem;
+  --al-space-6: 1.5rem;
+  --al-space-8: 2rem;
+  --al-space-10: 2.5rem;
+  --al-space-12: 3rem;
+  --al-space-16: 4rem;
+  --al-space-20: 5rem;
+  --al-space-24: 6rem;
+
+  /* ── Layout ─────────────────────────────────────────── */
+  --al-container-sm: 40rem;
+  --al-container-md: 48rem;
+  --al-container-lg: 64rem;
+  --al-container-xl: 72rem;
+  --al-container-pad: clamp(1.25rem, 4vw, 2rem);
+
+  /* ── Radius ─────────────────────────────────────────── */
+  --al-radius-sm: 8px;
   --al-radius-md: 12px;
   --al-radius-lg: 16px;
-  --al-shadow-sm: 0 1px 2px rgba(26, 29, 33, 0.06);
-  --al-font-sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --al-radius-xl: 20px;
+  --al-radius-2xl: 24px;
+  --al-radius-full: 9999px;
+
+  /* ── Shadows ────────────────────────────────────────── */
+  --al-shadow-xs: 0 1px 2px rgba(26, 29, 33, 0.04);
+  --al-shadow-sm: 0 1px 3px rgba(26, 29, 33, 0.06), 0 1px 2px rgba(26, 29, 33, 0.04);
+  --al-shadow-md: 0 4px 16px rgba(26, 29, 33, 0.06), 0 1px 3px rgba(26, 29, 33, 0.04);
+  --al-shadow-lg: 0 12px 40px rgba(26, 29, 33, 0.08), 0 2px 8px rgba(26, 29, 33, 0.04);
+  --al-shadow-glow: 0 0 60px rgba(196, 181, 253, 0.22);
+
+  /* ── Motion ─────────────────────────────────────────── */
+  --al-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --al-duration-fast: 150ms;
+  --al-duration: 220ms;
+  --al-duration-slow: 400ms;
+
+  /* ── Z-index ────────────────────────────────────────── */
+  --al-z-header: 40;
+  --al-z-overlay: 50;
+  --al-z-skip: 60;
 }
