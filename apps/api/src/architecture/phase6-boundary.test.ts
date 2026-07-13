@@ -92,4 +92,38 @@ describe("Phase 6 architecture boundaries", () => {
     expect(app).not.toMatch(/\/ai\/enrich/);
     expect(app).not.toMatch(/enrichment.*post/i);
   });
+
+  it("queue payload schema rejects URL/request body/query fields", () => {
+    const payload = readFileSync(join(apiRoot, "services/audit-job-payload.ts"), "utf8");
+    expect(payload).toMatch(/audit-job-v2/);
+    expect(payload).toMatch(/FORBIDDEN_AUDIT_JOB_FIELDS/);
+    expect(payload).toMatch(/requestUrl/);
+    expect(payload).toMatch(/serviceDescription/);
+    // Production schema object must only list safe keys
+    expect(payload).toMatch(/schemaVersion:\s*z\.literal\("audit-job-v2"\)/);
+    expect(payload).toMatch(/auditId:\s*z\.string\(\)\.uuid\(\)/);
+    expect(payload).not.toMatch(/requestUrl:\s*z\./);
+    expect(payload).not.toMatch(/displayUrl:\s*z\./);
+    expect(payload).not.toMatch(/targetUrl:\s*z\./);
+  });
+
+  it("worker loads target from DB and does not accept fixture executor injection", () => {
+    const queue = readFileSync(join(apiRoot, "services/audit-job-queue.ts"), "utf8");
+    expect(queue).toMatch(/AuditOrchestrator\.create/);
+    expect(queue).toMatch(/target\.normalizedUrl/);
+    expect(queue).not.toMatch(/createAuditOrchestratorForTests/);
+    expect(queue).not.toMatch(/sampleExecutor/);
+    expect(queue).not.toMatch(/fixtureName/);
+    expect(queue).toMatch(/claimToken|leaseExpiresAt|AUDIT_JOB_PROCESSING/);
+  });
+
+  it("audit create rate limiter is fail-closed", () => {
+    const app = readFileSync(join(apiRoot, "app.ts"), "utf8");
+    expect(app).toMatch(/createRateLimiter/);
+    expect(app).toMatch(/fail-closed|false\)/);
+    const service = readFileSync(join(apiRoot, "services/public-audit-application.ts"), "utf8");
+    expect(service).toMatch(/createRateLimiter/);
+    expect(service).toMatch(/RATE_LIMIT_UNAVAILABLE|QUEUE_UNAVAILABLE/);
+    expect(service).toMatch(/PUBLIC_URL_QUERY_NOT_ALLOWED|assertPublicAuditUrlPolicy/);
+  });
 });

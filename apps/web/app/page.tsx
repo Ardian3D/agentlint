@@ -44,7 +44,8 @@ export default function HomePage() {
             Start a free preview audit
           </h2>
           <p className="mt-2 text-sm leading-6 text-[var(--al-color-charcoal-muted)]">
-            Submit a public URL. Private networks and credentialed URLs are rejected.
+            Submit a public path-only URL. Credentials, query parameters, and private networks are
+            rejected.
           </p>
           <div className="mt-5">
             <AuditForm compact />

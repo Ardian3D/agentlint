@@ -31,4 +31,3 @@ test.describe("landing page", () => {
     await expect(page.locator("form p[role='alert']")).toBeVisible({ timeout: 10_000 });
   });
 });
-

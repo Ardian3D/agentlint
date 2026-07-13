@@ -155,6 +155,44 @@ describe("POST /api/v1/audits", () => {
       .post("/api/v1/audits")
       .send({ targetUrl: "https://user:pass@example.com/" });
     expect([400, 403, 422]).toContain(response.status);
+    expect(JSON.stringify(response.body)).not.toMatch(/user:pass/i);
+  });
+
+  it("accepts path-only public URL", async () => {
+    const response = await request(app)
+      .post("/api/v1/audits")
+      .send({ targetUrl: "https://example.com/path" });
+    expect(response.status).toBe(202);
+    expect(response.body.data.publicHandle).toBeTruthy();
+  });
+
+  it("rejects query string including secrets without echoing raw values", async () => {
+    const secret = "secret-value-must-never-leak";
+    const response = await request(app)
+      .post("/api/v1/audits")
+      .send({ targetUrl: `https://example.com/path?api_key=${secret}` });
+    expect(response.status).toBe(400);
+    expect(response.body.error?.code).toBe("PUBLIC_URL_QUERY_NOT_ALLOWED");
+    const body = JSON.stringify(response.body);
+    expect(body).not.toContain(secret);
+    expect(body).not.toContain("api_key=");
+  });
+
+  it("rejects non-secret query for MVP consistency", async () => {
+    const response = await request(app)
+      .post("/api/v1/audits")
+      .send({ targetUrl: "https://example.com/path?foo=bar" });
+    expect(response.status).toBe(400);
+    expect(response.body.error?.code).toBe("PUBLIC_URL_QUERY_NOT_ALLOWED");
+    expect(JSON.stringify(response.body)).not.toContain("foo=bar");
+  });
+
+  it("rejects fragment URLs", async () => {
+    const response = await request(app)
+      .post("/api/v1/audits")
+      .send({ targetUrl: "https://example.com/path#section" });
+    expect(response.status).toBe(400);
+    expect(response.body.error?.code).toBe("PUBLIC_URL_QUERY_NOT_ALLOWED");
   });
 
   it("rejects fixtureName field", async () => {
@@ -295,12 +333,15 @@ describe("GET /api/v1/audits/:publicHandle and reports", () => {
     });
   }, 30_000);
 
-  it("returns public status by opaque handle", async () => {
+  it("returns public status by opaque handle with security headers", async () => {
     const response = await request(app).get(`/api/v1/audits/${publicHandle}`);
     expect(response.status).toBe(200);
     expect(response.body.data.publicHandle).toBe(publicHandle);
     expect(response.body.data.status).toBe("completed");
     expect(response.headers["x-robots-tag"]).toMatch(/noindex/i);
+    expect(response.headers["cache-control"]).toMatch(/no-store/i);
+    expect(response.headers["referrer-policy"]).toMatch(/no-referrer/i);
+    expect(response.headers["x-content-type-options"]).toMatch(/nosniff/i);
     // data payload must not expose internal audit UUID (meta.requestId may be a UUID)
     expect(JSON.stringify(response.body.data)).not.toMatch(
       /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,
@@ -316,13 +357,47 @@ describe("GET /api/v1/audits/:publicHandle and reports", () => {
     expect(response.body.data.score.grade).toBe("A");
     expect(response.body.data.score.deterministic).toBe(true);
     expect(response.headers["x-robots-tag"]).toMatch(/noindex/i);
+    expect(response.headers["cache-control"]).toMatch(/no-store/i);
+    expect(response.headers["referrer-policy"]).toMatch(/no-referrer/i);
+    expect(response.headers["x-content-type-options"]).toMatch(/nosniff/i);
     const body = JSON.stringify(response.body);
     expect(body).not.toMatch(/password|api[_-]?key|authorization/i);
     expect(body).not.toContain("report_json");
+    expect(body).not.toMatch(/\?[^=]+=/);
   });
 
   it("returns 404 for unknown handle", async () => {
     const response = await request(app).get("/api/v1/reports/this-handle-does-not-exist-xx");
+    expect(response.status).toBe(404);
+  });
+
+  it("returns 404 when internal audit UUID is used as public handle", async () => {
+    const targets = new AuditTargetRepository(db.db);
+    const audits = new AuditRepository(db.db, env.PERSISTENCE_HASH_SECRET);
+    const { target } = await targets.createOrGet({
+      normalizedUrl: "https://example.com/uuid-as-handle",
+      hostname: "example.com",
+    });
+    const audit = await audits.create({
+      targetId: target.id,
+      source: "web",
+      auditMode: "passive_public",
+      requestFingerprint: hashRequestFingerprint(`uuid-handle-${Date.now()}`),
+      inputSnapshot: {
+        targetUrl: "https://example.com/uuid-as-handle",
+        requestMethod: "GET",
+        auditMode: "passive_public",
+        source: "web",
+      },
+    });
+    const byUuid = await request(app).get(`/api/v1/reports/${audit.id}`);
+    expect(byUuid.status).toBe(404);
+    const byHandle = await request(app).get(`/api/v1/audits/${audit.id}`);
+    expect(byHandle.status).toBe(404);
+  });
+
+  it("wrong opaque handle cannot access report", async () => {
+    const response = await request(app).get("/api/v1/reports/wrongHandleNotTheRealOneXX");
     expect(response.status).toBe(404);
   });
 
@@ -406,5 +481,220 @@ describe("GET /api/v1/audits/:publicHandle and reports", () => {
 
     const response = await request(app).get(`/api/v1/reports/${audit.publicHandle}`);
     expect(response.status).toBe(404);
+  });
+});
+
+describe("rate limit fail-closed create / fail-open read", () => {
+  it("Redis unavailable on POST → 503 and no new audit when create limiter fails closed", async () => {
+    const failingRedis = {
+      client: {
+        incr: async () => {
+          throw new Error("ECONNREFUSED");
+        },
+        expire: async () => 1,
+        ttl: async () => 60,
+      },
+    };
+
+    const { RateLimiter } = await import("./services/rate-limit.js");
+    const createLimiter = new RateLimiter(
+      failingRedis as never,
+      env.PERSISTENCE_HASH_SECRET,
+      logger,
+      false,
+    );
+    const readLimiter = new RateLimiter(
+      failingRedis as never,
+      env.PERSISTENCE_HASH_SECRET,
+      logger,
+      true,
+    );
+
+    const { PublicAuditApplicationService } =
+      await import("./services/public-audit-application.js");
+    const service = new PublicAuditApplicationService({
+      db,
+      hashSecret: env.PERSISTENCE_HASH_SECRET,
+      logger,
+      rateLimiter: readLimiter,
+      createRateLimiter: createLimiter,
+      jobQueue: stubQueue,
+      trustProxy: false,
+      webBaseUrl: env.WEB_BASE_URL,
+      rateLimits: testRateLimits,
+    });
+
+    const before = await new AuditRepository(db.db, env.PERSISTENCE_HASH_SECRET).countByStatus(
+      "pending",
+    );
+
+    await expect(
+      service.createAudit({
+        body: { targetUrl: "https://example.com/redis-down-create" },
+        requestId: "test-rl-down",
+        req: { headers: {}, ip: "127.0.0.1" },
+      }),
+    ).rejects.toMatchObject({ statusCode: 503, code: "RATE_LIMIT_UNAVAILABLE" });
+
+    const after = await new AuditRepository(db.db, env.PERSISTENCE_HASH_SECRET).countByStatus(
+      "pending",
+    );
+    expect(after).toBe(before);
+  });
+
+  it("Redis unavailable on GET status still serves when fail-open", async () => {
+    const failingRedis = {
+      client: {
+        incr: async () => {
+          throw new Error("ECONNREFUSED");
+        },
+      },
+    };
+    const { RateLimiter } = await import("./services/rate-limit.js");
+    const createLimiter = new RateLimiter(
+      failingRedis as never,
+      env.PERSISTENCE_HASH_SECRET,
+      logger,
+      false,
+    );
+    const readLimiter = new RateLimiter(
+      failingRedis as never,
+      env.PERSISTENCE_HASH_SECRET,
+      logger,
+      true,
+    );
+    const { PublicAuditApplicationService } =
+      await import("./services/public-audit-application.js");
+    const service = new PublicAuditApplicationService({
+      db,
+      hashSecret: env.PERSISTENCE_HASH_SECRET,
+      logger,
+      rateLimiter: readLimiter,
+      createRateLimiter: createLimiter,
+      jobQueue: stubQueue,
+      trustProxy: false,
+      webBaseUrl: env.WEB_BASE_URL,
+      rateLimits: testRateLimits,
+    });
+
+    // Seed a completed audit
+    const targets = new AuditTargetRepository(db.db);
+    const audits = new AuditRepository(db.db, env.PERSISTENCE_HASH_SECRET);
+    const { target } = await targets.createOrGet({
+      normalizedUrl: "https://example.com/rl-read-open",
+      hostname: "example.com",
+    });
+    const audit = await audits.create({
+      targetId: target.id,
+      source: "web",
+      auditMode: "passive_public",
+      requestFingerprint: hashRequestFingerprint(`rl-read-${Date.now()}`),
+      inputSnapshot: {
+        targetUrl: "https://example.com/rl-read-open",
+        requestMethod: "GET",
+        auditMode: "passive_public",
+        source: "web",
+      },
+    });
+
+    const status = await service.getStatus(audit.publicHandle, {
+      headers: {},
+      ip: "127.0.0.1",
+    });
+    expect(status.publicHandle).toBe(audit.publicHandle);
+  });
+
+  it("ignores arbitrary X-Forwarded-For when TRUST_PROXY=false", async () => {
+    const { resolveClientIp } = await import("./services/rate-limit.js");
+    const ip = resolveClientIp(
+      {
+        ip: "10.0.0.9",
+        headers: { "x-forwarded-for": "1.2.3.4" },
+      },
+      { trustProxy: false },
+    );
+    expect(ip).toBe("10.0.0.9");
+  });
+});
+
+describe("enqueue failure consistency", () => {
+  it("returns 503 and does not leave silent permanent pending without job", async () => {
+    const failingQueue = {
+      enqueue: async () => {
+        throw new Error("REDIS_DOWN");
+      },
+      writeOutbox: async () => {
+        throw new Error("OUTBOX_DOWN");
+      },
+      start: () => undefined,
+      stop: async () => undefined,
+    } as unknown as AuditJobQueue;
+
+    const { RateLimiter } = await import("./services/rate-limit.js");
+    const okRedis = {
+      client: {
+        store: new Map<string, number>(),
+        async incr(key: string) {
+          const n = (this.store.get(key) ?? 0) + 1;
+          this.store.set(key, n);
+          return n;
+        },
+        async expire() {
+          return 1;
+        },
+        async ttl() {
+          return 3600;
+        },
+      },
+    };
+    const createLimiter = new RateLimiter(
+      okRedis as never,
+      env.PERSISTENCE_HASH_SECRET,
+      logger,
+      false,
+    );
+    const readLimiter = new RateLimiter(
+      okRedis as never,
+      env.PERSISTENCE_HASH_SECRET,
+      logger,
+      true,
+    );
+
+    const { PublicAuditApplicationService } =
+      await import("./services/public-audit-application.js");
+    const service = new PublicAuditApplicationService({
+      db,
+      hashSecret: env.PERSISTENCE_HASH_SECRET,
+      logger,
+      rateLimiter: readLimiter,
+      createRateLimiter: createLimiter,
+      jobQueue: failingQueue,
+      trustProxy: false,
+      webBaseUrl: env.WEB_BASE_URL,
+      rateLimits: testRateLimits,
+    });
+
+    const key = `enqueue-fail-${Date.now()}`;
+    await expect(
+      service.createAudit({
+        body: { targetUrl: "https://example.com/enqueue-fail-path" },
+        idempotencyKey: key,
+        requestId: "req-enqueue-fail",
+        req: { headers: {}, ip: "127.0.0.1" },
+      }),
+    ).rejects.toMatchObject({ statusCode: 503, code: "QUEUE_UNAVAILABLE" });
+
+    // Same idempotency key must not create another audit (reuses rejected/terminal row).
+    const second = await service.createAudit({
+      body: { targetUrl: "https://example.com/enqueue-fail-path" },
+      idempotencyKey: key,
+      requestId: "req-enqueue-fail-2",
+      req: { headers: {}, ip: "127.0.0.1" },
+    });
+    expect(second.statusCode).toBe(200);
+    expect(second.body.data.created).toBe(false);
+    expect(["failed", "rejected", "timed_out", "completed"]).toContain(
+      second.body.data.auditStatus,
+    );
   });
 });

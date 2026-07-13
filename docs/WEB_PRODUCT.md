@@ -37,20 +37,30 @@ API never accepts fixtures, report snapshots, or AI output from callers.
 
 Form fields:
 
-- Required public URL
+- Required public URL (path only)
 - Optional service name / description
 - Consent that the target is public and authorized
 
-Client validation is UX-only (scheme, credentials, length).
-Server validation is the security authority (parse + target safety + rate limits).
+**Public URL policy (Phase 6 MVP, fail-closed):**
+
+- Reject embedded username/password
+- Reject non-empty query string (including non-secret params)
+- Reject fragments
+- Path is allowed
+
+Client validation is UX-only (scheme, credentials, query, fragment, length).
+Server Zod/application validation is the security authority (`PUBLIC_URL_QUERY_NOT_ALLOWED` and related safe codes). Errors never echo raw URL or query values.
 
 ## 4. Execution model
 
 1. `POST /api/v1/audits` validates body and creates a **pending** audit via `prepare()`.
-2. Returns **202** with opaque `publicHandle` (or **200** for completed idempotent replay).
-3. Redis list queue carries a bounded job payload (audit id + request URL for sampling).
-4. Worker runs `executePrepared()` without holding a DB transaction across network I/O.
-5. On completion, immutable `report_json` is finalized; optional AI enrichment may start afterward.
+2. Returns **202** only after the job is durably accepted by Redis (or **200** for completed idempotent replay).
+3. Redis durable queue payload is **safe identifiers only** (`{ auditId, attempt, … }`) — never request URL, query, body, or free-text fields.
+4. Worker claims with lease (pending→processing), loads audit + target from DB, uses persisted normalized URL (no query), runs `executePrepared()`.
+5. ACK only after terminal audit state is stored. Expired leases reclaim; bounded retries; dead-letter after max attempts.
+6. On completion, immutable `report_json` is finalized; optional AI enrichment may start afterward.
+
+Enqueue failure: safe **503** (`QUEUE_UNAVAILABLE`); outbox recovery or mark failed — no permanent silent pending. Same Idempotency-Key does not create another audit.
 
 Tradeoff: async queue adds a short delay vs fully synchronous MVP, but keeps HTTP bounded and crash-aware with limited retries.
 
@@ -71,9 +81,14 @@ Redis counters with **hashed** subjects (no long-term raw IP keys):
 | Status poll                | 60 / minute  |
 | Report read                | 120 / minute |
 
-**Fail-open:** if Redis errors during a check, the request is allowed and a safe warning is logged (documented abuse residual risk).
+**Split failure policy:**
 
-`TRUST_PROXY` must be explicit; arbitrary `X-Forwarded-For` is ignored when false.
+| Path            | Redis limiter unavailable                                      |
+| --------------- | -------------------------------------------------------------- |
+| Audit create    | **Fail-closed** → HTTP 503 + `Retry-After`; no prepare/enqueue |
+| Status / report | **Fail-open** (documented) — continue serving reads            |
+
+Never expose raw Redis errors. `TRUST_PROXY` must be explicit; arbitrary `X-Forwarded-For` is ignored when false.
 
 ## 7. Security headers
 

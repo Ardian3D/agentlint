@@ -186,6 +186,12 @@ export class AuditOrchestrator {
   /**
    * Execute sampling + scoring for an existing pending audit.
    * Does not hold a DB transaction across network I/O.
+   *
+   * Stale `running` recovery (documented Phase 6 policy):
+   * When `staleRunningMs` is set and the audit has been `running` longer than that
+   * window (based on startedAt/updatedAt), a reclaiming worker may fail the row
+   * to a safe terminal `failed` state with errorCode STALE_RUNNING_RECOVERED so
+   * it is not stuck forever. Active (non-stale) running audits are not re-sampled.
    */
   async executePrepared(params: {
     auditId: string;
@@ -198,6 +204,8 @@ export class AuditOrchestrator {
     expectedContentType?: string;
     serviceName?: string;
     serviceDescription?: string;
+    /** If set, stale running audits older than this may be terminalized safely. */
+    staleRunningMs?: number;
   }): Promise<DeterministicAuditResult> {
     const startedAt = this.now();
     const fixtureMode = this.hooks.fixtureMode === true || Boolean(this.hooks.fixtureSamples);
@@ -212,8 +220,24 @@ export class AuditOrchestrator {
       return this.loadResult(audit.id, params.displayUrl, params.hostname);
     }
 
-    // Another worker already claimed execution
+    // Another worker already claimed execution — do not re-sample unless stale.
     if (audit.status === "running") {
+      if (params.staleRunningMs != null && params.staleRunningMs > 0) {
+        const anchor = audit.startedAt ?? audit.updatedAt ?? audit.createdAt;
+        const ageMs = startedAt.getTime() - new Date(anchor).getTime();
+        if (Number.isFinite(ageMs) && ageMs >= params.staleRunningMs) {
+          // Safe terminal recovery — never re-run sampling on ambiguous partial work.
+          try {
+            await this.audits.markFailed(audit.id, {
+              status: "failed",
+              errorCode: "STALE_RUNNING_RECOVERED",
+            });
+          } catch {
+            // race: another worker finished — load result below
+          }
+          return this.loadResult(audit.id, params.displayUrl, params.hostname);
+        }
+      }
       return this.loadInProgressResult(audit.id, params.displayUrl, params.hostname);
     }
 
@@ -259,7 +283,20 @@ export class AuditOrchestrator {
         }
       }
 
-      await this.audits.markRunning(audit.id);
+      // Atomic claim so two workers cannot both sample the same pending audit.
+      const claimed = await this.audits.tryMarkRunning(audit.id);
+      if (!claimed) {
+        const again = await this.audits.findById(audit.id);
+        if (!again) {
+          throw new DomainError(DomainErrorCode.AUDIT_NOT_FOUND, "Audit not found", {
+            auditId: params.auditId,
+          });
+        }
+        if (again.status !== "pending" && again.status !== "running") {
+          return this.loadResult(again.id, params.displayUrl, params.hostname);
+        }
+        return this.loadInProgressResult(again.id, params.displayUrl, params.hostname);
+      }
 
       if (fixtureMode && this.hooks.fixtureSamples) {
         samples = this.hooks.fixtureSamples;

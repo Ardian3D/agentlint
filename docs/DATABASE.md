@@ -9,6 +9,13 @@
 
 AgentLint persists audit targets, audit attempts, sample run metadata, findings, immutable report snapshots, payment event stubs, AI enrichment metadata, ownership challenges, and usage events.
 
+### Phase 6 queue note (no new migration)
+
+Public audit jobs are stored in **Redis** (pending/processing/outbox/dead lists + lease keys), not PostgreSQL.
+Job payloads contain **safe identifiers only** (`auditId`, attempt, timestamps) — never request URLs or query strings.
+Workers load the sampling URL from `audit_targets.normalized_url` (path-only, no credentials/query).
+Migration `0003_audit_public_handle` remains the latest schema change for public handles.
+
 ```mermaid
 erDiagram
     AUDIT_TARGETS ||--o{ AUDITS : has

@@ -54,9 +54,11 @@ Never includes: internal audit UUID, DB ids, stacks, raw bodies, raw evidence se
 
 ## 6. Redaction
 
+- Public create rejects query strings and fragments entirely (MVP fail-closed)
 - Display URLs strip credentials and sensitive query
 - Finding evidence uses stored redacted values only
 - Public findings omit `penalty`
+- Queue jobs never store request URLs or query values
 
 ## 7. Caching
 
@@ -92,10 +94,12 @@ Copy-to-clipboard only; no social auto-posting.
 ## 11. Test matrix (summary)
 
 - Valid create → opaque handle
-- Invalid / credentialed / private targets rejected
+- Invalid / credentialed / query / fragment / private targets rejected
+- Raw query values never appear in response, logs, DB, Redis jobs, or reports
 - Fixture and AI injection fields rejected
 - Idempotency reuses same handle
-- Private report denied
+- Private report denied; wrong handle 404; internal UUID as handle 404
 - Unlisted report by correct handle only
+- Status/report: `X-Robots-Tag: noindex, nofollow`, `Cache-Control: no-store` / private, `Referrer-Policy`, `X-Content-Type-Options`
 - AI composition does not change score
-- Architecture: no web→database, no public fixture routes, no public AI mutation
+- Architecture: no web→database, no public fixture routes, no public AI mutation, safe queue payload only

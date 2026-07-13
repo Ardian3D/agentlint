@@ -6,7 +6,7 @@
 
 import { z } from "zod";
 import { AuditOrchestrator, parseTargetUrl, TargetSafetyError } from "@agentlint/audit-engine";
-import type { DatabaseClient } from "@agentlint/database";
+import { AuditRepository, type DatabaseClient } from "@agentlint/database";
 import {
   DomainError,
   DomainErrorCode,
@@ -14,7 +14,8 @@ import {
   publicHandleLogPrefix,
 } from "@agentlint/shared";
 import type { Logger } from "../logger.js";
-import type { AuditJobQueue, AuditJobPayload } from "./audit-job-queue.js";
+import type { AuditJobQueue } from "./audit-job-queue.js";
+import type { AuditJobPayload } from "./audit-job-payload.js";
 import {
   DEFAULT_RATE_LIMITS,
   RateLimiter,
@@ -25,6 +26,7 @@ import {
 import { PublicAuditStatusService } from "./public-audit-status.js";
 import { PublicReportReadService } from "./public-report-read-model.js";
 import { HttpError } from "../middleware/error-handler.js";
+import { assertPublicAuditUrlPolicy } from "./public-url-policy.js";
 
 /** Strict public request body — unknown keys rejected. */
 export const createPublicAuditBodySchema = z
@@ -43,6 +45,8 @@ export type PublicAuditApplicationDeps = {
   hashSecret: string;
   logger: Logger;
   rateLimiter: RateLimiter;
+  /** Fail-closed limiter for audit create only. */
+  createRateLimiter: RateLimiter;
   jobQueue: AuditJobQueue;
   trustProxy: boolean;
   webBaseUrl: string;
@@ -90,6 +94,8 @@ const FORBIDDEN_BODY_KEYS = [
   "findings",
 ] as const;
 
+const RATE_LIMIT_UNAVAILABLE_RETRY_SECONDS = 30;
+
 export class PublicAuditApplicationService {
   private readonly statusService: PublicAuditStatusService;
   private readonly reportService: PublicReportReadService;
@@ -130,16 +136,21 @@ export class PublicAuditApplicationService {
 
     const body = parsed.data;
 
-    // Client-side style validation still enforced server-side as security authority
+    // Phase 6 MVP: fail-closed public URL query / credential / fragment policy (server authority).
+    // Never echo raw URL or query into errors.
+    const urlPolicy = assertPublicAuditUrlPolicy(body.targetUrl);
+    if (!urlPolicy.ok) {
+      throw new HttpError(400, urlPolicy.code, urlPolicy.message);
+    }
+
+    // Structural + target-guard parse (ports, scheme, IP literals) — still no raw query in logs.
     let hostname: string;
     try {
-      const parsedUrl = parseTargetUrl(body.targetUrl, {
+      const parsedUrl = parseTargetUrl(urlPolicy.sanitizedUrl, {
         allowedPorts: [80, 443],
         allowIpLiterals: false,
       });
       hostname = parsedUrl.hostnameAscii;
-      // Validate structural URL only — display URL comes from orchestrator prepare()
-      void stripSensitiveUrl(parsedUrl.normalizedHref);
     } catch (error) {
       if (error instanceof HttpError) throw error;
       if (error instanceof TargetSafetyError) {
@@ -149,16 +160,27 @@ export class PublicAuditApplicationService {
     }
 
     const clientIp = resolveClientIp(ctx.req, { trustProxy: this.deps.trustProxy });
-    const ipLimit = await this.deps.rateLimiter.check(this.rateLimits.auditCreatePerIp, clientIp);
+
+    // Fail-closed create rate limits — do not prepare/enqueue/call target when Redis is down.
+    const ipLimit = await this.deps.createRateLimiter.check(
+      this.rateLimits.auditCreatePerIp,
+      clientIp,
+    );
     if (!ipLimit.allowed) {
+      if (ipLimit.unavailable) {
+        throw rateLimitUnavailableError(ipLimit);
+      }
       throw rateLimitError(ipLimit);
     }
 
-    const targetLimit = await this.deps.rateLimiter.check(
+    const targetLimit = await this.deps.createRateLimiter.check(
       this.rateLimits.auditCreatePerTarget,
       hostname.toLowerCase(),
     );
     if (!targetLimit.allowed) {
+      if (targetLimit.unavailable) {
+        throw rateLimitUnavailableError(targetLimit);
+      }
       throw rateLimitError(targetLimit);
     }
 
@@ -170,7 +192,8 @@ export class PublicAuditApplicationService {
     let prepared;
     try {
       prepared = await orchestrator.prepare({
-        targetUrl: body.targetUrl,
+        // Use sanitized URL (no query/fragment) so nothing secret-bearing is persisted.
+        targetUrl: urlPolicy.sanitizedUrl,
         source: "web",
         mode: "passive_public",
         idempotencyKey: ctx.idempotencyKey,
@@ -191,7 +214,6 @@ export class PublicAuditApplicationService {
       if (error instanceof z.ZodError) {
         throw new HttpError(400, "INVALID_REQUEST", "Invalid audit request.");
       }
-      // parseTargetUrl / schema
       if (error instanceof Error && /fixtureName/i.test(error.message)) {
         throw new HttpError(400, "INVALID_REQUEST", "fixtureName is not allowed.");
       }
@@ -237,23 +259,56 @@ export class PublicAuditApplicationService {
       };
     }
 
-    // Enqueue execution for new or still-pending audits
+    // Enqueue execution for new or still-pending audits — durable acceptance required for 202.
     if (prepared.created || prepared.status === "pending") {
       const job: AuditJobPayload = {
-        schemaVersion: "audit-job-v1",
+        schemaVersion: "audit-job-v2",
         auditId: prepared.auditId,
-        publicHandle: prepared.publicHandle,
-        requestUrl: prepared.requestUrl,
-        displayUrl: prepared.displayUrl,
-        hostname: prepared.hostname,
-        source: "web",
-        requestId: ctx.requestId,
-        serviceName: body.serviceName,
-        serviceDescription: body.serviceDescription,
-        enqueuedAt: new Date().toISOString(),
         attempt: 0,
+        enqueuedAt: new Date().toISOString(),
+        requestId: ctx.requestId,
       };
-      await this.deps.jobQueue.enqueue(job);
+
+      try {
+        await this.deps.jobQueue.enqueue(job);
+      } catch {
+        // DB prepare succeeded but enqueue failed: recover via outbox or mark failed.
+        // Never return 202 without durable job acceptance. Never leave permanent silent pending.
+        this.deps.logger.warn(
+          {
+            requestId: ctx.requestId,
+            handlePrefix: publicHandleLogPrefix(prepared.publicHandle),
+          },
+          "Audit enqueue failed; attempting outbox recovery",
+        );
+
+        let outboxOk = false;
+        try {
+          await this.deps.jobQueue.writeOutbox(job);
+          outboxOk = true;
+        } catch {
+          // Outbox also failed — mark audit failed so it is not permanent pending.
+          await markPreparedAuditFailed(
+            this.deps.db,
+            this.deps.hashSecret,
+            prepared.auditId,
+            "QUEUE_UNAVAILABLE",
+          );
+        }
+
+        // Client receives safe 503 either way (outbox recovery will drain later if written).
+        // Same Idempotency-Key reuses the same audit and does not create another row.
+        void outboxOk;
+        const err = new HttpError(
+          503,
+          "QUEUE_UNAVAILABLE",
+          "Audit queue temporarily unavailable. Please retry shortly.",
+          { retryAfterSeconds: RATE_LIMIT_UNAVAILABLE_RETRY_SECONDS },
+        );
+        (err as HttpError & { retryAfterSeconds?: number }).retryAfterSeconds =
+          RATE_LIMIT_UNAVAILABLE_RETRY_SECONDS;
+        throw err;
+      }
     }
 
     return {
@@ -276,6 +331,7 @@ export class PublicAuditApplicationService {
 
   async getStatus(publicHandle: string, req: CreateAuditRequestContext["req"]) {
     const clientIp = resolveClientIp(req, { trustProxy: this.deps.trustProxy });
+    // Fail-open reads (documented): allow status when Redis limiter errors.
     const limit = await this.deps.rateLimiter.check(this.rateLimits.statusPoll, clientIp);
     if (!limit.allowed) throw rateLimitError(limit);
 
@@ -291,6 +347,7 @@ export class PublicAuditApplicationService {
 
   async getReport(publicHandle: string, req: CreateAuditRequestContext["req"]) {
     const clientIp = resolveClientIp(req, { trustProxy: this.deps.trustProxy });
+    // Fail-open reads (documented).
     const limit = await this.deps.rateLimiter.check(this.rateLimits.reportRead, clientIp);
     if (!limit.allowed) throw rateLimitError(limit);
 
@@ -305,17 +362,31 @@ export class PublicAuditApplicationService {
   }
 }
 
-function stripSensitiveUrl(href: string): string {
+async function markPreparedAuditFailed(
+  db: DatabaseClient,
+  hashSecret: string,
+  auditId: string,
+  errorCode: string,
+): Promise<void> {
   try {
-    const u = new URL(href);
-    u.username = "";
-    u.password = "";
-    // Drop query for privacy (may contain tokens)
-    u.search = "";
-    u.hash = "";
-    return u.toString();
+    const audits = new AuditRepository(db.db, hashSecret);
+    const audit = await audits.findById(auditId);
+    if (!audit) return;
+    if (
+      audit.status === "completed" ||
+      audit.status === "failed" ||
+      audit.status === "rejected" ||
+      audit.status === "timed_out"
+    ) {
+      return;
+    }
+    if (audit.status === "pending") {
+      await audits.markFailed(auditId, { status: "rejected", errorCode });
+      return;
+    }
+    await audits.markFailed(auditId, { status: "failed", errorCode });
   } catch {
-    return href;
+    // best effort
   }
 }
 
@@ -335,7 +406,7 @@ function mapTargetSafetyHttp(error: TargetSafetyError): HttpError {
   if (code === "TARGET_CREDENTIALS_NOT_ALLOWED") {
     return new HttpError(
       400,
-      "INVALID_TARGET_URL",
+      "PUBLIC_URL_CREDENTIALS_NOT_ALLOWED",
       "URLs with embedded credentials are not allowed.",
     );
   }
@@ -355,5 +426,17 @@ function rateLimitError(result: RateLimitResult): HttpError {
     retryAfterSeconds: result.retryAfterSeconds,
   });
   (err as HttpError & { retryAfterSeconds?: number }).retryAfterSeconds = result.retryAfterSeconds;
+  return err;
+}
+
+function rateLimitUnavailableError(result: RateLimitResult): HttpError {
+  const retry = result.retryAfterSeconds || RATE_LIMIT_UNAVAILABLE_RETRY_SECONDS;
+  const err = new HttpError(
+    503,
+    "RATE_LIMIT_UNAVAILABLE",
+    "Rate limiting temporarily unavailable. Please retry shortly.",
+    { retryAfterSeconds: retry },
+  );
+  (err as HttpError & { retryAfterSeconds?: number }).retryAfterSeconds = retry;
   return err;
 }

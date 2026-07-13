@@ -93,7 +93,10 @@ export function createApp(options: CreateAppOptions): AppWithServices {
     next();
   });
 
+  // Status/report reads: fail-open when Redis limiter errors (documented).
   const rateLimiter = new RateLimiter(redis, env.PERSISTENCE_HASH_SECRET, logger, true);
+  // Audit create: fail-closed when Redis limiter is unavailable.
+  const createRateLimiter = new RateLimiter(redis, env.PERSISTENCE_HASH_SECRET, logger, false);
   const rateLimits = options.rateLimits ?? DEFAULT_RATE_LIMITS;
   const jobQueue =
     options.jobQueue ??
@@ -103,6 +106,8 @@ export function createApp(options: CreateAppOptions): AppWithServices {
       hashSecret: env.PERSISTENCE_HASH_SECRET,
       logger,
       aiEnabled,
+      maxAttempts: Number(process.env.AUDIT_QUEUE_MAX_ATTEMPTS ?? 3) || 3,
+      leaseMs: Number(process.env.AUDIT_QUEUE_LEASE_MS ?? 120_000) || 120_000,
     });
 
   if (startWorker && !options.jobQueue) {
@@ -114,6 +119,7 @@ export function createApp(options: CreateAppOptions): AppWithServices {
     hashSecret: env.PERSISTENCE_HASH_SECRET,
     logger,
     rateLimiter,
+    createRateLimiter,
     jobQueue,
     trustProxy,
     webBaseUrl: env.WEB_BASE_URL,

@@ -1,6 +1,6 @@
 /**
  * Client-side URL validation for UX only.
- * Server remains the security authority (DNS, private networks, etc.).
+ * Server remains the security authority (DNS, private networks, query policy, etc.).
  */
 
 export type ClientUrlValidation =
@@ -45,6 +45,24 @@ export function validateTargetUrlClient(input: string): ClientUrlValidation {
       ok: false,
       code: "CREDENTIALS",
       message: "Remove embedded credentials from the URL before submitting.",
+    };
+  }
+
+  // Phase 6 MVP: public audit URLs must not include query parameters or fragments.
+  if (url.search || trimmed.includes("?")) {
+    return {
+      ok: false,
+      code: "QUERY_NOT_ALLOWED",
+      message:
+        "Remove query parameters from the URL (everything after ?). Public audits only accept path-only URLs.",
+    };
+  }
+
+  if (url.hash || trimmed.includes("#")) {
+    return {
+      ok: false,
+      code: "FRAGMENT_NOT_ALLOWED",
+      message: "Remove the fragment (everything after #) from the URL before submitting.",
     };
   }
 

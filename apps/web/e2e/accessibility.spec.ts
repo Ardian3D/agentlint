@@ -19,4 +19,3 @@ test.describe("accessibility baseline", () => {
     await expect(formError).toContainText(/public HTTP or HTTPS URL|authorized/i);
   });
 });
-

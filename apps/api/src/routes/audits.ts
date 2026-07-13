@@ -33,7 +33,7 @@ export function createAuditsRouter(service: PublicAuditApplicationService): Rout
 
       res.status(result.statusCode).json(result.body);
     } catch (error) {
-      if (error instanceof HttpError && error.statusCode === 429) {
+      if (error instanceof HttpError && (error.statusCode === 429 || error.statusCode === 503)) {
         const retry = (error as HttpError & { retryAfterSeconds?: number }).retryAfterSeconds;
         if (retry && retry > 0) {
           res.setHeader("Retry-After", String(retry));
@@ -53,9 +53,11 @@ export function createAuditsRouter(service: PublicAuditApplicationService): Rout
       });
       res.setHeader("Cache-Control", "no-store");
       res.setHeader("X-Robots-Tag", "noindex, nofollow");
+      res.setHeader("Referrer-Policy", "no-referrer");
+      res.setHeader("X-Content-Type-Options", "nosniff");
       res.status(200).json({ data: status, meta: { requestId: (req as RequestWithId).requestId } });
     } catch (error) {
-      if (error instanceof HttpError && error.statusCode === 429) {
+      if (error instanceof HttpError && (error.statusCode === 429 || error.statusCode === 503)) {
         const retry = (error as HttpError & { retryAfterSeconds?: number }).retryAfterSeconds;
         if (retry && retry > 0) {
           res.setHeader("Retry-After", String(retry));

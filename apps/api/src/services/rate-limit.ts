@@ -1,6 +1,9 @@
 /**
  * Redis-backed rate limiting with hashed keys (no long-term raw IP storage).
- * Fail-open is documented: if Redis is unavailable, requests are allowed but logged.
+ *
+ * Split failure policy (Phase 6 closure):
+ * - Audit creation: fail-closed when Redis is unavailable (HTTP 503).
+ * - Status/report reads: may fail-open when documented (default true for read limiter).
  */
 
 import { createHash } from "node:crypto";
@@ -23,6 +26,8 @@ export type RateLimitResult = {
   resetSeconds: number;
   /** Seconds until retry when blocked. */
   retryAfterSeconds: number;
+  /** True when Redis was unavailable during the check. */
+  unavailable?: boolean;
 };
 
 export type RateLimitConstants = {
@@ -66,6 +71,10 @@ export class RateLimiter {
     private readonly redis: RedisClient,
     private readonly hashSecret: string,
     private readonly logger: Logger,
+    /**
+     * When true, Redis errors allow the request (fail-open).
+     * When false, Redis errors deny the request (fail-closed) with unavailable=true.
+     */
     private readonly failOpen = true,
   ) {}
 
@@ -88,8 +97,10 @@ export class RateLimiter {
         remaining: Math.max(0, config.limit - count),
         resetSeconds,
         retryAfterSeconds: allowed ? 0 : resetSeconds,
+        unavailable: false,
       };
     } catch (error) {
+      // Safe structured warning only — never include Redis connection strings or raw subjects.
       this.logger.warn(
         { err: error instanceof Error ? error.name : "redis_error", namespace: config.namespace },
         "Rate limit check failed",
@@ -101,6 +112,7 @@ export class RateLimiter {
           remaining: config.limit,
           resetSeconds: config.windowSeconds,
           retryAfterSeconds: 0,
+          unavailable: true,
         };
       }
       return {
@@ -108,7 +120,8 @@ export class RateLimiter {
         limit: config.limit,
         remaining: 0,
         resetSeconds: config.windowSeconds,
-        retryAfterSeconds: config.windowSeconds,
+        retryAfterSeconds: Math.min(config.windowSeconds, 30),
+        unavailable: true,
       };
     }
   }

@@ -19,8 +19,9 @@ export default function AuditPage() {
       <section className="mt-12 space-y-4">
         <h1 className="text-3xl font-semibold tracking-tight">Run a readiness audit</h1>
         <p className="text-base leading-7 text-[var(--al-color-charcoal-muted)]">
-          Provide a public HTTP or HTTPS endpoint. AgentLint validates the target server-side, runs
-          bounded passive checks, and returns a shareable unlisted report.
+          Provide a public HTTP or HTTPS path-only endpoint (no credentials, query strings, or
+          fragments). AgentLint validates the target server-side, runs bounded passive checks, and
+          returns a shareable unlisted report.
         </p>
         <AuditForm />
       </section>

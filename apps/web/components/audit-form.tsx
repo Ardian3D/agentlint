@@ -121,9 +121,13 @@ export function AuditForm({ compact = false }: { compact?: boolean }) {
           onChange={(e) => setTargetUrl(e.target.value)}
           placeholder="https://api.example.com/agent"
           aria-invalid={Boolean(error)}
-          aria-describedby={error ? errorId : undefined}
+          aria-describedby={error ? `${urlId}-hint ${errorId}` : `${urlId}-hint`}
           className="w-full rounded-[12px] border border-[var(--al-color-border)] bg-white px-4 py-3 text-sm text-[var(--al-color-charcoal)] outline-none transition focus:border-[var(--al-color-lime-strong)] focus:ring-2 focus:ring-[rgba(184,255,44,0.35)] disabled:opacity-60"
         />
+        <p id={`${urlId}-hint`} className="text-xs leading-5 text-[var(--al-color-charcoal-muted)]">
+          Use a public HTTP(S) path only. Do not include credentials, query parameters (?…), or
+          fragments (#…).
+        </p>
       </div>
 
       {!compact && (

@@ -197,6 +197,28 @@ export class AuditRepository {
     });
   }
 
+  /**
+   * Atomic claim: only one concurrent caller wins pending → running.
+   * Returns null when the row is missing, not pending, or lost the race.
+   */
+  async tryMarkRunning(auditId: string): Promise<AuditDomain | null> {
+    try {
+      const updated = await this.db
+        .update(audits)
+        .set({
+          status: "running",
+          startedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(and(eq(audits.id, auditId), eq(audits.status, "pending")))
+        .returning();
+      const row = updated[0];
+      return row ? mapAuditRow(row) : null;
+    } catch (error) {
+      throw mapDatabaseError(error);
+    }
+  }
+
   async markCompleted(auditId: string, input: CompleteAuditInput): Promise<AuditDomain> {
     const scoreBreakdown = scoreBreakdownSchema.parse(input.scoreBreakdown);
     const limitations = auditLimitationsSchema.parse(input.limitations ?? []);

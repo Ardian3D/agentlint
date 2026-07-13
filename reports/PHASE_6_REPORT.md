@@ -7,7 +7,7 @@
 | **Status**                       | **Completed (automated validation green)** — product-owner manual web review **pending** |
 | **Date**                         | 2026-07-13                                                                               |
 | **Starting SHA**                 | `208ab8c22fa1c38ba48377aaa7fddebc9f36f9cd` (`docs: accept phase 5 manual ai review`)     |
-| **Ending SHA**                   | `ce685f259393b26a5e6016efd43340541159e2eb` (feature); docs SHA `079d115`                  |
+| **Ending SHA**                   | `ce685f259393b26a5e6016efd43340541159e2eb` (feature); docs SHA `079d115`                 |
 | **Public API version**           | `/api/v1` (`POST/GET /api/v1/audits`, `GET /api/v1/reports/:publicHandle`)               |
 | **Public report schema version** | `public-report-v1`                                                                       |
 | **Public status schema version** | `public-audit-status-v1`                                                                 |
@@ -338,10 +338,11 @@ Updated to **v1.7**:
 
 ## 33. Known Issues
 
-1. Rate-limit fail-open when Redis is unavailable during the limit check (documented residual abuse risk).
+1. Status/report rate-limit checks remain fail-open when Redis is unavailable (documented). Audit **create** is fail-closed (503).
 2. Integration tests require migrated isolated DBs (`agentlint_test`, `agentlint_api_test`, `agentlint_ai_test`).
 3. Playwright may show Next.js `allowedDevOrigins` HMR warnings for `127.0.0.1` (mitigated in `next.config.ts`; does not fail tests).
 4. Product-owner manual web review still pending.
+5. Orphan pending audits after full Redis data loss without outbox rely on client Idempotency-Key retry + create path; recovery loop drains outbox/processing leases, not a full DB scan of all pending rows.
 
 ## 34. Deviations from PRD
 
@@ -364,3 +365,145 @@ Updated to **v1.7**:
 **Do not start Phase 7 until product-owner manual web review is accepted.**
 
 After acceptance: Phase 7 payment readiness (x402) per PRD — not started in this phase.
+
+---
+
+## 38. Phase 6 Final Queue and Abuse-Control Closure
+
+| Field                | Value                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------ |
+| **Status**           | Automated validation green — product-owner manual review **pending**                                         |
+| **Date**             | 2026-07-13                                                                                                   |
+| **Commit message**   | `fix: close phase 6 queue and abuse-control gaps`                                                            |
+| **Final commit SHA** | See local `master` tip with message `fix: close phase 6 queue and abuse-control gaps` (`git rev-parse HEAD`) |
+| **Scope**            | Security + durable queue only — **no** Phase 7 / x402 / wallet / chain                                       |
+
+### 38.1 Public URL query rejection
+
+Fail-closed MVP policy (server authority):
+
+- Reject username/password
+- Reject non-empty query string (including non-secret params)
+- Reject fragments
+- Path allowed
+
+Safe error code: `PUBLIC_URL_QUERY_NOT_ALLOWED` (credentials: `PUBLIC_URL_CREDENTIALS_NOT_ALLOWED`).  
+Raw URL/query never included in errors, logs, DB targets, Redis jobs, or public DTOs.  
+Client validation updated for UX; landing/form copy explains path-only public URLs.
+
+### 38.2 Safe queue payload
+
+Production job schema `audit-job-v2`:
+
+```json
+{
+  "schemaVersion": "audit-job-v2",
+  "auditId": "<uuid>",
+  "attempt": 0,
+  "enqueuedAt": "<iso>",
+  "requestId": "..."
+}
+```
+
+Worker loads audit + `audit_targets.normalized_url` (no query), validates state, calls production `AuditOrchestrator.executePrepared()` only. No fixture/custom executor/private flags.
+
+Architecture tests reject URL/body/query fields on the payload schema. Serialized Redis jobs assert absence of `http(s)://`, query strings, credentials, and service description text.
+
+### 38.3 Claim / ACK / lease / recovery model
+
+Pattern **B**: atomic pending → processing list with visibility lease.
+
+| Capability                   | Implementation                                                 |
+| ---------------------------- | -------------------------------------------------------------- |
+| Atomic claim                 | `BLMOVE` / `BRPOPLPUSH` pending → processing                   |
+| Ownership / claim token      | Random token + Redis lease key                                 |
+| Visibility lease             | Fixed `AUDIT_QUEUE_LEASE_MS` (default 120s); not unbounded     |
+| ACK                          | Only after terminal audit state observed                       |
+| Expired reclaim              | Recovery loop requeues or dead-letters                         |
+| Bounded retries              | `AUDIT_QUEUE_MAX_ATTEMPTS` (default 3)                         |
+| Dead-letter                  | `agentlint:audit:jobs:dead` + terminal `QUEUE_RETRY_EXHAUSTED` |
+| Duplicate claim safety       | DB `tryMarkRunning` + status idempotency                       |
+| Graceful shutdown            | Worker stop requeues claimed job                               |
+| No DB txn across target HTTP | Unchanged orchestrator contract                                |
+| Stale `running` recovery     | `STALE_RUNNING_RECOVERED` terminal when past lease window      |
+
+### 38.4 Enqueue failure policy
+
+- Prepare succeeds but enqueue fails → outbox write attempt; HTTP **503** `QUEUE_UNAVAILABLE` + `Retry-After`
+- Outbox + enqueue both fail → mark audit rejected/failed (no permanent silent pending)
+- Same Idempotency-Key reuses the same audit row (no second create)
+- Outbox drain recovery enqueues unprocessed prepared work with dedup
+- Completed audits are never deleted
+
+### 38.5 Rate-limit fail-closed creation
+
+| Path            | Redis limiter down                                                        |
+| --------------- | ------------------------------------------------------------------------- |
+| `POST /audits`  | Fail-closed → **503** `RATE_LIMIT_UNAVAILABLE`; no prepare/enqueue/target |
+| Status / report | Fail-open (documented); keep no-store/noindex                             |
+
+No Redis error strings exposed. Arbitrary `X-Forwarded-For` ignored when `TRUST_PROXY=false`.
+
+### 38.6 Header / access tests
+
+Verified/added:
+
+- Unknown handle → 404
+- Private report → 404
+- Wrong opaque handle → 404
+- Internal audit UUID as handle → 404
+- Unlisted status/report: `X-Robots-Tag: noindex, nofollow`, `Cache-Control: no-store` / private, `Referrer-Policy`, `X-Content-Type-Options`
+- Public DTO: no internal IDs, no raw query
+- Share links use opaque public handle only
+
+### 38.7 Exact command results (closure run)
+
+| Command                   | Exit Code | Result                          |
+| ------------------------- | --------- | ------------------------------- |
+| `docker compose up -d`    | 0         | postgres + redis healthy        |
+| `docker compose ps`       | 0         | both Up (healthy)               |
+| `pnpm db:migrate`         | 0         | complete (4 SQL files present)  |
+| `pnpm lint`               | 0         | Pass                            |
+| `pnpm typecheck`          | 0         | Pass                            |
+| `pnpm test`               | 0         | Pass                            |
+| `pnpm test:unit`          | 0         | Pass                            |
+| `pnpm test:integration`   | 0         | Pass                            |
+| `pnpm test:security`      | 0         | Pass (87)                       |
+| `pnpm test:architecture`  | 0         | Pass (engine 9 + AI 7 + api 10) |
+| `pnpm test:engine`        | 0         | Pass (30 + 7 skipped)           |
+| `pnpm test:ai`            | 0         | Pass (100)                      |
+| `pnpm test:web`           | 0         | Pass (13)                       |
+| `pnpm test:api`           | 0         | Pass (64)                       |
+| `pnpm test:e2e`           | 0         | Pass (5)                        |
+| `pnpm test:accessibility` | 0         | Pass (2)                        |
+| `pnpm test:public-copy`   | 0         | Pass (18 files)                 |
+| `pnpm format:check`       | 0         | Pass                            |
+| `pnpm build`              | 0         | Pass                            |
+| `pnpm audit:fixture`      | 0         | Phase 4 scores locked           |
+| `pnpm ai:fixture`         | 0         | Phase 5 AI fixtures green (16)  |
+| `GET /health`             | 200       | ok (app.integration)            |
+| `GET /ready`              | 200       | ready (app.integration)         |
+| Web home e2e              | 0         | Landing + form keyboard pass    |
+
+### 38.8 Test counts (API package after closure)
+
+| Suite             | Count |
+| ----------------- | ----- |
+| API total         | 64    |
+| API architecture  | 10    |
+| Queue unit        | 8     |
+| Queue integration | 3     |
+| Public audits     | 22    |
+| Web unit          | 13    |
+| AI                | 100   |
+
+### 38.9 Phase 4 / 5 regression
+
+Phase 4 fixture scores remain locked: **99/A, 65/D, 39/F, 69/D, 89/B, 40/F**.  
+Phase 5 AI fixtures remain green; AI does not mutate score/grade/`report_json`.
+
+### 38.10 Manual product-owner review
+
+**Still pending.** Checklist expanded in `docs/internal/PHASE_6_MANUAL_TEST.md` (query rejection, idempotency, headers, worker restart recovery, Redis-down create, share URL without UUID, mobile/keyboard).
+
+**Do not start Phase 7** until product-owner accepts.
