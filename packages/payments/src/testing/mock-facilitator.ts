@@ -19,15 +19,25 @@ export type MockFacilitatorBehavior =
  * In-memory facilitator for automated tests and fixtures.
  * Never contacts the internet.
  */
+export type MockSettleStatusMode = "success" | "failed" | "pending" | "unavailable";
+
 export function createMockFacilitatorTransport(
   behavior: MockFacilitatorBehavior = { mode: "success" },
-): FacilitatorTransport & { calls: { verify: number; settle: number } } {
-  const calls = { verify: 0, settle: 0 };
+  options?: { settleStatusMode?: MockSettleStatusMode },
+): FacilitatorTransport & {
+  calls: { verify: number; settle: number; getSettleStatus: number };
+  setSettleStatusMode: (mode: MockSettleStatusMode) => void;
+} {
+  const calls = { verify: 0, settle: 0, getSettleStatus: 0 };
   let rateLimitRemaining =
     behavior.mode === "rate_limit_then_success" ? (behavior.failCount ?? 1) : 0;
+  let settleStatusMode: MockSettleStatusMode = options?.settleStatusMode ?? "success";
 
   return {
     calls,
+    setSettleStatusMode(mode) {
+      settleStatusMode = mode;
+    },
     async verify(input: { payload: PaymentPayloadV2 }): Promise<FacilitatorVerifyResult> {
       calls.verify += 1;
       if (behavior.mode === "unavailable") {
@@ -79,6 +89,19 @@ export function createMockFacilitatorTransport(
         txHash: `0x${sha256Hex(JSON.stringify(input.payload) + String(calls.settle)).slice(0, 64)}`,
         networkId: "eip155:1952",
       };
+    },
+    async getSettleStatus(txHash: string) {
+      calls.getSettleStatus += 1;
+      if (settleStatusMode === "unavailable") {
+        throw new Error("network down");
+      }
+      if (settleStatusMode === "failed") {
+        return { success: false, status: "failed" as const, txHash };
+      }
+      if (settleStatusMode === "pending") {
+        return { success: false, status: "pending" as const, txHash };
+      }
+      return { success: true, status: "success" as const, txHash };
     },
   };
 }

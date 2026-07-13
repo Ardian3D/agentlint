@@ -1,6 +1,6 @@
 /**
  * Lightweight in-memory payment intent store for offline fixtures.
- * Mirrors PaymentIntentRepository CAS semantics without Postgres.
+ * Mirrors PaymentIntentRepository CAS + claim semantics without Postgres.
  */
 
 import type { PaymentIntentRecord } from "@agentlint/database";
@@ -31,9 +31,13 @@ export class InMemoryPaymentIntentStore {
     status?: string;
     idempotencyKeyHash?: string | null;
     requestFingerprint?: string | null;
+    requestSnapshot?: string | null;
     priceVersion: string;
     expiresAt: Date;
   }): MemoryIntent {
+    if (input.idempotencyKeyHash && this.byIdem.has(input.idempotencyKeyHash)) {
+      throw new Error("IDEMPOTENCY_CONFLICT");
+    }
     const now = new Date().toISOString();
     const row: MemoryIntent = {
       id: randomUUID(),
@@ -55,6 +59,7 @@ export class InMemoryPaymentIntentStore {
       settlementTxHash: null,
       idempotencyKeyHash: input.idempotencyKeyHash ?? null,
       requestFingerprint: input.requestFingerprint ?? null,
+      requestSnapshot: input.requestSnapshot ?? null,
       auditId: null,
       publicHandle: null,
       safeErrorCode: null,
@@ -62,6 +67,11 @@ export class InMemoryPaymentIntentStore {
       expiresAt: input.expiresAt.toISOString(),
       verifiedAt: null,
       settledAt: null,
+      ownerToken: null,
+      ownerPhase: null,
+      ownerExpiresAt: null,
+      reconcileAttempts: 0,
+      lastReconcileAt: null,
       createdAt: now,
       updatedAt: now,
     };
@@ -91,6 +101,27 @@ export class InMemoryPaymentIntentStore {
     return pk ? { ...this.rows.get(pk)! } : null;
   }
 
+  claimOwnership(params: {
+    id: string;
+    phase: string;
+    token: string;
+    leaseMs: number;
+    allowedStatuses: string[];
+  }): MemoryIntent | null {
+    const row = this.rows.get(params.id);
+    if (!row) return null;
+    if (!params.allowedStatuses.includes(row.status)) return null;
+    const now = Date.now();
+    if (row.ownerToken && row.ownerExpiresAt && new Date(row.ownerExpiresAt).getTime() > now) {
+      return null;
+    }
+    row.ownerToken = params.token;
+    row.ownerPhase = params.phase;
+    row.ownerExpiresAt = new Date(now + params.leaseMs).toISOString();
+    row.updatedAt = new Date().toISOString();
+    return { ...row };
+  }
+
   casUpdateStatus(params: {
     id: string;
     fromStatus: string;
@@ -100,23 +131,34 @@ export class InMemoryPaymentIntentStore {
     safeErrorCode?: string | null;
     auditId?: string | null;
     publicHandle?: string | null;
+    expectedOwnerToken?: string | null;
+    ownerToken?: string | null;
+    ownerPhase?: string | null;
+    clearOwner?: boolean;
+    incrementReconcileAttempts?: boolean;
   }): MemoryIntent | null {
     const row = this.rows.get(params.id);
-    if (!row || row.status !== params.fromStatus) {
-      // allow same-status settlement_pending refresh
-      if (!(
-        row &&
-        params.fromStatus === params.toStatus &&
-        params.fromStatus === "settlement_pending"
-      )) {
-        if (!row || row.status !== params.fromStatus) return null;
+    if (!row) return null;
+    if (row.status !== params.fromStatus) {
+      if (!(params.fromStatus === params.toStatus && params.fromStatus === "settlement_pending")) {
+        return null;
       }
     }
-    if (row.status !== params.fromStatus && !(params.fromStatus === params.toStatus)) {
+    if (
+      params.expectedOwnerToken !== undefined &&
+      params.expectedOwnerToken !== null &&
+      row.ownerToken !== params.expectedOwnerToken
+    ) {
       return null;
     }
     const now = new Date().toISOString();
     if (params.authorizationFingerprint) {
+      if (
+        this.byAuth.has(params.authorizationFingerprint) &&
+        this.byAuth.get(params.authorizationFingerprint) !== row.id
+      ) {
+        return null;
+      }
       row.authorizationFingerprint = params.authorizationFingerprint;
       this.byAuth.set(params.authorizationFingerprint, row.id);
     }
@@ -124,6 +166,18 @@ export class InMemoryPaymentIntentStore {
     if (params.safeErrorCode !== undefined) row.safeErrorCode = params.safeErrorCode;
     if (params.auditId !== undefined) row.auditId = params.auditId;
     if (params.publicHandle !== undefined) row.publicHandle = params.publicHandle;
+    if (params.clearOwner) {
+      row.ownerToken = null;
+      row.ownerPhase = null;
+      row.ownerExpiresAt = null;
+    } else {
+      if (params.ownerToken !== undefined) row.ownerToken = params.ownerToken;
+      if (params.ownerPhase !== undefined) row.ownerPhase = params.ownerPhase;
+    }
+    if (params.incrementReconcileAttempts) {
+      row.reconcileAttempts += 1;
+      row.lastReconcileAt = now;
+    }
     if (
       params.toStatus === "verified" ||
       params.toStatus === "settlement_pending" ||

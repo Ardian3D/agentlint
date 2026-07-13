@@ -7,7 +7,12 @@ import {
   type PaymentIntentRecord,
 } from "@agentlint/database";
 import type { X402RuntimeConfig } from "../config/x402-config.js";
-import { formatAmountForDisplay, summarizeRecipient } from "../config/x402-config.js";
+import {
+  formatAmountForDisplay,
+  summarizeRecipient,
+  XLAYER_TESTNET_USDT0_EIP712_NAME,
+  XLAYER_TESTNET_USDT0_EIP712_VERSION,
+} from "../config/x402-config.js";
 import { PaymentError, toPublicPaymentMessage } from "../contracts/errors.js";
 import {
   decodePaymentSignatureHeader,
@@ -37,6 +42,9 @@ import { FacilitatorAdapter } from "../x402/facilitator-adapter.js";
 
 export const ASP_AUDIT_RESOURCE = "/asp/v1/audit";
 
+/** Lease for verify/settle ownership (ms). Stale claims are reclaimable. */
+export const PAYMENT_OWNER_LEASE_MS = 60_000;
+
 export type PaymentApplicationDeps = {
   db: DatabaseClient;
   hashSecret: string;
@@ -44,11 +52,13 @@ export type PaymentApplicationDeps = {
   facilitator: FacilitatorAdapter;
   /** Optional logger — never log secrets/payloads. */
   log?: (msg: string, fields?: Record<string, unknown>) => void;
+  /** Override lease for tests. */
+  ownerLeaseMs?: number;
 };
 
 export type CreateRequirementInput = {
   body: unknown;
-  idempotencyKey?: string;
+  idempotencyKey: string;
   requestId: string;
 };
 
@@ -62,17 +72,70 @@ function newRequirementId(): string {
   return `req_${randomBytes(16).toString("base64url")}`;
 }
 
-function mapIntent(row: PaymentIntentRecord) {
-  return row;
+function newOwnerToken(): string {
+  return `own_${randomBytes(16).toString("base64url")}`;
+}
+
+/** Safe subset of body for recovery — never payment headers/secrets. */
+export function buildRequestSnapshot(body: unknown): string {
+  const obj =
+    body && typeof body === "object" && !Array.isArray(body)
+      ? (body as Record<string, unknown>)
+      : {};
+  const safe = {
+    targetUrl: typeof obj.targetUrl === "string" ? obj.targetUrl.slice(0, 2048) : "",
+    serviceName: typeof obj.serviceName === "string" ? obj.serviceName.slice(0, 200) : undefined,
+    serviceDescription:
+      typeof obj.serviceDescription === "string"
+        ? obj.serviceDescription.slice(0, 2000)
+        : undefined,
+  };
+  return JSON.stringify(safe);
+}
+
+export function parseRequestSnapshot(snapshot: string | null): {
+  targetUrl: string;
+  serviceName?: string;
+  serviceDescription?: string;
+} | null {
+  if (!snapshot) return null;
+  try {
+    const parsed = JSON.parse(snapshot) as {
+      targetUrl?: string;
+      serviceName?: string;
+      serviceDescription?: string;
+    };
+    if (typeof parsed.targetUrl !== "string" || !parsed.targetUrl) return null;
+    return {
+      targetUrl: parsed.targetUrl,
+      serviceName: parsed.serviceName,
+      serviceDescription: parsed.serviceDescription,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function requireIdempotencyKey(key: string | undefined): string {
+  if (typeof key !== "string" || !key.trim()) {
+    throw new PaymentError(
+      "IDEMPOTENCY_KEY_REQUIRED",
+      toPublicPaymentMessage("IDEMPOTENCY_KEY_REQUIRED"),
+      400,
+    );
+  }
+  return key.trim().slice(0, 256);
 }
 
 export class PaymentApplicationService {
   private readonly intents: PaymentIntentRepository;
   private readonly paymentEvents: PaymentEventRepository;
+  private readonly ownerLeaseMs: number;
 
   constructor(private readonly deps: PaymentApplicationDeps) {
     this.intents = new PaymentIntentRepository(deps.db.db);
     this.paymentEvents = new PaymentEventRepository(deps.db.db, deps.hashSecret);
+    this.ownerLeaseMs = deps.ownerLeaseMs ?? PAYMENT_OWNER_LEASE_MS;
   }
 
   isEnabled(): boolean {
@@ -83,8 +146,13 @@ export class PaymentApplicationService {
     return this.deps.config;
   }
 
+  getFacilitator(): FacilitatorAdapter {
+    return this.deps.facilitator;
+  }
+
   /**
    * Build server-authoritative 402 challenge for unpaid ASP audit create.
+   * Idempotency-Key is required.
    */
   async createPaymentRequired(input: CreateRequirementInput): Promise<{
     statusCode: 402;
@@ -96,50 +164,62 @@ export class PaymentApplicationService {
       throw new PaymentError("PAYMENT_DISABLED", toPublicPaymentMessage("PAYMENT_DISABLED"), 503);
     }
 
+    const idemKey = requireIdempotencyKey(input.idempotencyKey);
     const requestFingerprint = fingerprintRequestBody(input.body);
-    const idemHash = input.idempotencyKey
-      ? hashIdempotencyKey(this.deps.hashSecret, input.idempotencyKey)
-      : null;
+    const idemHash = hashIdempotencyKey(this.deps.hashSecret, idemKey);
+    const snapshot = buildRequestSnapshot(input.body);
 
-    if (idemHash) {
-      const existing = await this.intents.findByIdempotencyKeyHash(idemHash);
-      if (existing) {
-        if (existing.requestFingerprint && existing.requestFingerprint !== requestFingerprint) {
-          throw new PaymentError(
-            "IDEMPOTENCY_CONFLICT",
-            toPublicPaymentMessage("IDEMPOTENCY_CONFLICT"),
-            409,
-          );
-        }
-        if (unlocksPaidResource(existing.status as never)) {
-          // Settled — still return 402 body only if caller asked for challenge; prefer unlock path.
-          throw new PaymentError(
-            "PAYMENT_REPLAY",
-            "Payment already settled for this idempotency key.",
-            409,
-            {
-              intentId: existing.id,
-              publicHandle: existing.publicHandle,
-              settled: true,
-            },
-          );
-        }
-        if (
-          existing.status === "required" ||
-          existing.status === "settlement_pending" ||
-          existing.status === "verification_pending" ||
-          existing.status === "verified"
-        ) {
-          if (existing.status === "settlement_pending") {
-            throw new PaymentError(
-              "PAYMENT_SETTLEMENT_PENDING",
-              toPublicPaymentMessage("PAYMENT_SETTLEMENT_PENDING"),
-              202,
-              { requirementId: existing.requirementId },
-            );
-          }
-          return this.to402Response(existing);
-        }
+    const existing = await this.intents.findByIdempotencyKeyHash(idemHash);
+    if (existing) {
+      if (existing.requestFingerprint && existing.requestFingerprint !== requestFingerprint) {
+        throw new PaymentError(
+          "IDEMPOTENCY_CONFLICT",
+          toPublicPaymentMessage("IDEMPOTENCY_CONFLICT"),
+          409,
+        );
+      }
+      if (unlocksPaidResource(existing.status as never)) {
+        throw new PaymentError(
+          "PAYMENT_REPLAY",
+          "Payment already settled for this idempotency key.",
+          409,
+          {
+            intentId: existing.id,
+            publicHandle: existing.publicHandle,
+            settled: true,
+          },
+        );
+      }
+      if (existing.status === "manual_review") {
+        throw new PaymentError(
+          "PAYMENT_MANUAL_REVIEW",
+          toPublicPaymentMessage("PAYMENT_MANUAL_REVIEW"),
+          409,
+          { requirementId: existing.requirementId },
+        );
+      }
+      if (existing.status === "settlement_pending") {
+        throw new PaymentError(
+          "PAYMENT_SETTLEMENT_PENDING",
+          toPublicPaymentMessage("PAYMENT_SETTLEMENT_PENDING"),
+          202,
+          { requirementId: existing.requirementId },
+        );
+      }
+      if (
+        existing.status === "required" ||
+        existing.status === "verification_pending" ||
+        existing.status === "verified"
+      ) {
+        return this.to402Response(existing);
+      }
+      if (existing.status === "failed" || existing.status === "expired") {
+        // Allow new challenge only via new idempotency key (unique constraint).
+        throw new PaymentError(
+          "PAYMENT_INVALID",
+          "Previous payment attempt failed. Use a new Idempotency-Key for a new challenge.",
+          409,
+        );
       }
     }
 
@@ -157,26 +237,44 @@ export class PaymentApplicationService {
       priceVersion: cfg.priceVersion,
     });
 
-    const intent = await this.intents.create({
-      requirementId,
-      requirementHash,
-      operationType: "asp_audit_create",
-      resource: ASP_AUDIT_RESOURCE,
-      protocolVersion: X402_PROTOCOL_VERSION,
-      scheme: X402_SCHEME_EXACT,
-      network: cfg.network,
-      chainId: cfg.chainId,
-      assetAddress: cfg.assetAddress,
-      assetSymbol: cfg.assetSymbol,
-      assetDecimals: cfg.assetDecimals,
-      amountBaseUnits: cfg.priceBaseUnits,
-      recipient: cfg.payTo,
-      status: "required",
-      idempotencyKeyHash: idemHash,
-      requestFingerprint,
-      priceVersion: cfg.priceVersion,
-      expiresAt,
-    });
+    let intent: PaymentIntentRecord;
+    try {
+      intent = await this.intents.create({
+        requirementId,
+        requirementHash,
+        operationType: "asp_audit_create",
+        resource: ASP_AUDIT_RESOURCE,
+        protocolVersion: X402_PROTOCOL_VERSION,
+        scheme: X402_SCHEME_EXACT,
+        network: cfg.network,
+        chainId: cfg.chainId,
+        assetAddress: cfg.assetAddress,
+        assetSymbol: cfg.assetSymbol,
+        assetDecimals: cfg.assetDecimals,
+        amountBaseUnits: cfg.priceBaseUnits,
+        recipient: cfg.payTo,
+        status: "required",
+        idempotencyKeyHash: idemHash,
+        requestFingerprint,
+        requestSnapshot: snapshot,
+        priceVersion: cfg.priceVersion,
+        expiresAt,
+      });
+    } catch {
+      // Unique idempotency race — reload
+      const raced = await this.intents.findByIdempotencyKeyHash(idemHash);
+      if (raced) {
+        if (raced.requestFingerprint !== requestFingerprint) {
+          throw new PaymentError(
+            "IDEMPOTENCY_CONFLICT",
+            toPublicPaymentMessage("IDEMPOTENCY_CONFLICT"),
+            409,
+          );
+        }
+        return this.to402Response(raced);
+      }
+      throw new PaymentError("PAYMENT_INVALID", toPublicPaymentMessage("PAYMENT_INVALID"), 400);
+    }
 
     this.deps.log?.("payment_requirement_created", {
       requirementIdPrefix: requirementId.slice(0, 12),
@@ -204,10 +302,13 @@ export class PaymentApplicationService {
       mimeType: "application/json",
       maxTimeoutSeconds: cfg.paymentTtlSeconds,
       extra: {
-        name: cfg.assetSymbol,
+        // EIP-712 domain (official package map) — required by ExactEvmScheme buyer
+        name: XLAYER_TESTNET_USDT0_EIP712_NAME,
+        version: XLAYER_TESTNET_USDT0_EIP712_VERSION,
         assetTransferMethod: "eip3009",
         requirementId: intent.requirementId,
         testnet: true,
+        assetSymbol: cfg.assetSymbol,
       },
     };
 
@@ -249,7 +350,7 @@ export class PaymentApplicationService {
   }
 
   /**
-   * Verify + settle payment. Unlocks only when status becomes settled.
+   * Verify + settle payment with fencing. Unlocks only when status becomes settled.
    * Does not create audits — caller enqueues after this returns settled.
    */
   async verifyAndSettle(params: {
@@ -263,13 +364,17 @@ export class PaymentApplicationService {
       throw new PaymentError("PAYMENT_DISABLED", toPublicPaymentMessage("PAYMENT_DISABLED"), 503);
     }
 
+    const idemKey = requireIdempotencyKey(params.idempotencyKey);
+    const requestFingerprint = fingerprintRequestBody(params.body);
+    const idemHash = hashIdempotencyKey(this.deps.hashSecret, idemKey);
+    const snapshot = buildRequestSnapshot(params.body);
+
     const header = getPaymentSignatureHeader(params.headers);
     if (!header) {
-      // No payment — create requirement challenge (or surface settled/pending via errors).
       try {
         const challenge = await this.createPaymentRequired({
           body: params.body,
-          idempotencyKey: params.idempotencyKey,
+          idempotencyKey: idemKey,
           requestId: params.requestId,
         });
         throw new PaymentError("PAYMENT_REQUIRED", challenge.body.message, 402, {
@@ -326,19 +431,14 @@ export class PaymentApplicationService {
     if (requirementId) {
       intent = await this.intents.findByRequirementId(requirementId);
     }
-
-    const idemHash = params.idempotencyKey
-      ? hashIdempotencyKey(this.deps.hashSecret, params.idempotencyKey)
-      : null;
-    if (!intent && idemHash) {
+    if (!intent) {
       intent = await this.intents.findByIdempotencyKeyHash(idemHash);
     }
 
     if (!intent) {
-      // Create intent from current server config and bind this payment once.
       const created = await this.createPaymentRequired({
         body: params.body,
-        idempotencyKey: params.idempotencyKey,
+        idempotencyKey: idemKey,
         requestId: params.requestId,
       });
       intent = await this.intents.findByRequirementId(created.body.requirementId);
@@ -348,8 +448,34 @@ export class PaymentApplicationService {
       throw new PaymentError("PAYMENT_INVALID", toPublicPaymentMessage("PAYMENT_INVALID"), 400);
     }
 
+    // Always bind request fingerprint on paid retries
+    if (intent.requestFingerprint && intent.requestFingerprint !== requestFingerprint) {
+      throw new PaymentError(
+        "IDEMPOTENCY_CONFLICT",
+        toPublicPaymentMessage("IDEMPOTENCY_CONFLICT"),
+        409,
+      );
+    }
+    if (intent.idempotencyKeyHash && intent.idempotencyKeyHash !== idemHash) {
+      // Same requirement with different idempotency key is not allowed for this operation.
+      throw new PaymentError(
+        "IDEMPOTENCY_CONFLICT",
+        toPublicPaymentMessage("IDEMPOTENCY_CONFLICT"),
+        409,
+      );
+    }
+
     if (unlocksPaidResource(intent.status as never)) {
-      return { intent: mapIntent(intent), alreadySettled: true };
+      return { intent, alreadySettled: true };
+    }
+
+    if (intent.status === "manual_review") {
+      throw new PaymentError(
+        "PAYMENT_MANUAL_REVIEW",
+        toPublicPaymentMessage("PAYMENT_MANUAL_REVIEW"),
+        409,
+        { requirementId: intent.requirementId },
+      );
     }
 
     if (intent.status === "settlement_pending") {
@@ -361,17 +487,8 @@ export class PaymentApplicationService {
       );
     }
 
-    const requestFingerprint = fingerprintRequestBody(params.body);
-    if (
-      intent.requestFingerprint &&
-      intent.requestFingerprint !== requestFingerprint &&
-      intent.idempotencyKeyHash
-    ) {
-      throw new PaymentError(
-        "IDEMPOTENCY_CONFLICT",
-        toPublicPaymentMessage("IDEMPOTENCY_CONFLICT"),
-        409,
-      );
+    if (intent.status === "failed" || intent.status === "expired") {
+      throw new PaymentError("PAYMENT_INVALID", toPublicPaymentMessage("PAYMENT_INVALID"), 400);
     }
 
     assertPaymentBindings({
@@ -391,29 +508,76 @@ export class PaymentApplicationService {
       return { intent: existingAuth, alreadySettled: true };
     }
 
-    // verification_pending
+    // --- Claim verification ownership (fencing) ---
+    const verifyToken = newOwnerToken();
+    const claimed = await this.intents.claimOwnership({
+      id: intent.id,
+      phase: "verification",
+      token: verifyToken,
+      leaseMs: this.ownerLeaseMs,
+      allowedStatuses: ["required", "verification_pending", "verified"],
+    });
+
+    if (!claimed) {
+      // Another worker owns or already progressed — reload
+      const reloaded = await this.intents.findById(intent.id);
+      if (reloaded && unlocksPaidResource(reloaded.status as never)) {
+        return { intent: reloaded, alreadySettled: true };
+      }
+      if (reloaded?.status === "settlement_pending") {
+        throw new PaymentError(
+          "PAYMENT_SETTLEMENT_PENDING",
+          toPublicPaymentMessage("PAYMENT_SETTLEMENT_PENDING"),
+          202,
+          { requirementId: reloaded.requirementId },
+        );
+      }
+      throw new PaymentError(
+        "PAYMENT_SETTLEMENT_PENDING",
+        "Payment is being processed. Do not pay again.",
+        202,
+        { requirementId: intent.requirementId },
+      );
+    }
+
+    // Persist auth fingerprint + move to verification_pending under claim
     let current =
       (await this.intents.casUpdateStatus({
-        id: intent.id,
-        fromStatus: intent.status,
+        id: claimed.id,
+        fromStatus: claimed.status,
         toStatus: "verification_pending",
         authorizationFingerprint: authFp,
-      })) ?? intent;
+        requestSnapshot: snapshot,
+        expectedOwnerToken: verifyToken,
+        ownerToken: verifyToken,
+        ownerPhase: "verification",
+        ownerExpiresAt: new Date(Date.now() + this.ownerLeaseMs),
+      })) ?? claimed;
 
-    if (current.status === "settled" || current.status === "replayed") {
+    if (unlocksPaidResource(current.status as never)) {
+      await this.intents.releaseOwnership({ id: current.id, token: verifyToken });
       return { intent: current, alreadySettled: true };
     }
 
     const requirements = this.toRequirements(current);
 
     // No DB transaction held across facilitator network I/O.
-    const verifyResult = await this.deps.facilitator.verify(payload, requirements);
+    let verifyResult;
+    try {
+      verifyResult = await this.deps.facilitator.verify(payload, requirements);
+    } catch (error) {
+      await this.intents.releaseOwnership({ id: current.id, token: verifyToken });
+      throw error;
+    }
+
     if (!verifyResult.isValid) {
       await this.intents.casUpdateStatus({
         id: current.id,
         fromStatus: "verification_pending",
         toStatus: "failed",
         safeErrorCode: "PAYMENT_VERIFICATION_FAILED",
+        expectedOwnerToken: verifyToken,
+        clearOwner: true,
       });
       throw new PaymentError(
         "PAYMENT_VERIFICATION_FAILED",
@@ -429,17 +593,49 @@ export class PaymentApplicationService {
         fromStatus: "verification_pending",
         toStatus: "verified",
         authorizationFingerprint: authFp,
+        expectedOwnerToken: verifyToken,
       })) ?? current;
 
     assertPaymentIntentTransition("verified", "settlement_pending");
+
+    // Transition to settlement ownership under same token (or re-claim)
+    const settleToken = verifyToken;
     current =
       (await this.intents.casUpdateStatus({
         id: current.id,
         fromStatus: "verified",
         toStatus: "settlement_pending",
+        expectedOwnerToken: settleToken,
+        ownerToken: settleToken,
+        ownerPhase: "settlement",
+        ownerExpiresAt: new Date(Date.now() + this.ownerLeaseMs),
       })) ?? current;
 
-    const settleResult = await this.deps.facilitator.settle(payload, requirements);
+    if (current.status !== "settlement_pending") {
+      const reloaded = await this.intents.findById(current.id);
+      if (reloaded && unlocksPaidResource(reloaded.status as never)) {
+        return { intent: reloaded, alreadySettled: true };
+      }
+      throw new PaymentError(
+        "PAYMENT_SETTLEMENT_PENDING",
+        toPublicPaymentMessage("PAYMENT_SETTLEMENT_PENDING"),
+        202,
+      );
+    }
+
+    let settleResult;
+    try {
+      settleResult = await this.deps.facilitator.settle(payload, requirements);
+    } catch {
+      // Leave settlement_pending for reconciliation; release owner so reconciler can claim
+      await this.intents.releaseOwnership({ id: current.id, token: settleToken });
+      throw new PaymentError(
+        "PAYMENT_SETTLEMENT_PENDING",
+        toPublicPaymentMessage("PAYMENT_SETTLEMENT_PENDING"),
+        202,
+        { requirementId: current.requirementId },
+      );
+    }
 
     if (settleResult.pending && !settleResult.success) {
       await this.intents.casUpdateStatus({
@@ -448,11 +644,14 @@ export class PaymentApplicationService {
         toStatus: "settlement_pending",
         settlementTxHash: settleResult.txHash ?? null,
         safeErrorCode: "PAYMENT_SETTLEMENT_PENDING",
+        expectedOwnerToken: settleToken,
+        clearOwner: true,
       });
       throw new PaymentError(
         "PAYMENT_SETTLEMENT_PENDING",
         toPublicPaymentMessage("PAYMENT_SETTLEMENT_PENDING"),
         202,
+        { requirementId: current.requirementId },
       );
     }
 
@@ -462,6 +661,8 @@ export class PaymentApplicationService {
         fromStatus: "settlement_pending",
         toStatus: "failed",
         safeErrorCode: "PAYMENT_SETTLEMENT_FAILED",
+        expectedOwnerToken: settleToken,
+        clearOwner: true,
       });
       throw new PaymentError(
         "PAYMENT_SETTLEMENT_FAILED",
@@ -476,11 +677,12 @@ export class PaymentApplicationService {
       toStatus: "settled",
       authorizationFingerprint: authFp,
       settlementTxHash: settleResult.txHash ?? `mock:${sha256Hex(authFp).slice(0, 32)}`,
+      expectedOwnerToken: settleToken,
+      clearOwner: true,
     });
 
     if (!settled) {
-      // Concurrent settler won — reload
-      const reloaded = await this.intents.findByRequirementId(current.requirementId);
+      const reloaded = await this.intents.findById(current.id);
       if (reloaded && unlocksPaidResource(reloaded.status as never)) {
         return { intent: reloaded, alreadySettled: true };
       }
@@ -500,7 +702,6 @@ export class PaymentApplicationService {
     const paymentResponseHeader = encodePaymentResponseHeader({
       success: true,
       network: settled.network,
-      // Do not include raw payload or secrets
     });
 
     return {
@@ -511,8 +712,7 @@ export class PaymentApplicationService {
   }
 
   /**
-   * Link settled payment to created audit. `auditId` is internal-only (never public).
-   * When auditId is omitted, only publicHandle is stored on the intent.
+   * Link settled payment to created audit. Idempotent attach.
    */
   async attachAudit(params: {
     intentId: string;
@@ -521,14 +721,17 @@ export class PaymentApplicationService {
   }): Promise<PaymentIntentRecord | null> {
     const current = await this.intents.findById(params.intentId);
     if (!current) return null;
-    if (current.status !== "settled" && current.status !== "replayed") {
+    if (current.status !== "settled") {
+      return current;
+    }
+    if (current.publicHandle && current.publicHandle === params.publicHandle) {
       return current;
     }
 
     const updated = await this.intents.casUpdateStatus({
       id: params.intentId,
-      fromStatus: current.status,
-      toStatus: current.status,
+      fromStatus: "settled",
+      toStatus: "settled",
       auditId: params.auditId ?? current.auditId,
       publicHandle: params.publicHandle,
     });
@@ -536,7 +739,6 @@ export class PaymentApplicationService {
     const row = updated ?? (await this.intents.findById(params.intentId));
     if (!row) return null;
 
-    // Persist payment_events ledger only when we have a real audit UUID.
     if (params.auditId) {
       try {
         await this.paymentEvents.create({
@@ -571,6 +773,8 @@ export class PaymentApplicationService {
       extra: {
         requirementId: intent.requirementId,
         testnet: true,
+        name: intent.assetSymbol,
+        assetTransferMethod: "eip3009",
       },
     };
   }

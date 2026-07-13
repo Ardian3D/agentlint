@@ -38,6 +38,18 @@ export const paymentIntents = pgTable(
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     verifiedAt: timestamp("verified_at", { withTimezone: true }),
     settledAt: timestamp("settled_at", { withTimezone: true }),
+    /** Fencing token for multi-worker verify/settle ownership. Never a secret. */
+    ownerToken: text("owner_token"),
+    /** verification | settlement | reconcile | recovery */
+    ownerPhase: text("owner_phase"),
+    ownerExpiresAt: timestamp("owner_expires_at", { withTimezone: true }),
+    reconcileAttempts: integer("reconcile_attempts").notNull().default(0),
+    lastReconcileAt: timestamp("last_reconcile_at", { withTimezone: true }),
+    /**
+     * Compact JSON snapshot of paid request fields needed for recovery
+     * (targetUrl, serviceName, serviceDescription only — never payment secrets).
+     */
+    requestSnapshot: text("request_snapshot"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -49,9 +61,18 @@ export const paymentIntents = pgTable(
     uniqueIndex("payment_intents_settlement_tx_uidx")
       .on(table.settlementTxHash)
       .where(sql`${table.settlementTxHash} IS NOT NULL`),
+    uniqueIndex("payment_intents_idempotency_uidx")
+      .on(table.idempotencyKeyHash)
+      .where(sql`${table.idempotencyKeyHash} IS NOT NULL`),
     index("payment_intents_status_idx").on(table.status),
     index("payment_intents_idempotency_idx").on(table.idempotencyKeyHash),
     index("payment_intents_audit_id_idx").on(table.auditId),
+    index("payment_intents_pending_reconcile_idx")
+      .on(table.status, table.updatedAt)
+      .where(sql`${table.status} = 'settlement_pending'`),
+    index("payment_intents_settled_orphan_idx")
+      .on(table.status, table.updatedAt)
+      .where(sql`${table.status} = 'settled' AND ${table.publicHandle} IS NULL`),
   ],
 );
 

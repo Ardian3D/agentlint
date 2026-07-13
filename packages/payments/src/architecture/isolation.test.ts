@@ -39,6 +39,23 @@ describe("payments package isolation", () => {
     }
   });
 
+  it("only okx-facilitator-client and buyer modules import @okxweb3 at runtime", () => {
+    // Runtime import statements only — comments/docs may mention package names.
+    const importRe = /(?:from|import)\s+["']@okxweb3\//g;
+    for (const file of walk(srcRoot)) {
+      if (file.endsWith(".test.ts")) continue;
+      const text = readFileSync(file, "utf8");
+      if (!importRe.test(text)) continue;
+      importRe.lastIndex = 0;
+      const base = file.replace(/\\/g, "/").split("/").pop() ?? file;
+      // Official facilitator client + ExactEvmScheme buyer only
+      expect(
+        base === "okx-facilitator-client.ts" || base === "build-payment-authorization.ts",
+        `${base} must not import @okxweb3`,
+      ).toBe(true);
+    }
+  });
+
   it("does not contain custom contract Solidity or deployer scripts", () => {
     for (const file of walk(srcRoot)) {
       if (file.endsWith(".test.ts")) continue;

@@ -9,6 +9,8 @@ Phase 7 implements **testnet-only** x402 V2 payment gating for the PRD paid A2MC
 - **Default:** `X402_ENABLED=false`
 - **No custom smart contracts** (ADR-003)
 - **No mainnet** while Phase 7 paid mode is enabled
+- **Security closure:** automated payment security gaps closed → **READY_FOR_MANUAL_TESTNET_REVIEW**
+- **Phase 7 ACCEPTED:** **not yet** (manual testnet/payment review still required)
 
 Compatibility assessment: `docs/internal/PHASE_7_X402_XLAYER_COMPATIBILITY.md` → **SUPPORTED**.
 
@@ -25,15 +27,70 @@ Payment does **not** change deterministic scores, findings, or AI enrichment con
 
 ## Flow
 
-1. Client calls `POST /asp/v1/audit` without `PAYMENT-SIGNATURE`.
+1. Client calls `POST /asp/v1/audit` with **required** `Idempotency-Key` and without `PAYMENT-SIGNATURE`.
 2. Server returns **HTTP 402** with:
    - `PAYMENT-REQUIRED` header (base64url JSON)
    - Safe JSON body (testnet labels, amount display, recipient summary, requirement id)
-3. Client obtains a protocol payment authorization (wallet / agent).
-4. Client retries with official **`PAYMENT-SIGNATURE`** header.
-5. Server **verifies** via facilitator adapter, then **settles**.
-6. Only status **`settled`** unlocks audit prepare + enqueue.
+   - EIP-712 domain fields in `accepts[].extra` (`name`/`version` from official asset map)
+3. Browser/agent builds authorization via official **ExactEvmScheme** buyer (`@agentlint/payments` buyer adapter).
+4. Client retries with official **`PAYMENT-SIGNATURE`** header + same `Idempotency-Key` + same body.
+5. Server claims verify/settle ownership (fencing), **verifies** via official facilitator client, then **settles**.
+6. Only status **`settled`** unlocks audit prepare + enqueue (stable paid idempotency key `x402-audit:<requirementId>`).
 7. Response may include `PAYMENT-RESPONSE` (no raw secrets).
+
+## Production facilitator wiring
+
+Production path (`NODE_ENV=production` + `X402_ENABLED=true` + complete OKX credentials):
+
+- Creates official hosted **OKXFacilitatorClient** inside `@agentlint/payments` (`okx-facilitator-client.ts`).
+- Credentials (`OKX_API_KEY`, secret, passphrase) are passed **only** to the official client.
+- Express routes and `apps/web` **must not** import `@okxweb3/*`.
+- Missing credentials → **fail closed** at config/startup.
+- Automated tests inject offline `FacilitatorTransport` / mock OKX client — **no network**.
+
+## Settlement reconciliation
+
+When settle returns pending/unknown (`settlement_pending`):
+
+- Status stays `settlement_pending`; user message: **do not pay again**.
+- Background reconciler uses official **`getSettleStatus(txHash)`** (never re-settles).
+- Confirmed success → CAS to `settled`; confirmed failure → `failed`; still pending → stay pending.
+- No tx hash → bounded retries → `manual_review` (no false success, no auto re-pay).
+- Bounded batch, lease/claim token, multi-worker safe; no DB transaction held across network I/O.
+
+## Settled-without-audit recovery
+
+If process crashes after `settled` before audit attach:
+
+- Recovery sweep selects settled intents with null `public_handle` after a grace period.
+- Atomic claim → create audit with stable `x402-audit:<requirementId>` → enqueue once → attach handle.
+- Does **not** re-verify or re-settle; does not reverse `settled`.
+
+## Concurrency / fencing
+
+- One verification owner and one settlement owner via `owner_token` / lease.
+- Loser reloads state and does not call facilitator again.
+- Stale leases are reclaimable; terminal results cannot be overwritten by stale workers.
+- Integration race test: two `PaymentApplicationService` instances + two DB clients + shared fake facilitator on real test Postgres.
+
+## Idempotency and replay
+
+- `Idempotency-Key` **required** on `POST /asp/v1/audit` (400 `IDEMPOTENCY_KEY_REQUIRED` if missing).
+- DB unique on `idempotency_key_hash`.
+- Same key + same body → same intent / requirement / audit / handle.
+- Same key + different body → 409 `IDEMPOTENCY_CONFLICT`.
+- Same authorization fingerprint on different intent → `PAYMENT_REPLAY`.
+- Request fingerprint **always** compared on paid retries.
+- Status `replayed` **removed** — only `settled` unlocks.
+
+## Wallet E2E (browser)
+
+- Free path remains on audit page.
+- Paid path: challenge → connect **on click** → chain check / switch to X Layer testnet → official ExactEvmScheme authorization → `PAYMENT-SIGNATURE`.
+- Handles verifying, settlement pending, settled, failed, expired, facilitator unavailable.
+- Never: seed phrase, auto-connect, log signed payload, render raw authorization, send OKX credentials to browser, accept tx hash as sole proof.
+- Automated tests use mock EIP-1193 + official builder offline.
+- **Live facilitator acceptance NOT CLAIMED** until manual smoke.
 
 ## Binding rules
 
@@ -45,6 +102,7 @@ Server-authoritative only:
 - recipient (`X402_PAY_TO`)
 - resource (`/asp/v1/audit`)
 - expiry / requirement id
+- request body fingerprint + idempotency key
 
 Rejected:
 
@@ -52,14 +110,17 @@ Rejected:
 - raw tx hash as sole proof
 - floating-point amounts
 - mainnet when Phase 7 paid mode is on
+- missing `Idempotency-Key`
 
 ## State machine
 
 `required → verification_pending → verified → settlement_pending → settled`
 
+Also: `settlement_pending → manual_review` (unresolvable settlement; no false success).
+
 - **`verified` does not unlock**
-- **`settled` unlocks** (or `replayed` for safe idempotent replay)
-- Terminal: `failed`, `expired`, `settled`/`replayed`
+- **`settled` unlocks** (idempotent retry returns existing settled operation)
+- Terminal: `failed`, `expired`, `settled`, `manual_review`
 
 ## Config (see `.env.example`)
 
@@ -71,15 +132,19 @@ Required when `X402_ENABLED=true`:
 - `X402_ASSET_ADDRESS` (official testnet USDT0)
 - `X402_PRICE_BASE_UNITS` (integer string)
 - `X402_PAY_TO` (or `X402_PAY_TO_ADDRESS`)
-- Facilitator credentials in production (`OKX_API_KEY`, secret, passphrase)
+- Production: `OKX_API_KEY`, `OKX_API_SECRET` (or `OKX_SECRET_KEY`), `OKX_API_PASSPHRASE`
 
 ## Package boundary
 
 ```text
 apps/api → @agentlint/payments → database payment_intents / payment_events
-apps/web → public DTO / EIP-1193 adapter only
+apps/web → @agentlint/payments buyer helpers + EIP-1193 adapter only
+@okxweb3/* only in:
+  packages/payments/src/x402/okx-facilitator-client.ts
+  packages/payments/src/buyer/build-payment-authorization.ts
 audit-engine ✗ payments
 ai-enrichment ✗ payments
+Express routes ✗ direct @okxweb3/*
 ```
 
 ## Offline fixtures
@@ -89,7 +154,7 @@ pnpm x402:fixture
 pnpm test:payments
 ```
 
-No internet, no API keys, no funded wallets.
+43 deterministic offline cases (including production wiring, reconciliation, dual workers, wallet auth, leakage). No internet, no API keys, no funded wallets.
 
 ## Optional smoke
 
@@ -102,3 +167,5 @@ Not required for automated acceptance. Never claim smoke success unless actually
 ## Manual review
 
 See `docs/internal/PHASE_7_MANUAL_TEST.md` — remains **pending** until product-owner sign-off.
+
+**Do not start Phase 8** until manual testnet/payment review is accepted.

@@ -6,21 +6,56 @@ export {
   XLAYER_TESTNET_CHAIN_ID,
   XLAYER_TESTNET_USDT0_ADDRESS,
   XLAYER_TESTNET_USDT0_DECIMALS,
+  XLAYER_TESTNET_USDT0_EIP712_NAME,
+  XLAYER_TESTNET_USDT0_EIP712_VERSION,
   type X402RuntimeConfig,
 } from "./config/x402-config.js";
 
 export {
   PaymentApplicationService,
   ASP_AUDIT_RESOURCE,
+  PAYMENT_OWNER_LEASE_MS,
+  buildRequestSnapshot,
+  parseRequestSnapshot,
   type PaymentApplicationDeps,
   type PaidUnlockResult,
 } from "./service/payment-application-service.js";
 
 export {
+  PaymentReconciliationService,
+  RECONCILE_LEASE_MS,
+  RECONCILE_MAX_ATTEMPTS,
+  type PaymentReconciliationDeps,
+  type ReconcileSweepResult,
+} from "./service/payment-reconciliation-service.js";
+
+export {
+  SettledAuditRecoveryService,
+  paidAuditIdempotencyKey,
+  recoveryIdempotencyKey,
+  RECOVERY_GRACE_MS,
+  type SettledAuditRecoveryDeps,
+  type CreateAuditFromPayment,
+  type RecoverySweepResult,
+} from "./service/settled-audit-recovery-service.js";
+
+export { PaymentWorker, type PaymentWorkerDeps } from "./service/payment-worker.js";
+
+export {
   FacilitatorAdapter,
+  createFacilitatorAdapter,
+  toOfficialPayload,
+  toOfficialRequirements,
   type FacilitatorTransport,
   type FacilitatorAdapterOptions,
 } from "./x402/facilitator-adapter.js";
+
+export {
+  createOfficialOkxFacilitatorClient,
+  hasOkxCredentials,
+  type OfficialOkxFacilitatorClient,
+  type OkxClientFactory,
+} from "./x402/okx-facilitator-client.js";
 
 export { PaymentError, toPublicPaymentMessage } from "./contracts/errors.js";
 
@@ -48,8 +83,10 @@ export {
   X402_SCHEME_EXACT,
   type PaymentRequiredBody,
   type PaymentPayloadV2,
+  type PaymentRequirementAccept,
   type PaymentIntentStatus,
   type ProtectedOperationType,
+  type FacilitatorSettleStatusResult,
 } from "./contracts/types.js";
 
 export {
@@ -59,3 +96,12 @@ export {
 } from "./replay/fingerprint.js";
 
 export { assertPaymentBindings } from "./verification/binding.js";
+
+export {
+  buildOfficialPaymentAuthorization,
+  createEip1193BuyerSigner,
+  createMockBuyerSigner,
+  type BuyerSigner,
+  type BuildAuthorizationInput,
+  type Eip1193RequestProvider,
+} from "./buyer/build-payment-authorization.js";

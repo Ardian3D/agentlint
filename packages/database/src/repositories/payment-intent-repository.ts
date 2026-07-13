@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { DomainError, DomainErrorCode } from "@agentlint/shared";
 import type { Database } from "../client.js";
 import { paymentIntents } from "../schema/payment-intents.js";
@@ -21,6 +21,7 @@ export type CreatePaymentIntentInput = {
   status?: string;
   idempotencyKeyHash?: string | null;
   requestFingerprint?: string | null;
+  requestSnapshot?: string | null;
   priceVersion: string;
   expiresAt: Date;
 };
@@ -45,6 +46,7 @@ export type PaymentIntentRecord = {
   settlementTxHash: string | null;
   idempotencyKeyHash: string | null;
   requestFingerprint: string | null;
+  requestSnapshot: string | null;
   auditId: string | null;
   publicHandle: string | null;
   safeErrorCode: string | null;
@@ -52,6 +54,11 @@ export type PaymentIntentRecord = {
   expiresAt: string;
   verifiedAt: string | null;
   settledAt: string | null;
+  ownerToken: string | null;
+  ownerPhase: string | null;
+  ownerExpiresAt: string | null;
+  reconcileAttempts: number;
+  lastReconcileAt: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -77,6 +84,7 @@ function mapRow(row: typeof paymentIntents.$inferSelect): PaymentIntentRecord {
     settlementTxHash: row.settlementTxHash,
     idempotencyKeyHash: row.idempotencyKeyHash,
     requestFingerprint: row.requestFingerprint,
+    requestSnapshot: row.requestSnapshot ?? null,
     auditId: row.auditId,
     publicHandle: row.publicHandle,
     safeErrorCode: row.safeErrorCode,
@@ -84,6 +92,11 @@ function mapRow(row: typeof paymentIntents.$inferSelect): PaymentIntentRecord {
     expiresAt: row.expiresAt.toISOString(),
     verifiedAt: row.verifiedAt?.toISOString() ?? null,
     settledAt: row.settledAt?.toISOString() ?? null,
+    ownerToken: row.ownerToken ?? null,
+    ownerPhase: row.ownerPhase ?? null,
+    ownerExpiresAt: row.ownerExpiresAt?.toISOString() ?? null,
+    reconcileAttempts: row.reconcileAttempts ?? 0,
+    lastReconcileAt: row.lastReconcileAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -119,6 +132,7 @@ export class PaymentIntentRepository {
           status: input.status ?? "required",
           idempotencyKeyHash: input.idempotencyKeyHash ?? null,
           requestFingerprint: input.requestFingerprint ?? null,
+          requestSnapshot: input.requestSnapshot ?? null,
           priceVersion: input.priceVersion,
           expiresAt: input.expiresAt,
         })
@@ -190,7 +204,8 @@ export class PaymentIntentRepository {
   }
 
   /**
-   * Compare-and-swap status transition. Returns null if ownership guard fails.
+   * Compare-and-swap status transition with optional fencing token.
+   * Returns null if ownership/status guard fails.
    */
   async casUpdateStatus(params: {
     id: string;
@@ -201,6 +216,15 @@ export class PaymentIntentRepository {
     safeErrorCode?: string | null;
     auditId?: string | null;
     publicHandle?: string | null;
+    requestSnapshot?: string | null;
+    /** Require this owner token (fencing). */
+    expectedOwnerToken?: string | null;
+    ownerToken?: string | null;
+    ownerPhase?: string | null;
+    ownerExpiresAt?: Date | null;
+    clearOwner?: boolean;
+    incrementReconcileAttempts?: boolean;
+    setLastReconcileAt?: boolean;
   }): Promise<PaymentIntentRecord | null> {
     try {
       const currentRows = await this.db
@@ -209,9 +233,15 @@ export class PaymentIntentRepository {
         .where(eq(paymentIntents.id, params.id))
         .limit(1);
       const current = currentRows[0];
-      // Allow metadata attach on settled/replayed when from===to.
       if (!current) return null;
       if (current.status !== params.fromStatus) {
+        return null;
+      }
+      if (
+        params.expectedOwnerToken !== undefined &&
+        params.expectedOwnerToken !== null &&
+        current.ownerToken !== params.expectedOwnerToken
+      ) {
         return null;
       }
 
@@ -233,16 +263,45 @@ export class PaymentIntentRepository {
           auditId: params.auditId !== undefined ? params.auditId : current.auditId,
           publicHandle:
             params.publicHandle !== undefined ? params.publicHandle : current.publicHandle,
+          requestSnapshot:
+            params.requestSnapshot !== undefined ? params.requestSnapshot : current.requestSnapshot,
+          ownerToken: params.clearOwner
+            ? null
+            : params.ownerToken !== undefined
+              ? params.ownerToken
+              : current.ownerToken,
+          ownerPhase: params.clearOwner
+            ? null
+            : params.ownerPhase !== undefined
+              ? params.ownerPhase
+              : current.ownerPhase,
+          ownerExpiresAt: params.clearOwner
+            ? null
+            : params.ownerExpiresAt !== undefined
+              ? params.ownerExpiresAt
+              : current.ownerExpiresAt,
+          reconcileAttempts: params.incrementReconcileAttempts
+            ? (current.reconcileAttempts ?? 0) + 1
+            : current.reconcileAttempts,
+          lastReconcileAt: params.setLastReconcileAt ? now : current.lastReconcileAt,
           verifiedAt:
             params.toStatus === "verified" ||
             params.toStatus === "settlement_pending" ||
             params.toStatus === "settled"
               ? (current.verifiedAt ?? now)
               : current.verifiedAt,
-          settledAt: params.toStatus === "settled" ? now : current.settledAt,
+          settledAt: params.toStatus === "settled" ? (current.settledAt ?? now) : current.settledAt,
           updatedAt: now,
         })
-        .where(and(eq(paymentIntents.id, params.id), eq(paymentIntents.status, params.fromStatus)))
+        .where(
+          and(
+            eq(paymentIntents.id, params.id),
+            eq(paymentIntents.status, params.fromStatus),
+            params.expectedOwnerToken
+              ? eq(paymentIntents.ownerToken, params.expectedOwnerToken)
+              : sql`true`,
+          ),
+        )
         .returning();
       return updated[0] ? mapRow(updated[0]) : null;
     } catch (error) {
@@ -251,6 +310,139 @@ export class PaymentIntentRepository {
         return null;
       }
       throw mapped;
+    }
+  }
+
+  /**
+   * Claim ownership for a phase (verification / settlement / reconcile / recovery).
+   * Multi-worker safe: only one claim wins. Stale claims (expired) are reclaimable.
+   */
+  async claimOwnership(params: {
+    id: string;
+    phase: string;
+    token: string;
+    leaseMs: number;
+    allowedStatuses: string[];
+  }): Promise<PaymentIntentRecord | null> {
+    try {
+      const now = new Date();
+      const expires = new Date(now.getTime() + params.leaseMs);
+      const statusList = params.allowedStatuses;
+      if (statusList.length === 0) return null;
+
+      // Build status filter
+      const statusConditions =
+        statusList.length === 1
+          ? eq(paymentIntents.status, statusList[0]!)
+          : or(...statusList.map((s) => eq(paymentIntents.status, s)));
+
+      const updated = await this.db
+        .update(paymentIntents)
+        .set({
+          ownerToken: params.token,
+          ownerPhase: params.phase,
+          ownerExpiresAt: expires,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(paymentIntents.id, params.id),
+            statusConditions!,
+            or(
+              isNull(paymentIntents.ownerToken),
+              isNull(paymentIntents.ownerExpiresAt),
+              lte(paymentIntents.ownerExpiresAt, now),
+            ),
+          ),
+        )
+        .returning();
+      return updated[0] ? mapRow(updated[0]) : null;
+    } catch (error) {
+      throw mapDatabaseError(error);
+    }
+  }
+
+  async releaseOwnership(params: {
+    id: string;
+    token: string;
+  }): Promise<PaymentIntentRecord | null> {
+    try {
+      const now = new Date();
+      const updated = await this.db
+        .update(paymentIntents)
+        .set({
+          ownerToken: null,
+          ownerPhase: null,
+          ownerExpiresAt: null,
+          updatedAt: now,
+        })
+        .where(and(eq(paymentIntents.id, params.id), eq(paymentIntents.ownerToken, params.token)))
+        .returning();
+      return updated[0] ? mapRow(updated[0]) : null;
+    } catch (error) {
+      throw mapDatabaseError(error);
+    }
+  }
+
+  /** List settlement_pending intents eligible for reconciliation (bounded). */
+  async listSettlementPendingForReconcile(params: {
+    limit: number;
+    minAgeMs: number;
+    maxAttempts: number;
+  }): Promise<PaymentIntentRecord[]> {
+    try {
+      const cutoff = new Date(Date.now() - params.minAgeMs);
+      const rows = await this.db
+        .select()
+        .from(paymentIntents)
+        .where(
+          and(
+            eq(paymentIntents.status, "settlement_pending"),
+            lte(paymentIntents.updatedAt, cutoff),
+            lt(paymentIntents.reconcileAttempts, params.maxAttempts),
+            or(
+              isNull(paymentIntents.ownerToken),
+              isNull(paymentIntents.ownerExpiresAt),
+              lte(paymentIntents.ownerExpiresAt, new Date()),
+            ),
+          ),
+        )
+        .limit(Math.min(Math.max(params.limit, 1), 100));
+      return rows.map(mapRow);
+    } catch (error) {
+      throw mapDatabaseError(error);
+    }
+  }
+
+  /**
+   * Settled intents without public handle (crash before audit attach).
+   * Grace period avoids racing the normal request path.
+   */
+  async listSettledWithoutAudit(params: {
+    limit: number;
+    graceMs: number;
+  }): Promise<PaymentIntentRecord[]> {
+    try {
+      const cutoff = new Date(Date.now() - params.graceMs);
+      const rows = await this.db
+        .select()
+        .from(paymentIntents)
+        .where(
+          and(
+            eq(paymentIntents.status, "settled"),
+            isNull(paymentIntents.publicHandle),
+            lte(paymentIntents.updatedAt, cutoff),
+            or(
+              isNull(paymentIntents.ownerToken),
+              isNull(paymentIntents.ownerExpiresAt),
+              lte(paymentIntents.ownerExpiresAt, new Date()),
+            ),
+          ),
+        )
+        .limit(Math.min(Math.max(params.limit, 1), 100));
+      return rows.map(mapRow);
+    } catch (error) {
+      throw mapDatabaseError(error);
     }
   }
 }

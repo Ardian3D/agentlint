@@ -52,6 +52,8 @@ const STATE_COPY: Record<PaymentUiState, string> = {
   audit_starting: "Payment settled. Audit is starting…",
 };
 
+// Note: raw PAYMENT-SIGNATURE / authorization payloads are never rendered here.
+
 export function PaymentPanel(props: {
   state: PaymentUiState;
   challenge?: PaymentChallengeSummary | null;

@@ -1,12 +1,22 @@
 import type {
   FacilitatorSettleResult,
+  FacilitatorSettleStatusResult,
   FacilitatorVerifyResult,
   PaymentPayloadV2,
   PaymentRequirementAccept,
 } from "../contracts/types.js";
 import { PaymentError } from "../contracts/errors.js";
 import type { X402RuntimeConfig } from "../config/x402-config.js";
+import {
+  createOfficialOkxFacilitatorClient,
+  hasOkxCredentials,
+  type OfficialOkxFacilitatorClient,
+  type OkxClientFactory,
+} from "./okx-facilitator-client.js";
 
+/**
+ * Test-only transport injection. Production never depends on this.
+ */
 export type FacilitatorTransport = {
   verify: (input: {
     payload: PaymentPayloadV2;
@@ -16,13 +26,27 @@ export type FacilitatorTransport = {
     payload: PaymentPayloadV2;
     requirements: PaymentRequirementAccept;
   }) => Promise<FacilitatorSettleResult>;
+  getSettleStatus?: (txHash: string) => Promise<FacilitatorSettleStatusResult>;
 };
 
 export type FacilitatorAdapterOptions = {
   config: X402RuntimeConfig;
+  /** Test-only offline transport. Ignored when official client is forced. */
   transport?: FacilitatorTransport;
-  /** Injected fetch for production HTTP facilitator (tests must not use network). */
-  fetchImpl?: typeof fetch;
+  /**
+   * Inject official client factory (tests assert production wiring without network).
+   * Production default: createOfficialOkxFacilitatorClient.
+   */
+  okxClientFactory?: OkxClientFactory;
+  /**
+   * Pre-built official client (tests).
+   */
+  okxClient?: OfficialOkxFacilitatorClient;
+  /**
+   * When true, refuse to use transport injection (production path).
+   * Default: true when NODE_ENV-like config is production and enabled.
+   */
+  requireOfficialClient?: boolean;
 };
 
 function withTimeout<T>(
@@ -48,19 +72,110 @@ function withTimeout<T>(
 }
 
 /**
+ * Maps AgentLint requirement accept shape → official PaymentRequirements (amount field).
+ */
+export function toOfficialRequirements(req: PaymentRequirementAccept): Record<string, unknown> {
+  return {
+    scheme: req.scheme,
+    network: req.network,
+    asset: req.asset,
+    amount: req.maxAmountRequired,
+    payTo: req.payTo,
+    maxTimeoutSeconds: req.maxTimeoutSeconds,
+    extra: {
+      ...(req.extra ?? {}),
+      name: req.description,
+      resource: req.resource,
+    },
+  };
+}
+
+/**
+ * Maps AgentLint payload → official PaymentPayload shape when possible.
+ */
+export function toOfficialPayload(
+  payload: PaymentPayloadV2,
+  requirements: PaymentRequirementAccept,
+): Record<string, unknown> {
+  const accepted = payload.accepted
+    ? {
+        scheme: payload.accepted.scheme ?? requirements.scheme,
+        network: payload.accepted.network ?? requirements.network,
+        asset: payload.accepted.asset ?? requirements.asset,
+        amount: payload.accepted.maxAmountRequired ?? requirements.maxAmountRequired,
+        payTo: payload.accepted.payTo ?? requirements.payTo,
+        maxTimeoutSeconds: requirements.maxTimeoutSeconds,
+        extra: requirements.extra ?? {},
+      }
+    : toOfficialRequirements(requirements);
+
+  return {
+    x402Version: payload.x402Version,
+    accepted,
+    payload: payload.payload ?? {},
+    ...(payload.scheme ? { scheme: payload.scheme } : {}),
+    ...(payload.network ? { network: payload.network } : {}),
+  };
+}
+
+/**
  * Isolated facilitator adapter.
- * Production: optional HTTP transport (never used by automated tests).
- * Tests: inject FacilitatorTransport only.
+ * Production: official OKXFacilitatorClient (HMAC credentials).
+ * Tests: inject FacilitatorTransport or mock okxClient — never network.
  */
 export class FacilitatorAdapter {
   private readonly config: X402RuntimeConfig;
   private readonly transport?: FacilitatorTransport;
-  private readonly fetchImpl?: typeof fetch;
+  private readonly okxClient?: OfficialOkxFacilitatorClient;
+  readonly mode: "official" | "transport" | "unconfigured";
 
   constructor(options: FacilitatorAdapterOptions) {
     this.config = options.config;
     this.transport = options.transport;
-    this.fetchImpl = options.fetchImpl;
+
+    const forceOfficial =
+      options.requireOfficialClient === true ||
+      (options.requireOfficialClient !== false &&
+        options.config.enabled &&
+        !options.transport &&
+        hasOkxCredentials(options.config));
+
+    if (options.okxClient) {
+      this.okxClient = options.okxClient;
+      this.mode = "official";
+      return;
+    }
+
+    if (
+      forceOfficial ||
+      (options.config.enabled && hasOkxCredentials(options.config) && !options.transport)
+    ) {
+      const factory = options.okxClientFactory ?? createOfficialOkxFacilitatorClient;
+      try {
+        this.okxClient = factory(options.config);
+        this.mode = "official";
+        return;
+      } catch (error) {
+        if (options.transport && options.requireOfficialClient !== true) {
+          // Fall through to transport for non-production harnesses
+        } else {
+          throw error;
+        }
+      }
+    }
+
+    if (options.transport) {
+      this.transport = options.transport;
+      this.mode = "transport";
+      return;
+    }
+
+    this.mode = "unconfigured";
+  }
+
+  /** True when official OKX client is active (production path). */
+  isOfficialClient(): boolean {
+    return this.mode === "official" && Boolean(this.okxClient);
   }
 
   async verify(
@@ -68,6 +183,21 @@ export class FacilitatorAdapter {
     requirements: PaymentRequirementAccept,
   ): Promise<FacilitatorVerifyResult> {
     try {
+      if (this.okxClient) {
+        const result = await withTimeout(
+          this.okxClient.verify(
+            toOfficialPayload(payload, requirements),
+            toOfficialRequirements(requirements),
+          ),
+          this.config.verifyTimeoutMs,
+          "FACILITATOR_UNAVAILABLE",
+        );
+        return {
+          isValid: Boolean(result.isValid),
+          invalidReason: result.invalidReason,
+          payer: result.payer,
+        };
+      }
       if (this.transport) {
         return await withTimeout(
           this.transport.verify({ payload, requirements }),
@@ -75,11 +205,7 @@ export class FacilitatorAdapter {
           "FACILITATOR_UNAVAILABLE",
         );
       }
-      return await withTimeout(
-        this.httpVerify(payload, requirements),
-        this.config.verifyTimeoutMs,
-        "FACILITATOR_UNAVAILABLE",
-      );
+      throw new PaymentError("FACILITATOR_UNAVAILABLE", "No facilitator client configured.", 503);
     } catch (error) {
       if (error instanceof PaymentError) throw error;
       throw new PaymentError(
@@ -95,6 +221,26 @@ export class FacilitatorAdapter {
     requirements: PaymentRequirementAccept,
   ): Promise<FacilitatorSettleResult> {
     try {
+      if (this.okxClient) {
+        const result = await withTimeout(
+          this.okxClient.settle(
+            toOfficialPayload(payload, requirements),
+            toOfficialRequirements(requirements),
+          ),
+          this.config.settleTimeoutMs,
+          "FACILITATOR_UNAVAILABLE",
+        );
+        const status = result.status;
+        const pending = status === "pending" || status === "timeout";
+        const success = Boolean(result.success) && status !== "pending" && status !== "timeout";
+        return {
+          success,
+          pending: pending && !success,
+          txHash: result.transaction,
+          networkId: result.network,
+          errorReason: result.errorReason,
+        };
+      }
       if (this.transport) {
         return await withTimeout(
           this.transport.settle({ payload, requirements }),
@@ -102,11 +248,7 @@ export class FacilitatorAdapter {
           "FACILITATOR_UNAVAILABLE",
         );
       }
-      return await withTimeout(
-        this.httpSettle(payload, requirements),
-        this.config.settleTimeoutMs,
-        "FACILITATOR_UNAVAILABLE",
-      );
+      throw new PaymentError("FACILITATOR_UNAVAILABLE", "No facilitator client configured.", 503);
     } catch (error) {
       if (error instanceof PaymentError) throw error;
       throw new PaymentError(
@@ -117,92 +259,80 @@ export class FacilitatorAdapter {
     }
   }
 
-  private async httpVerify(
-    payload: PaymentPayloadV2,
-    requirements: PaymentRequirementAccept,
-  ): Promise<FacilitatorVerifyResult> {
-    if (!this.fetchImpl) {
+  /**
+   * Trusted settlement status by tx hash (official OKX getSettleStatus).
+   * Used by reconciliation worker — never invents success.
+   */
+  async getSettleStatus(txHash: string): Promise<FacilitatorSettleStatusResult> {
+    try {
+      if (this.okxClient) {
+        const result = await withTimeout(
+          this.okxClient.getSettleStatus(txHash),
+          this.config.verifyTimeoutMs,
+          "FACILITATOR_UNAVAILABLE",
+        );
+        return {
+          success: Boolean(result.success),
+          status: result.status ?? (result.success ? "success" : "pending"),
+          txHash: result.transaction ?? txHash,
+          networkId: result.network,
+          errorReason: result.errorReason,
+        };
+      }
+      if (this.transport?.getSettleStatus) {
+        return await withTimeout(
+          this.transport.getSettleStatus(txHash),
+          this.config.verifyTimeoutMs,
+          "FACILITATOR_UNAVAILABLE",
+        );
+      }
+      throw new PaymentError("FACILITATOR_UNAVAILABLE", "Settlement status is unavailable.", 503);
+    } catch (error) {
+      if (error instanceof PaymentError) throw error;
       throw new PaymentError(
         "FACILITATOR_UNAVAILABLE",
-        "No facilitator transport configured.",
+        "Payment facilitator is temporarily unavailable.",
         503,
       );
     }
-    // Placeholder HTTP path — production deployments should prefer official OKXFacilitatorClient
-    // wired at the API boundary. Automated tests always inject transport.
-    const url = new URL("/x402/verify", this.config.facilitatorUrl);
-    const res = await this.fetchImpl(url.toString(), {
-      method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({
-        x402Version: payload.x402Version,
-        paymentPayload: payload,
-        paymentRequirements: requirements,
-      }),
-      signal: AbortSignal.timeout(this.config.verifyTimeoutMs),
-      redirect: "error",
+  }
+}
+
+/**
+ * Factory used by API boundary for production wiring.
+ * Tests may pass transport for offline mode.
+ */
+export function createFacilitatorAdapter(options: {
+  config: X402RuntimeConfig;
+  transport?: FacilitatorTransport;
+  okxClientFactory?: OkxClientFactory;
+  okxClient?: OfficialOkxFacilitatorClient;
+  /** When NODE_ENV=production and X402 enabled, force official client. */
+  nodeEnv?: string;
+}): FacilitatorAdapter {
+  const production =
+    options.nodeEnv === "production" ||
+    (options.config.enabled && hasOkxCredentials(options.config) && !options.transport);
+
+  if (production && options.config.enabled && !options.transport) {
+    if (!hasOkxCredentials(options.config)) {
+      throw new Error(
+        "Production paid mode requires OKX_API_KEY, OKX_API_SECRET (or OKX_SECRET_KEY), and OKX_API_PASSPHRASE",
+      );
+    }
+    return new FacilitatorAdapter({
+      config: options.config,
+      okxClientFactory: options.okxClientFactory,
+      okxClient: options.okxClient,
+      requireOfficialClient: true,
     });
-    if (res.status === 429) {
-      throw new PaymentError("FACILITATOR_UNAVAILABLE", "Facilitator rate limited.", 503);
-    }
-    if (!res.ok) {
-      throw new PaymentError("PAYMENT_VERIFICATION_FAILED", "Verification failed.", 502);
-    }
-    const body = (await res.json()) as {
-      isValid?: boolean;
-      invalidReason?: string;
-      payer?: string;
-    };
-    return {
-      isValid: Boolean(body.isValid),
-      invalidReason: body.invalidReason,
-      payer: body.payer,
-    };
   }
 
-  private async httpSettle(
-    payload: PaymentPayloadV2,
-    requirements: PaymentRequirementAccept,
-  ): Promise<FacilitatorSettleResult> {
-    if (!this.fetchImpl) {
-      throw new PaymentError(
-        "FACILITATOR_UNAVAILABLE",
-        "No facilitator transport configured.",
-        503,
-      );
-    }
-    const url = new URL("/x402/settle", this.config.facilitatorUrl);
-    const res = await this.fetchImpl(url.toString(), {
-      method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({
-        x402Version: payload.x402Version,
-        paymentPayload: payload,
-        paymentRequirements: requirements,
-      }),
-      signal: AbortSignal.timeout(this.config.settleTimeoutMs),
-      redirect: "error",
-    });
-    if (res.status === 429) {
-      throw new PaymentError("FACILITATOR_UNAVAILABLE", "Facilitator rate limited.", 503);
-    }
-    if (!res.ok) {
-      throw new PaymentError("PAYMENT_SETTLEMENT_FAILED", "Settlement failed.", 502);
-    }
-    const body = (await res.json()) as {
-      success?: boolean;
-      pending?: boolean;
-      transaction?: string;
-      txHash?: string;
-      networkId?: string;
-      errorReason?: string;
-    };
-    return {
-      success: Boolean(body.success),
-      pending: Boolean(body.pending),
-      txHash: body.txHash ?? body.transaction,
-      networkId: body.networkId,
-      errorReason: body.errorReason,
-    };
-  }
+  return new FacilitatorAdapter({
+    config: options.config,
+    transport: options.transport,
+    okxClientFactory: options.okxClientFactory,
+    okxClient: options.okxClient,
+    requireOfficialClient: false,
+  });
 }

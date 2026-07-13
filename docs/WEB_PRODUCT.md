@@ -146,5 +146,11 @@ Rejected / timed out / failed messages are honest and non-technical. Global `err
 | `POST /asp/v1/audit`  | **Paid** A2MCP path (x402 V2, X Layer testnet when enabled) |
 
 - Default: `X402_ENABLED=false` — paid route returns safe 503; free path still works.
-- Web shows a testnet-labeled payment panel on the audit page (no auto-connect wallet).
+- Web shows a **TESTNET**-labeled paid panel: network, token, exact amount, recipient summary, protected operation.
+- Wallet connect is **user-initiated only** (no auto-connect). Wrong chain offers switch to X Layer testnet (1952).
+- Authorization built via official ExactEvmScheme buyer in `@agentlint/payments` (no custom typed-data schema).
+- Settlement pending states tell the user **do not pay again**; settled response starts exactly one audit.
+- Idempotency-Key required; refresh restores server state; duplicate click locked while active.
+- Never renders raw authorization/signature; never requests seed/private key; never sends OKX credentials to browser.
+- Live facilitator acceptance **not claimed** until manual testnet review.
 - See `docs/X402_PAYMENTS.md` and `docs/internal/PHASE_7_X402_XLAYER_COMPATIBILITY.md`.

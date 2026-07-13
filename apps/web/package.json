@@ -16,6 +16,7 @@
     "test:web": "vitest run"
   },
   "dependencies": {
+    "@agentlint/payments": "workspace:*",
     "@agentlint/shared": "workspace:*",
     "@agentlint/ui": "workspace:*",
     "motion": "^12.42.2",

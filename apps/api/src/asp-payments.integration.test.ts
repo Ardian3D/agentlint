@@ -249,10 +249,18 @@ describe("POST /asp/v1/audit payment gate", () => {
     expect(res.body.error?.details).not.toHaveProperty("id");
   });
 
+  it("rejects missing Idempotency-Key", async () => {
+    const app = createPaidApp(mockSuccessTransport());
+    const res = await request(app).post("/asp/v1/audit").send(body);
+    expect(res.status).toBe(400);
+    expect(res.body.error?.code).toBe("IDEMPOTENCY_KEY_REQUIRED");
+  });
+
   it("rejects client price/asset overrides", async () => {
     const app = createPaidApp(mockSuccessTransport());
     const res = await request(app)
       .post("/asp/v1/audit")
+      .set("Idempotency-Key", `asp-override-${Date.now()}`)
       .send({ ...body, price: "0.01", asset: "0xabc" });
     expect(res.status).toBe(400);
     expect(res.body.error?.code).toBe("INVALID_REQUEST");

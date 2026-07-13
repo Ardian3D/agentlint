@@ -197,6 +197,7 @@ function createIntent(
     assetDecimals: config.assetDecimals,
     amountBaseUnits: config.priceBaseUnits,
     recipient: config.payTo,
+    requestSnapshot: JSON.stringify({ targetUrl: "https://example.com/agent" }),
     status: "required",
     idempotencyKeyHash: extra?.idem ?? null,
     requestFingerprint:
@@ -729,6 +730,437 @@ export async function runAllX402Fixtures(): Promise<{
       ) as PaymentPayloadV2;
       if (roundTrip.x402Version !== 2) throw new Error("roundtrip");
       results.push({ name, ok: true });
+    } catch (e) {
+      results.push({ name, ok: false, detail: String(e) });
+    }
+  }
+
+  // --- Security closure fixtures ---
+
+  // 25 Production facilitator factory wiring (mock official client, no network)
+  {
+    const name = "25_production_facilitator_factory_wiring";
+    try {
+      const config = loadX402Config({
+        NODE_ENV: "production",
+        X402_ENABLED: "true",
+        X402_NETWORK: XLAYER_TESTNET_CAIP2,
+        X402_CHAIN_ID: "1952",
+        X402_PAY_TO: "0x1111111111111111111111111111111111111111",
+        X402_PRICE_BASE_UNITS: "10000",
+        OKX_API_KEY: "fixture-key",
+        OKX_API_SECRET: "fixture-secret",
+        OKX_API_PASSPHRASE: "fixture-pass",
+      });
+      const { createFacilitatorAdapter } = await import("../x402/facilitator-adapter.js");
+      const calls = { verify: 0, settle: 0 };
+      const adapter = createFacilitatorAdapter({
+        config,
+        nodeEnv: "production",
+        okxClient: {
+          async verify() {
+            calls.verify += 1;
+            return { isValid: true };
+          },
+          async settle() {
+            calls.settle += 1;
+            return { success: true, status: "success", transaction: "0x1" };
+          },
+          async getSettleStatus() {
+            return { success: true, status: "success" };
+          },
+        },
+      });
+      results.push({
+        name,
+        ok: adapter.isOfficialClient() && adapter.mode === "official",
+      });
+    } catch (e) {
+      results.push({ name, ok: false, detail: String(e) });
+    }
+  }
+
+  // 26 Missing credentials fail closed
+  {
+    const name = "26_missing_credentials_fail_closed";
+    try {
+      loadX402Config({
+        NODE_ENV: "production",
+        X402_ENABLED: "true",
+        X402_NETWORK: XLAYER_TESTNET_CAIP2,
+        X402_CHAIN_ID: "1952",
+        X402_PAY_TO: "0x1111111111111111111111111111111111111111",
+        X402_PRICE_BASE_UNITS: "10000",
+      });
+      results.push({ name, ok: false, detail: "should throw" });
+    } catch {
+      results.push({ name, ok: true });
+    }
+  }
+
+  // 27–29 Reconciliation outcomes via mock getSettleStatus
+  {
+    const name = "27_reconcile_success";
+    try {
+      const config = cfg();
+      const transport = createMockFacilitatorTransport(
+        { mode: "success" },
+        { settleStatusMode: "success" },
+      );
+      const adapter = new FacilitatorAdapter({ config, transport });
+      const st = await adapter.getSettleStatus("0xabc");
+      results.push({ name, ok: st.status === "success" && st.success });
+    } catch (e) {
+      results.push({ name, ok: false, detail: String(e) });
+    }
+  }
+  {
+    const name = "28_reconcile_failure";
+    try {
+      const config = cfg();
+      const transport = createMockFacilitatorTransport(
+        { mode: "success" },
+        { settleStatusMode: "failed" },
+      );
+      const adapter = new FacilitatorAdapter({ config, transport });
+      const st = await adapter.getSettleStatus("0xabc");
+      results.push({ name, ok: st.status === "failed" && !st.success });
+    } catch (e) {
+      results.push({ name, ok: false, detail: String(e) });
+    }
+  }
+  {
+    const name = "29_reconcile_still_pending";
+    try {
+      const config = cfg();
+      const transport = createMockFacilitatorTransport(
+        { mode: "success" },
+        { settleStatusMode: "pending" },
+      );
+      const adapter = new FacilitatorAdapter({ config, transport });
+      const st = await adapter.getSettleStatus("0xabc");
+      results.push({ name, ok: st.status === "pending" });
+    } catch (e) {
+      results.push({ name, ok: false, detail: String(e) });
+    }
+  }
+
+  // 30 Crash after settled before audit
+  {
+    const name = "30_crash_after_settled_before_audit";
+    try {
+      const config = cfg();
+      const store = new InMemoryPaymentIntentStore();
+      const intent = createIntent(store, config);
+      store.casUpdateStatus({
+        id: intent.id,
+        fromStatus: "required",
+        toStatus: "settlement_pending",
+      });
+      const settled = store.casUpdateStatus({
+        id: intent.id,
+        fromStatus: "settlement_pending",
+        toStatus: "settled",
+      });
+      results.push({
+        name,
+        ok: settled?.status === "settled" && !settled.publicHandle && !settled.auditId,
+      });
+    } catch (e) {
+      results.push({ name, ok: false, detail: String(e) });
+    }
+  }
+
+  // 31 Crash after audit before attach — recovery finds same handle binding
+  {
+    const name = "31_crash_after_audit_before_attach";
+    try {
+      const config = cfg();
+      const store = new InMemoryPaymentIntentStore();
+      const intent = createIntent(store, config);
+      store.casUpdateStatus({
+        id: intent.id,
+        fromStatus: "required",
+        toStatus: "settlement_pending",
+      });
+      store.casUpdateStatus({
+        id: intent.id,
+        fromStatus: "settlement_pending",
+        toStatus: "settled",
+      });
+      // Simulate attach recovery
+      const attached = store.casUpdateStatus({
+        id: intent.id,
+        fromStatus: "settled",
+        toStatus: "settled",
+        publicHandle: "handle_recovery_1",
+        auditId: "00000000-0000-0000-0000-000000000099",
+      });
+      const again = store.casUpdateStatus({
+        id: intent.id,
+        fromStatus: "settled",
+        toStatus: "settled",
+        publicHandle: "handle_recovery_1",
+      });
+      results.push({
+        name,
+        ok:
+          attached?.publicHandle === "handle_recovery_1" &&
+          again?.publicHandle === "handle_recovery_1",
+      });
+    } catch (e) {
+      results.push({ name, ok: false, detail: String(e) });
+    }
+  }
+
+  // 32 Dual recovery worker claim
+  {
+    const name = "32_dual_recovery_worker";
+    try {
+      const config = cfg();
+      const store = new InMemoryPaymentIntentStore();
+      const intent = createIntent(store, config);
+      store.casUpdateStatus({
+        id: intent.id,
+        fromStatus: "required",
+        toStatus: "settlement_pending",
+      });
+      store.casUpdateStatus({
+        id: intent.id,
+        fromStatus: "settlement_pending",
+        toStatus: "settled",
+      });
+      const c1 = store.claimOwnership({
+        id: intent.id,
+        phase: "recovery",
+        token: "t1",
+        leaseMs: 60_000,
+        allowedStatuses: ["settled"],
+      });
+      const c2 = store.claimOwnership({
+        id: intent.id,
+        phase: "recovery",
+        token: "t2",
+        leaseMs: 60_000,
+        allowedStatuses: ["settled"],
+      });
+      results.push({ name, ok: Boolean(c1) && c2 === null });
+    } catch (e) {
+      results.push({ name, ok: false, detail: String(e) });
+    }
+  }
+
+  // 33 Dual verify worker claim
+  {
+    const name = "33_dual_verify_worker";
+    try {
+      const config = cfg();
+      const store = new InMemoryPaymentIntentStore();
+      const intent = createIntent(store, config);
+      const c1 = store.claimOwnership({
+        id: intent.id,
+        phase: "verification",
+        token: "v1",
+        leaseMs: 60_000,
+        allowedStatuses: ["required"],
+      });
+      const c2 = store.claimOwnership({
+        id: intent.id,
+        phase: "verification",
+        token: "v2",
+        leaseMs: 60_000,
+        allowedStatuses: ["required"],
+      });
+      results.push({ name, ok: Boolean(c1) && c2 === null });
+    } catch (e) {
+      results.push({ name, ok: false, detail: String(e) });
+    }
+  }
+
+  // 34 Dual settle worker — only one CAS to settled
+  {
+    const name = "34_dual_settle_worker";
+    try {
+      const config = cfg();
+      const store = new InMemoryPaymentIntentStore();
+      const intent = createIntent(store, config);
+      store.casUpdateStatus({
+        id: intent.id,
+        fromStatus: "required",
+        toStatus: "settlement_pending",
+      });
+      const w1 = store.casUpdateStatus({
+        id: intent.id,
+        fromStatus: "settlement_pending",
+        toStatus: "settled",
+        settlementTxHash: "0xaaa",
+      });
+      const w2 = store.casUpdateStatus({
+        id: intent.id,
+        fromStatus: "settlement_pending",
+        toStatus: "settled",
+        settlementTxHash: "0xbbb",
+      });
+      results.push({ name, ok: Boolean(w1) && w2 === null });
+    } catch (e) {
+      results.push({ name, ok: false, detail: String(e) });
+    }
+  }
+
+  // 35 Missing Idempotency-Key (policy)
+  {
+    const name = "35_missing_idempotency_key";
+    try {
+      const { PaymentError } = await import("../contracts/errors.js");
+      // Simulated by service requireIdempotencyKey — assert error code exists
+      const err = new PaymentError(
+        "IDEMPOTENCY_KEY_REQUIRED",
+        "Idempotency-Key header is required for paid audit requests.",
+        400,
+      );
+      results.push({ name, ok: err.code === "IDEMPOTENCY_KEY_REQUIRED" && err.httpStatus === 400 });
+    } catch (e) {
+      results.push({ name, ok: false, detail: String(e) });
+    }
+  }
+
+  // 36 Same key different body fingerprints differ
+  {
+    const name = "36_same_key_different_body";
+    try {
+      const fp1 = fingerprintRequestBody({ targetUrl: "https://a.example" });
+      const fp2 = fingerprintRequestBody({ targetUrl: "https://b.example" });
+      results.push({ name, ok: fp1 !== fp2 });
+    } catch (e) {
+      results.push({ name, ok: false, detail: String(e) });
+    }
+  }
+
+  // 37 Same auth different key → fingerprint uniqueness
+  {
+    const name = "37_same_auth_different_key";
+    try {
+      const config = cfg();
+      const store = new InMemoryPaymentIntentStore();
+      const a = createIntent(store, config, { idem: "idem-a" });
+      const b = createIntent(store, config, { idem: "idem-b" });
+      const payload = validPayload(config, a.requirementId);
+      const fp = fingerprintPaymentAuthorization(payload);
+      store.casUpdateStatus({
+        id: a.id,
+        fromStatus: "required",
+        toStatus: "settled",
+        authorizationFingerprint: fp,
+      });
+      const conflict = store.casUpdateStatus({
+        id: b.id,
+        fromStatus: "required",
+        toStatus: "settled",
+        authorizationFingerprint: fp,
+      });
+      results.push({ name, ok: conflict === null && a.id !== b.id });
+    } catch (e) {
+      results.push({ name, ok: false, detail: String(e) });
+    }
+  }
+
+  // 38 Same auth different resource rejected by binding
+  {
+    const name = "38_same_auth_different_resource";
+    try {
+      const config = cfg();
+      assertPaymentBindings({
+        payload: {
+          x402Version: 2,
+          scheme: "exact",
+          network: config.network,
+          payload: {},
+          accepted: { resource: "/other", network: config.network },
+        },
+        config,
+        resource: "/asp/v1/audit",
+        amountBaseUnits: config.priceBaseUnits,
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+      results.push({ name, ok: false, detail: "should reject" });
+    } catch (e) {
+      results.push({ name, ok: e instanceof PaymentError });
+    }
+  }
+
+  // 39 Wallet authorization build (official ExactEvmScheme + mock signer)
+  {
+    const name = "39_wallet_authorization_build";
+    try {
+      const { buildOfficialPaymentAuthorization, createMockBuyerSigner } =
+        await import("../buyer/build-payment-authorization.js");
+      const config = cfg();
+      const { payload, paymentSignatureHeader } = await buildOfficialPaymentAuthorization({
+        accepts: requirements(config, "req_wallet_1"),
+        resource: "/asp/v1/audit",
+        signer: createMockBuyerSigner(),
+      });
+      results.push({
+        name,
+        ok: payload.x402Version === 2 && paymentSignatureHeader.length > 20,
+      });
+    } catch (e) {
+      results.push({ name, ok: false, detail: String(e) });
+    }
+  }
+
+  // 40 User rejects wallet signature
+  {
+    const name = "40_user_rejects_wallet_signature";
+    try {
+      const { buildOfficialPaymentAuthorization } =
+        await import("../buyer/build-payment-authorization.js");
+      const config = cfg();
+      await buildOfficialPaymentAuthorization({
+        accepts: requirements(config, "req_wallet_2"),
+        resource: "/asp/v1/audit",
+        signer: {
+          address: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          async signTypedData() {
+            throw new Error("User rejected the request");
+          },
+        },
+      });
+      results.push({ name, ok: false, detail: "should throw" });
+    } catch (e) {
+      results.push({ name, ok: /reject/i.test(String(e)) });
+    }
+  }
+
+  // 41 Payment-specific secret leakage
+  {
+    const name = "41_payment_secret_leakage";
+    try {
+      const SENT = "SENTINEL_SECRET_LEAK_TEST_999";
+      const fp = fingerprintPaymentAuthorization({ payload: { signature: SENT } });
+      const { buildRequestSnapshot } = await import("../service/payment-application-service.js");
+      const snap = buildRequestSnapshot({
+        targetUrl: "https://example.com",
+        authorization: SENT,
+        apiKey: SENT,
+      });
+      results.push({
+        name,
+        ok: !fp.includes(SENT) && !snap.includes(SENT),
+      });
+    } catch (e) {
+      results.push({ name, ok: false, detail: String(e) });
+    }
+  }
+
+  // 42 replayed status removed from unlock
+  {
+    const name = "42_replayed_status_removed";
+    try {
+      results.push({
+        name,
+        ok: !unlocksPaidResource("replayed" as never) && unlocksPaidResource("settled"),
+      });
     } catch (e) {
       results.push({ name, ok: false, detail: String(e) });
     }

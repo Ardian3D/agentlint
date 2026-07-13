@@ -44,12 +44,16 @@ export function toPublicPaymentMessage(code: SafePaymentErrorCode): string {
       return "Payment settlement failed.";
     case "PAYMENT_SETTLEMENT_PENDING":
       return "Payment settlement is pending confirmation. Do not pay again yet.";
+    case "PAYMENT_MANUAL_REVIEW":
+      return "Payment settlement could not be confirmed automatically. Do not pay again; contact support with your request id.";
     case "FACILITATOR_UNAVAILABLE":
       return "Payment facilitator is temporarily unavailable.";
     case "UNSUPPORTED_NETWORK":
       return "Configured payment network is not supported.";
     case "X402_CONFIG_INVALID":
       return "Payment configuration is invalid.";
+    case "IDEMPOTENCY_KEY_REQUIRED":
+      return "Idempotency-Key header is required for paid audit requests.";
     case "IDEMPOTENCY_CONFLICT":
       return "Idempotency key was reused with a different request.";
     default:

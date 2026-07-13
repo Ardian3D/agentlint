@@ -1,44 +1,59 @@
 # Phase 7 Manual Product-Owner Checklist (x402 Testnet Payments)
 
-**Status: Pending product-owner payment review**
+**Automated status:** Payment security closure complete → **READY_FOR_MANUAL_TESTNET_REVIEW**  
+**Phase 7 ACCEPTED:** **No** — this checklist + live smoke still required.
 
-Use X Layer **testnet only**. Do not use mainnet or real-value funds.
+Use X Layer **testnet only**. Do not use mainnet or real-value funds.  
+Do **not** claim live facilitator acceptance until this review is signed.
 
-## Setup
+## Prerequisites (automated already green)
+
+- `pnpm x402:fixture` (43 offline cases)
+- `pnpm test:payments` + ASP payment + dual-service race integration tests
+- Migration `0005_payment_security_closure` applied
+
+## Setup (live testnet)
 
 1. `docker compose up -d`
 2. `pnpm install`
 3. `pnpm db:migrate`
-4. Configure `.env` with `X402_ENABLED=true`, testnet network `eip155:1952`, recipient, price base units, and facilitator credentials (or mock harness for local demo).
+4. Configure `.env`:
+   - `X402_ENABLED=true`
+   - `X402_NETWORK=eip155:1952` / chain `1952` only
+   - `X402_PAY_TO`, `X402_PRICE_BASE_UNITS`
+   - Production path: real **test** OKX API key / secret / passphrase (never commit)
 5. Start API + web
-6. Confirm testnet badge / labels are visible
+6. Confirm TESTNET labels and free path still work
 
 ## Checklist
 
 | #   | Step                                                                   | Pass? | Notes |
 | --- | ---------------------------------------------------------------------- | ----- | ----- |
-| 1   | Testnet label visible                                                  |       |       |
-| 2   | Price / network / asset clear before signing                           |       |       |
+| 1   | TESTNET label visible                                                  |       |       |
+| 2   | Price / network / asset / recipient clear before signing               |       |       |
 | 3   | Wallet not connected automatically on page load                        |       |       |
-| 4   | Wrong network state shows safe switch action                           |       |       |
-| 5   | Payment signature request understandable                               |       |       |
+| 4   | Wrong network state shows safe switch to X Layer testnet               |       |       |
+| 5   | Payment signature request understandable (official x402 auth)          |       |       |
 | 6   | No seed phrase / private key request                                   |       |       |
 | 7   | Payment success starts exactly one audit                               |       |       |
 | 8   | Refresh restores paid state from server                                |       |       |
 | 9   | Duplicate click does not pay twice                                     |       |       |
 | 10  | Expired requirement handled safely                                     |       |       |
 | 11  | Facilitator unavailable state is honest                                |       |       |
-| 12  | Settlement pending does not demand immediate repayment                 |       |       |
+| 12  | Settlement pending says **do not pay again** (no re-settle demand)     |       |       |
 | 13  | Report still uses opaque handle                                        |       |       |
-| 14  | No raw payment payload in UI                                           |       |       |
+| 14  | No raw payment payload / signature in UI or console                    |       |       |
 | 15  | Mobile and keyboard navigation                                         |       |       |
 | 16  | Explorer link (if shown) uses verified testnet explorer + safe tx hash |       |       |
-| 17  | Manual review status remains pending until signed                      |       |       |
+| 17  | Missing Idempotency-Key rejected safely                                |       |       |
+| 18  | Free preview path (`POST /api/v1/audits`) still works                  |       |       |
+| 19  | Optional: `X402_SMOKE_CONFIRM=YES pnpm x402:smoke` only if intentional |       |       |
+| 20  | Manual review status remains pending until this form is signed         |       |       |
 
 ## Product-owner decision
 
-- [ ] **Pending** product-owner payment review
-- [ ] Accepted
+- [ ] **Pending** product-owner payment / testnet review
+- [ ] Accepted (only after live steps pass)
 - [ ] Changes requested
 
 Reviewer: _______________  

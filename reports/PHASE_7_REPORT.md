@@ -2,21 +2,22 @@
 
 ## 1. Phase Status
 
-| Field             | Value                                                                                              |
-| ----------------- | -------------------------------------------------------------------------------------------------- |
-| **Status**        | **Implemented (automated)** — product-owner payment review **pending**; security audit **pending** |
-| **Compatibility** | **SUPPORTED** (see `docs/internal/PHASE_7_X402_XLAYER_COMPATIBILITY.md`)                           |
-| **Date**          | 2026-07-14                                                                                         |
-| **Starting SHA**  | `f54cf94be15278c50ec567f1961c95130f8ff92e`                                                         |
-| **Ending SHA**    | See §32 (local commit on `master`; no remote)                                                      |
-| **Protocol**      | x402 **V2** (`x402Version = 2`)                                                                    |
-| **Network**       | X Layer **testnet** only when paid mode enabled (`eip155:1952` / chain `1952`)                     |
-| **Default**       | `X402_ENABLED=false`                                                                               |
-| **PRD version**   | v1.1                                                                                               |
-| **Local branch**  | `master`                                                                                           |
-| **Migration**     | `0004_payment_intents`                                                                             |
+| Field             | Value                                                                                                                      |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| **Status**        | **Implemented (automated security closure complete)** — **READY_FOR_MANUAL_TESTNET_REVIEW** — Phase 7 **NOT ACCEPTED** yet |
+| **Compatibility** | **SUPPORTED** (see `docs/internal/PHASE_7_X402_XLAYER_COMPATIBILITY.md`)                                                   |
+| **Date**          | 2026-07-14                                                                                                                 |
+| **Starting SHA**  | `f54cf94be15278c50ec567f1961c95130f8ff92e`                                                                                 |
+| **Phase 7 impl**  | `629496b66e1a34ae2f52afdae831c986a1b4bc8b`                                                                                 |
+| **Ending SHA**    | Security closure commit (see §38 / `git log -1`)                                                                           |
+| **Protocol**      | x402 **V2** (`x402Version = 2`)                                                                                            |
+| **Network**       | X Layer **testnet** only when paid mode enabled (`eip155:1952` / chain `1952`)                                             |
+| **Default**       | `X402_ENABLED=false`                                                                                                       |
+| **PRD version**   | v1.1                                                                                                                       |
+| **Local branch**  | `master`                                                                                                                   |
+| **Migrations**    | `0004_payment_intents` + `0005_payment_security_closure`                                                                   |
 
-**Do not start Phase 8 until product-owner payment review is accepted.**
+**Do not start Phase 8 until product-owner payment / manual testnet review is accepted.**
 
 ## 2. Starting SHA
 
@@ -284,3 +285,145 @@ Compatibility is **not blocked**. Remaining non-code gates: product-owner paymen
 ## 37. Recommended Next Phase
 
 **Do not recommend Phase 8** until product-owner payment review is completed and accepted.
+
+---
+
+## 38. Phase 7 Payment Security Closure
+
+### 38.1 Verdict
+
+| Field                  | Value                                                               |
+| ---------------------- | ------------------------------------------------------------------- |
+| **Target**             | **READY_FOR_MANUAL_TESTNET_REVIEW**                                 |
+| **Phase 7 ACCEPTED**   | **No** (manual payment review + live smoke still required)          |
+| **Live smoke claimed** | **No**                                                              |
+| **Mainnet**            | Not used                                                            |
+| **Funded wallet**      | Not used in automated path                                          |
+| **Remote / push**      | None                                                                |
+| **Prior self-audit**   | Source of truth: production OKX unwired, no reconcile, weak fencing |
+
+### 38.2 Blockers closed
+
+| #   | Blocker                        | Implementation                                                                                     |
+| --- | ------------------------------ | -------------------------------------------------------------------------------------------------- |
+| 1   | Production OKX facilitator     | `createFacilitatorAdapter` → official `OKXFacilitatorClient` in `okx-facilitator-client.ts` only   |
+| 2   | Settlement reconciliation      | `PaymentReconciliationService` + `getSettleStatus(txHash)`; no re-settle; `manual_review` terminal |
+| 3   | Settled-without-audit recovery | `SettledAuditRecoveryService` + `paidAuditIdempotencyKey` (`x402-audit:<requirementId>`)           |
+| 4   | Idempotency / replay           | Required `Idempotency-Key`; unique hash; always body fingerprint; `replayed` status removed        |
+| 5   | Multi-process concurrency      | `claimOwnership` fencing; dual-service shared-DB race test                                         |
+| 6   | Wallet E2E                     | Official ExactEvmScheme buyer + EIP-1193 connect-on-click; mock tests offline                      |
+
+### 38.3 Official facilitator wiring
+
+- Production + enabled + complete credentials → official hosted OKX client.
+- Credentials only to official client; never DB/logs/error responses/browser.
+- Placeholder unauthenticated HTTP path removed from production path.
+- Tests inject `FacilitatorTransport` / mock OKX client (no network).
+- Architecture: `@okxweb3/*` only in `okx-facilitator-client.ts` and `build-payment-authorization.ts`.
+
+### 38.4 Settlement reconciliation
+
+- `settlement_pending` + user “do not pay again”; never auto re-settle.
+- With tx hash: trusted `getSettleStatus` → settled / failed / pending / bounded → `manual_review`.
+- Without tx hash: bounded attempts → `manual_review` (no false success).
+- Batch, lease, multi-worker safe; no network I/O inside DB transaction.
+
+### 38.5 Settled-without-audit recovery
+
+- Sweep settled + null public_handle after grace; atomic claim; stable audit idempotency; single enqueue; idempotent attach; never reverse settled.
+
+### 38.6 Concurrency / fencing
+
+- Verify/settle ownership tokens with lease; loser reloads; stale reclaimable.
+- Integration: two `PaymentApplicationService` + two DB clients + shared fake facilitator counter → verify ≤1, settle ≤1, one intent.
+
+### 38.7 Wallet implementation status
+
+- Browser paid flow helpers + panel; official authorization builder with EIP-712 domain from package (`USD₮0` / `1`).
+- Automated: mock signer + mock EIP-1193 behaviors offline.
+- Live facilitator wallet acceptance: **NOT CLAIMED**.
+
+### 38.8 Privacy tests
+
+- Sentinel values for signature, authorization, API key, secret, passphrase absent from fingerprints, snapshots, public messages.
+- Fixture `41_payment_secret_leakage`.
+
+### 38.9 Database migration
+
+- `0005_payment_security_closure.sql`: owner claim columns, reconcile counters, request_snapshot, unique idempotency, reconcile/orphan indexes, amount digits CHECK, status CHECK (incl. `manual_review`).
+- Non-destructive / forward-only.
+
+### 38.10 Fixtures
+
+`pnpm x402:fixture` — **43/43** offline cases (01–42 + extras), including:
+
+1. Production facilitator factory wiring
+2. Missing credentials fail closed  
+   3–5. Reconcile success / failure / still pending  
+   6–8. Crash recovery + dual recovery worker  
+   9–10. Dual verify / dual settle  
+   11–14. Idempotency / auth binding cases  
+   15–16. Wallet auth build / user reject
+3. Payment secret leakage
+
+### 38.11 Exact test evidence (security closure)
+
+| Suite                                        | Result                    |
+| -------------------------------------------- | ------------------------- |
+| `@agentlint/payments` unit (38)              | Pass                      |
+| `pnpm x402:fixture` (43)                     | Pass                      |
+| ASP payment integration (9)                  | Pass                      |
+| Dual-service shared-DB race (1)              | Pass (verify=1, settle=1) |
+| Architecture isolation (`@okxweb3` boundary) | Pass                      |
+
+### 38.11b Exact command results (security closure validation)
+
+| Command                    | Exit | Notes                                                                 |
+| -------------------------- | ---- | --------------------------------------------------------------------- |
+| `docker compose ps`        | 0    | postgres + redis healthy                                              |
+| `pnpm db:migrate`          | 0    | 6 SQL files present (incl. `0005_payment_security_closure.sql`)       |
+| `pnpm lint`                | 0    | 16/16 turbo tasks                                                     |
+| `pnpm typecheck`           | 0    | 16/16 turbo tasks                                                     |
+| `pnpm test`                | 0    | monorepo + public-copy check                                          |
+| `pnpm test:unit`           | 0    | Pass                                                                  |
+| `pnpm test:integration`    | 0    | Pass (incl. dual-service payment race)                                |
+| `pnpm test:security`       | 0    | 87 tests                                                              |
+| `pnpm test:architecture`   | 0    | audit-engine + ai + api boundaries                                    |
+| `pnpm test:engine`         | 0    | 30 passed, 7 skipped (integration fixtures)                           |
+| `pnpm test:ai`             | 0    | 100 tests                                                             |
+| `pnpm test:web`            | 0    | 22 tests (incl. paid-audit-flow)                                      |
+| `pnpm test:api`            | 0    | 81 tests                                                              |
+| `pnpm test:e2e`            | 0    | 26 passed                                                             |
+| `pnpm test:accessibility`  | 0    | 5 passed (retry alone after port conflict with parallel e2e)          |
+| `pnpm test:payments`       | 0    | 38 tests                                                              |
+| `pnpm test:public-copy`    | 0    | PASS (45 files)                                                       |
+| `pnpm format:check`        | 0    | All matched files Prettier-clean                                      |
+| `pnpm build`               | 0    | API + Next.js production build                                        |
+| `pnpm audit:fixture`       | 0    | Phase 4 scores unchanged (e.g. healthy 89/B; unreachable 40/F)        |
+| `pnpm ai:fixture`          | 0    | 16/16; score/grade unchanged                                          |
+| `pnpm x402:fixture`        | 0    | **43/43** offline                                                     |
+
+**Invariants checked:** Phase 4 scores unchanged · Phase 5 AI fixtures unchanged · Phase 6 free path unchanged · paid audit only after settled · no automated internet · no funded wallet · no live smoke claim · health/ready paths intact.
+
+### 38.12 Remaining live testnet limitations
+
+1. Real OKX facilitator credentials + testnet funds required for manual smoke.
+2. Hosted facilitator kind list / latency not exercised in CI.
+3. Product-owner UX checklist still open (`PHASE_7_MANUAL_TEST.md`).
+4. No mainnet path; do not enable `eip155:196`.
+
+### 38.13 Git (security closure)
+
+| Item          | Value                                      |
+| ------------- | ------------------------------------------ |
+| Branch        | `master`                                   |
+| Message       | `fix: close phase 7 payment security gaps` |
+| Final SHA     | `7b0ac9344c858e6ba989aad598887163acd5e2e7` |
+| Remote / push | **None**                                   |
+
+### 38.14 Phase status after patch
+
+**Implemented (automated security closure complete)**  
+**Manual testnet/payment review pending**  
+**READY_FOR_MANUAL_TESTNET_REVIEW**  
+**Phase 7 NOT ACCEPTED** — do not start Phase 8.

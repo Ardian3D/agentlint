@@ -93,10 +93,7 @@ export async function createAudit(
   return json as CreateAuditResponse;
 }
 
-export type PaidAuditChallengeDetails = {
-  x402Version: number;
-  accepts: unknown[];
-  resource: string;
+export type PaymentChallengeDetails = {
   testnet: true;
   networkLabel: string;
   assetSymbol: string;
@@ -104,12 +101,29 @@ export type PaidAuditChallengeDetails = {
   recipientSummary: string;
   expiresAt: string;
   requirementId: string;
+  accepts?: Array<{
+    scheme: "exact";
+    network: string;
+    maxAmountRequired: string;
+    asset: string;
+    payTo: string;
+    resource: string;
+    description: string;
+    mimeType: string;
+    maxTimeoutSeconds: number;
+    extra?: Record<string, unknown>;
+  }>;
+  resource?: string;
 };
+
+/** @deprecated use PaymentChallengeDetails */
+export type PaidAuditChallengeDetails = PaymentChallengeDetails;
 
 /**
  * Paid A2MCP path (PRD §23.5). Unpaid → 402 with challenge details.
  * Never send client price/asset/recipient overrides.
  * paymentSignatureHeader is the official PAYMENT-SIGNATURE value (opaque to UI).
+ * Never logs the signature header.
  */
 export async function createPaidAudit(
   body: CreateAuditRequest,
@@ -133,19 +147,39 @@ export async function createPaidAudit(
     cache: "no-store",
   });
 
-  const json = (await parseJson(res)) as CreateAuditResponse | ApiErrorBody | null;
-  if (!res.ok) {
-    const err = json && "error" in json ? json.error : null;
-    const retryHeader = res.headers.get("Retry-After");
+  const json = (await parseJson(res)) as
+    (CreateAuditResponse & { meta?: { paymentStatus?: string } }) | ApiErrorBody | null;
+
+  // Settlement pending returns 202 with error body (no publicHandle).
+  if (
+    res.status === 202 &&
+    json &&
+    "error" in json &&
+    (json as ApiErrorBody).error?.code === "PAYMENT_SETTLEMENT_PENDING"
+  ) {
+    const err = (json as ApiErrorBody).error;
     throw new ApiClientError(
-      res.status,
-      err?.code ?? "REQUEST_FAILED",
-      err?.message ?? "Could not start paid audit.",
-      err?.details ?? null,
-      retryHeader ? Number(retryHeader) : undefined,
+      202,
+      err.code,
+      err.message || "Settlement pending. Do not pay again.",
+      err.details ?? null,
     );
   }
-  return json as CreateAuditResponse;
+
+  // Paid success also uses 202 (enqueue accepted) with data.publicHandle.
+  if (res.ok || (res.status === 202 && json && "data" in json)) {
+    return json as CreateAuditResponse;
+  }
+
+  const err = json && "error" in json ? json.error : null;
+  const retryHeader = res.headers.get("Retry-After");
+  throw new ApiClientError(
+    res.status,
+    err?.code ?? "REQUEST_FAILED",
+    err?.message ?? "Could not start paid audit.",
+    err?.details ?? null,
+    retryHeader ? Number(retryHeader) : undefined,
+  );
 }
 
 export async function fetchAuditStatus(publicHandle: string): Promise<PublicAuditStatusView> {

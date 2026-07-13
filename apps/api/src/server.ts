@@ -45,7 +45,12 @@ async function shutdown(signal: string) {
   }, 10_000);
   forceTimer.unref();
 
-  // Stop audit worker before closing connections
+  // Stop workers before closing connections
+  try {
+    await app.locals.paymentWorker?.stop();
+  } catch {
+    // best effort
+  }
   try {
     await app.locals.jobQueue?.stop();
   } catch {

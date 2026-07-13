@@ -7,13 +7,13 @@
 
 ## 1. Starting condition
 
-| Item                         | Value                                                                                              |
-| ---------------------------- | -------------------------------------------------------------------------------------------------- |
-| Starting SHA                 | `f54cf94be15278c50ec567f1961c95130f8ff92e`                                                         |
-| Phases 1–6                   | Accepted                                                                                           |
-| Phase 1 spike packages       | `@okxweb3/x402-express@0.1.1`, `@okxweb3/x402-core@0.1.0`, `@okxweb3/x402-evm@0.2.1`               |
-| Phase 1 protocol version     | **x402 V2** (`x402Version = 2` exported from `@okxweb3/x402-core`)                                 |
-| Migration from Phase 1 spike | No package major migration required; production wiring + config + adapter isolation still required |
+| Item                         | Value                                                                                                                   |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Starting SHA                 | `f54cf94be15278c50ec567f1961c95130f8ff92e`                                                                              |
+| Phases 1–6                   | Accepted                                                                                                                |
+| Phase 1 spike packages       | `@okxweb3/x402-express@0.1.1`, `@okxweb3/x402-core@0.1.0`, `@okxweb3/x402-evm@0.2.1`                                    |
+| Phase 1 protocol version     | **x402 V2** (`x402Version = 2` exported from `@okxweb3/x402-core`)                                                      |
+| Migration from Phase 1 spike | No package major migration; **security closure** wires official OKX facilitator + ExactEvmScheme buyer + reconciliation |
 
 ## 2. x402 protocol version
 
@@ -138,12 +138,28 @@ Not **BLOCKED** because testnet asset + network + scheme + facilitator client ar
 | Facilitator credentials not provisioned in this environment | Default `X402_ENABLED=false`; mocks for automated tests; fail closed if enabled without config |
 | Hosted facilitator kind list may lag for testnet            | Startup/runtime fail closed; fixture path covers unsupported combination                       |
 | Live smoke needs faucet funds + wallet                      | Optional `pnpm x402:smoke` only; never required for automated acceptance                       |
-| Unicode symbol `USD₮0`                                      | Store address + decimals as authority; safe display metadata                                   |
+| Unicode symbol `USD₮0`                                      | EIP-712 domain from official package (`name`/`version`); display uses safe symbol metadata     |
 
-## 11. Rules for implementation
+## 11. Security closure (post-assessment)
+
+Automated payment security closure (no live smoke):
+
+| Item                        | Status                                                                |
+| --------------------------- | --------------------------------------------------------------------- |
+| Official OKX facilitator    | Wired in `packages/payments` only (`OKXFacilitatorClient`)            |
+| `getSettleStatus` reconcile | Worker + bounded lease/retry → `settled` / `failed` / `manual_review` |
+| Settled-without-audit       | Recovery sweep + `x402-audit:<requirementId>` idempotency             |
+| Idempotency-Key required    | 400 without key; unique hash; always-on body fingerprint              |
+| Multi-worker fencing        | `owner_token` claim + shared-DB dual-service race test                |
+| Wallet buyer                | Official ExactEvmScheme + EIP-1193 (connect on click)                 |
+| Privacy sentinels           | Payment leakage unit + fixture tests                                  |
+| Live facilitator acceptance | **NOT CLAIMED** — manual testnet review pending                       |
+
+## 12. Rules for implementation
 
 - Testnet-only when paid mode is on (refuse chain ID 196 / mainnet CAIP-2).
 - Never accept client tx hash as payment proof.
 - Never unlock resource before **settled**.
 - Never call facilitator from automated unit/fixture tests without injected mock transport.
-- No Phase 8 scope.
+- `@okxweb3/*` only in approved payments adapter/buyer modules.
+- No Phase 8 scope until manual testnet/payment review is accepted.

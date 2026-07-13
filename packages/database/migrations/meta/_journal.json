@@ -36,6 +36,13 @@
       "when": 1784000000000,
       "tag": "0004_payment_intents",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1784100000000,
+      "tag": "0005_payment_security_closure",
+      "breakpoints": true
     }
   ]
 }

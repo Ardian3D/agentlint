@@ -2,13 +2,13 @@ import type { PaymentIntentStatus } from "./types.js";
 
 const TRANSITIONS: Record<PaymentIntentStatus, readonly PaymentIntentStatus[]> = {
   required: ["verification_pending", "expired", "failed"],
-  verification_pending: ["verified", "failed", "expired"],
+  verification_pending: ["verified", "failed", "expired", "required"],
   verified: ["settlement_pending", "failed"],
-  settlement_pending: ["settled", "failed", "settlement_pending"],
-  settled: ["replayed"],
+  settlement_pending: ["settled", "failed", "settlement_pending", "manual_review"],
+  settled: [],
   failed: [],
   expired: [],
-  replayed: [],
+  manual_review: [],
 };
 
 export function canTransitionPaymentIntent(
@@ -30,11 +30,14 @@ export function assertPaymentIntentTransition(
 
 /** Only settled unlocks the paid protected resource. */
 export function unlocksPaidResource(status: PaymentIntentStatus): boolean {
-  return status === "settled" || status === "replayed";
+  return status === "settled";
 }
 
 export function isTerminalPaymentIntentStatus(status: PaymentIntentStatus): boolean {
   return (
-    status === "settled" || status === "failed" || status === "expired" || status === "replayed"
+    status === "settled" ||
+    status === "failed" ||
+    status === "expired" ||
+    status === "manual_review"
   );
 }

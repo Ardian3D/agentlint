@@ -10,6 +10,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js",
+      "default": "./dist/browser.js"
     }
   },
   "files": [
@@ -34,6 +39,8 @@
     "@agentlint/config": "workspace:*",
     "@agentlint/database": "workspace:*",
     "@agentlint/shared": "workspace:*",
+    "@okxweb3/x402-core": "0.1.0",
+    "@okxweb3/x402-evm": "0.2.1",
     "zod": "^3.25.76"
   },
   "devDependencies": {

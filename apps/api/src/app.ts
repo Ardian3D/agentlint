@@ -21,10 +21,15 @@ import { AuditJobQueue } from "./services/audit-job-queue.js";
 import { PublicAuditApplicationService } from "./services/public-audit-application.js";
 import { DomainError, DomainErrorCode } from "@agentlint/shared";
 import {
-  FacilitatorAdapter,
+  createFacilitatorAdapter,
   PaymentApplicationService,
+  PaymentReconciliationService,
+  PaymentWorker,
+  SettledAuditRecoveryService,
   loadX402Config,
   type FacilitatorTransport,
+  type OfficialOkxFacilitatorClient,
+  type OkxClientFactory,
 } from "@agentlint/payments";
 
 export type CreateAppOptions = {
@@ -46,14 +51,21 @@ export type CreateAppOptions = {
   rateLimits?: RateLimitConstants;
   /** Injected facilitator transport for tests (never network). */
   facilitatorTransport?: FacilitatorTransport;
+  /** Inject official OKX client (tests assert production wiring without network). */
+  okxClient?: OfficialOkxFacilitatorClient;
+  okxClientFactory?: OkxClientFactory;
   /** Override process env for x402 config (tests). */
   x402Env?: NodeJS.ProcessEnv;
+  /** Start payment reconciliation/recovery worker. Default follows startWorker. */
+  startPaymentWorker?: boolean;
 };
 
 export type AppWithServices = Express & {
   locals: Express["locals"] & {
     jobQueue?: AuditJobQueue;
     auditService?: PublicAuditApplicationService;
+    paymentWorker?: PaymentWorker;
+    paymentService?: PaymentApplicationService;
   };
 };
 
@@ -147,10 +159,16 @@ export function createApp(options: CreateAppOptions): AppWithServices {
   });
 
   // Phase 7 x402 — disabled by default; paid surface is POST /asp/v1/audit only.
-  const x402Config = loadX402Config(options.x402Env ?? process.env);
-  const facilitator = new FacilitatorAdapter({
+  // Production: official OKXFacilitatorClient via createFacilitatorAdapter (packages/payments).
+  // Tests: inject facilitatorTransport (offline) — never network.
+  const x402Env = options.x402Env ?? process.env;
+  const x402Config = loadX402Config(x402Env);
+  const facilitator = createFacilitatorAdapter({
     config: x402Config,
     transport: options.facilitatorTransport,
+    okxClient: options.okxClient,
+    okxClientFactory: options.okxClientFactory,
+    nodeEnv: String(x402Env.NODE_ENV ?? env.NODE_ENV ?? "development"),
   });
   const paymentService = new PaymentApplicationService({
     db,
@@ -160,8 +178,43 @@ export function createApp(options: CreateAppOptions): AppWithServices {
     log: (msg, fields) => logger.info(fields ?? {}, msg),
   });
 
+  const paymentReconciliation = new PaymentReconciliationService({
+    db,
+    facilitator,
+    log: (msg, fields) => logger.info(fields ?? {}, msg),
+  });
+  const settledAuditRecovery = new SettledAuditRecoveryService({
+    db,
+    hashSecret: env.PERSISTENCE_HASH_SECRET,
+    createAudit: async (input) => {
+      const result = await auditService.createAudit({
+        body: input.body,
+        idempotencyKey: input.idempotencyKey,
+        requestId: input.requestId,
+        req: { ip: "127.0.0.1", socket: { remoteAddress: "127.0.0.1" }, headers: {} },
+      });
+      return {
+        publicHandle: result.body.data.publicHandle,
+        statusCode: result.statusCode,
+      };
+    },
+    log: (msg, fields) => logger.info(fields ?? {}, msg),
+  });
+  const paymentWorker = new PaymentWorker({
+    reconciliation: paymentReconciliation,
+    recovery: settledAuditRecovery,
+    log: (msg, fields) => logger.info(fields ?? {}, msg),
+  });
+
+  const startPaymentWorker = options.startPaymentWorker ?? startWorker;
+  if (startPaymentWorker && x402Config.enabled) {
+    paymentWorker.start();
+  }
+
   app.locals.jobQueue = jobQueue;
   app.locals.auditService = auditService;
+  app.locals.paymentWorker = paymentWorker;
+  app.locals.paymentService = paymentService;
 
   app.use(createHealthRouter(version));
   app.use(createReadyRouter({ env, db, redis }));

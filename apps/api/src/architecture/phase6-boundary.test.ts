@@ -37,6 +37,8 @@ describe("Phase 6 architecture boundaries", () => {
     expect(server).not.toMatch(/x402-spike/);
     expect(app).not.toMatch(/x402-spike/);
     expect(app).not.toMatch(/@okxweb3\/x402/);
+    // Production wiring goes through @agentlint/payments createFacilitatorAdapter
+    expect(app).toMatch(/createFacilitatorAdapter/);
   });
 
   it("paid ASP route exists and has no manual settlement/debug endpoints", () => {

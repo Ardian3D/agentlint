@@ -107,6 +107,9 @@ importers:
 
   apps/web:
     dependencies:
+      "@agentlint/payments":
+        specifier: workspace:*
+        version: link:../../packages/payments
       "@agentlint/shared":
         specifier: workspace:*
         version: link:../../packages/shared
@@ -313,6 +316,12 @@ importers:
       "@agentlint/shared":
         specifier: workspace:*
         version: link:../shared
+      "@okxweb3/x402-core":
+        specifier: 0.1.0
+        version: 0.1.0
+      "@okxweb3/x402-evm":
+        specifier: 0.2.1
+        version: 0.2.1(typescript@5.9.3)
       zod:
         specifier: ^3.25.76
         version: 3.25.76

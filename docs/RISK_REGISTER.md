@@ -1,7 +1,7 @@
 ﻿# AgentLint Risk Register
 
-- **Version:** 1.8 (Phase 6 final queue + abuse-control closure; manual web review still pending)
-- **Date:** 2026-07-13 (Phase 6 final security/queue patch)
+- **Version:** 1.9 (Phase 7 payment security closure; manual testnet review still pending)
+- **Date:** 2026-07-14 (Phase 7 payment security closure)
 - **Source:** PRD v1.1 §39 expanded for Phase 0 operations
 - **Owner model:** Component-level until a named operator is assigned
 
@@ -121,38 +121,38 @@ Probability and impact use: **Low | Medium | High | Critical**.
 
 ## R-010 x402 integration mismatch
 
-| Field           | Detail                                                                                                                              |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| **Description** | OKX SDK API, header names, or network config differ from assumptions; paid path fails at listing time.                              |
-| **Probability** | Medium                                                                                                                              |
-| **Impact**      | High                                                                                                                                |
-| **Mitigation**  | Isolated `@agentlint/payments` adapter; official V2 headers; CAIP-2 testnet only when enabled; offline fixtures + mock facilitator. |
-| **Detection**   | Payment verification error rate; `pnpm test:payments` / `pnpm x402:fixture`; integration ASP tests.                                 |
-| **Owner**       | `@agentlint/payments` + `apps/api` ASP route                                                                                        |
-| **Phase 7**     | Compatibility **SUPPORTED** (X Layer testnet 1952). Live facilitator still needs OKX credentials when `X402_ENABLED=true` in prod.  |
+| Field           | Detail                                                                                                                                                                                                |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | OKX SDK API, header names, or network config differ from assumptions; paid path fails at listing time.                                                                                                |
+| **Probability** | Low–Medium                                                                                                                                                                                            |
+| **Impact**      | High                                                                                                                                                                                                  |
+| **Mitigation**  | Official `OKXFacilitatorClient` + `getSettleStatus` wired only in `@agentlint/payments`; ExactEvmScheme buyer; fail-closed missing prod credentials; offline fixtures (43) + dual-service race tests. |
+| **Detection**   | `pnpm test:payments` / `pnpm x402:fixture`; ASP + concurrency integration tests.                                                                                                                      |
+| **Owner**       | `@agentlint/payments` + `apps/api` ASP route                                                                                                                                                          |
+| **Phase 7**     | Security closure **implemented** (automated). Live facilitator still needs real OKX credentials for manual testnet review — **not claimed** in automated suite.                                       |
 
 ## R-011 Payment replay attacks
 
-| Field           | Detail                                                                                                                                 |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| **Description** | Attacker reuses a prior payment authorization to obtain free audits.                                                                   |
-| **Probability** | Medium                                                                                                                                 |
-| **Impact**      | High                                                                                                                                   |
-| **Mitigation**  | Authorization fingerprint unique index; settlement tx unique; CAS status transitions; resource/amount/network/asset/recipient binding. |
-| **Detection**   | Replay fixtures; concurrent CAS tests; ASP integration tests.                                                                          |
-| **Owner**       | `payment_intents` + `@agentlint/payments`                                                                                              |
-| **Phase 7**     | Implemented offline; product-owner live payment review still **pending**.                                                              |
+| Field           | Detail                                                                                                                                                                                       |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Attacker reuses a prior payment authorization or idempotency key to obtain free audits.                                                                                                      |
+| **Probability** | Low–Medium                                                                                                                                                                                   |
+| **Impact**      | High                                                                                                                                                                                         |
+| **Mitigation**  | Required Idempotency-Key; unique idempotency hash; unique auth fingerprint + settlement tx; always-on request fingerprint; fencing CAS; settled-only unlock; no public markPaid/forceSettle. |
+| **Detection**   | Replay fixtures; dual-worker claim tests; shared-DB race integration test.                                                                                                                   |
+| **Owner**       | `payment_intents` + `@agentlint/payments`                                                                                                                                                    |
+| **Phase 7**     | Security closure **implemented** offline; product-owner live payment review still **pending**.                                                                                               |
 
 ## R-012 Secret leakage (product)
 
-| Field           | Detail                                                                                                                                               |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Description** | API keys, payment payloads, or target secrets appear in git, logs, client bundles, or persisted evidence.                                            |
-| **Probability** | Low                                                                                                                                                  |
-| **Impact**      | Critical                                                                                                                                             |
-| **Mitigation**  | `.gitignore` for `.env`; redaction before persistence; no secrets in public reports; never send payment creds to DeepSeek; CI secret scanning later. |
-| **Detection**   | Log reviews; redaction unit tests; repo scans.                                                                                                       |
-| **Owner**       | platform-wide                                                                                                                                        |
+| Field           | Detail                                                                                                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | API keys, payment payloads, or target secrets appear in git, logs, client bundles, or persisted evidence.                                                                 |
+| **Probability** | Low                                                                                                                                                                       |
+| **Impact**      | Critical                                                                                                                                                                  |
+| **Mitigation**  | Credentials only to official OKX client; never in DB/logs/error responses/browser; payment-specific leakage tests with sentinels; request_snapshot strips payment fields. |
+| **Detection**   | `payment-leakage` unit tests; fixture 41; architecture isolation tests.                                                                                                   |
+| **Owner**       | platform-wide + `@agentlint/payments`                                                                                                                                     |
 
 ## R-013 Database exposure
 

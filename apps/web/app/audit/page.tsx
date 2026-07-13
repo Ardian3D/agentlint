@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PageShell } from "../../components/page-shell";
 import { AuditForm } from "../../components/audit-form";
 import { Badge } from "../../components/ui/badge";
-import { PaymentPanel } from "../../components/payment-panel";
+import { PaidAuditPanel } from "../../components/paid-audit-panel";
 
 export const metadata: Metadata = {
   title: "Run an audit",
@@ -79,7 +79,7 @@ export default function AuditPage() {
               </ul>
             </div>
 
-            <PaymentPanel state="idle" />
+            <PaidAuditPanel />
           </aside>
         </div>
       </div>

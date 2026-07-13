@@ -15,22 +15,32 @@ Public audit jobs are stored in **Redis** (pending/processing/outbox/dead lists 
 Job payloads contain **safe identifiers only** (`auditId`, attempt, timestamps) — never request URLs or query strings.
 Workers load the sampling URL from `audit_targets.normalized_url` (path-only, no credentials/query).
 
-### Phase 7 payment intents (migration `0004_payment_intents`)
+### Phase 7 payment intents (`0004_payment_intents` + `0005_payment_security_closure`)
 
 Paid ASP audits (`POST /asp/v1/audit`) create a **`payment_intents`** row **before** the audit exists.
 Settlement unlocks audit creation; only then may `public_handle` (and optionally `audit_id`) be attached.
 `payment_events` remains the post-audit ledger when a real audit UUID is known.
 
-| Column                                    | Notes                                              |
-| ----------------------------------------- | -------------------------------------------------- |
-| `requirement_id`                          | Server-generated opaque id (unique)                |
-| `amount_base_units`                       | Integer digit string (never float / JS number)     |
-| `authorization_fingerprint`               | Unique when set (replay guard)                     |
-| `settlement_tx_hash`                      | Unique when set                                    |
-| `status`                                  | `required` → … → **`settled`** unlocks paid access |
-| Raw signed payloads / facilitator secrets | **Never stored**                                   |
+| Column                                     | Notes                                                              |
+| ------------------------------------------ | ------------------------------------------------------------------ |
+| `requirement_id`                           | Server-generated opaque id (**unique**)                            |
+| `amount_base_units`                        | Integer digit string CHECK `^[0-9]+$` (never float / JS number)    |
+| `authorization_fingerprint`                | **Unique** when set (replay guard)                                 |
+| `settlement_tx_hash`                       | **Unique** when set                                                |
+| `idempotency_key_hash`                     | **Unique** when set (one intent per paid-operation key)            |
+| `request_fingerprint`                      | Compared on all paid retries                                       |
+| `request_snapshot`                         | Safe targetUrl/name/description for recovery (no secrets)          |
+| `owner_token` / `owner_phase` / expires    | Fencing claim for multi-worker verify/settle/reconcile/recovery    |
+| `reconcile_attempts` / `last_reconcile_at` | Settlement reconciliation worker                                   |
+| `status`                                   | CHECK allow-list incl. `manual_review`; only **`settled`** unlocks |
+| `audit_id`                                 | FK → `audits` ON DELETE restrict                                   |
+| Raw signed payloads / facilitator secrets  | **Never stored**                                                   |
 
-Latest migration: `0004_payment_intents` (after `0003_audit_public_handle`).
+**DB-enforced:** unique requirement / auth fp / settlement tx / idempotency hash; amount digits; status allow-list; audit FK.
+
+**App-level (not full DB CHECK):** transition graph in `state-machine.ts`; public_handle ↔ audit consistency after attach; request fingerprint equality on retries (status set may evolve without destructive migration).
+
+Latest migrations: `0004_payment_intents`, `0005_payment_security_closure`.
 
 ```mermaid
 erDiagram

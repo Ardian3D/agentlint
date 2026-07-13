@@ -11,7 +11,8 @@ export type ProtectedOperationType = "asp_audit_create";
 
 /**
  * Application payment intent lifecycle.
- * `settled` is the only state that unlocks the paid resource.
+ * Only `settled` unlocks the paid resource.
+ * Status `manual_review` is a safe terminal for unresolvable settlement without inventing success.
  */
 export type PaymentIntentStatus =
   | "required"
@@ -21,7 +22,7 @@ export type PaymentIntentStatus =
   | "settled"
   | "failed"
   | "expired"
-  | "replayed";
+  | "manual_review";
 
 export type PaymentRequirementAccept = {
   scheme: typeof X402_SCHEME_EXACT;
@@ -81,6 +82,14 @@ export type FacilitatorSettleResult = {
   errorReason?: string;
 };
 
+export type FacilitatorSettleStatusResult = {
+  success: boolean;
+  status: "pending" | "success" | "failed" | "unknown";
+  txHash?: string;
+  networkId?: string;
+  errorReason?: string;
+};
+
 export type SafePaymentErrorCode =
   | "PAYMENT_REQUIRED"
   | "PAYMENT_DISABLED"
@@ -93,9 +102,11 @@ export type SafePaymentErrorCode =
   | "PAYMENT_VERIFICATION_FAILED"
   | "PAYMENT_SETTLEMENT_FAILED"
   | "PAYMENT_SETTLEMENT_PENDING"
+  | "PAYMENT_MANUAL_REVIEW"
   | "FACILITATOR_UNAVAILABLE"
   | "UNSUPPORTED_NETWORK"
   | "X402_CONFIG_INVALID"
+  | "IDEMPOTENCY_KEY_REQUIRED"
   | "IDEMPOTENCY_CONFLICT";
 
 export type PaymentIntentRecord = {

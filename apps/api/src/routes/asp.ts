@@ -8,6 +8,7 @@ import {
   PaymentApplicationService,
   PaymentError,
   PAYMENT_RESPONSE_HEADER,
+  paidAuditIdempotencyKey,
   type PaymentRequiredBody,
 } from "@agentlint/payments";
 import type { PublicAuditApplicationService } from "../services/public-audit-application.js";
@@ -25,11 +26,30 @@ export function createAspRouter(deps: {
   router.post("/audit", async (req: Request, res: Response, next: NextFunction) => {
     try {
       const requestId = (req as RequestWithId).requestId ?? "unknown";
+
+      // Fail closed when paid mode is off (before other validation).
+      if (!deps.paymentService.isEnabled()) {
+        throw new HttpError(
+          503,
+          "PAYMENT_DISABLED",
+          "Paid audit mode is not enabled. Use the free preview path or enable X402 testnet config.",
+        );
+      }
+
       const idempotencyKeyHeader = req.header("Idempotency-Key") ?? req.header("idempotency-key");
       const idempotencyKey =
         typeof idempotencyKeyHeader === "string" && idempotencyKeyHeader.trim()
           ? idempotencyKeyHeader.trim().slice(0, 256)
           : undefined;
+
+      // Paid ASP requires Idempotency-Key for replay/recovery safety.
+      if (!idempotencyKey) {
+        throw new HttpError(
+          400,
+          "IDEMPOTENCY_KEY_REQUIRED",
+          "Idempotency-Key header is required for paid audit requests.",
+        );
+      }
 
       if (req.body && typeof req.body === "object" && !Array.isArray(req.body)) {
         for (const key of [
@@ -55,14 +75,6 @@ export function createAspRouter(deps: {
         req.header("PAYMENT-SIGNATURE") ?? req.header("payment-signature") ?? undefined;
       if (paymentHeader && Buffer.byteLength(paymentHeader, "utf8") > MAX_PAYMENT_HEADER) {
         throw new HttpError(400, "PAYMENT_HEADER_TOO_LARGE", "Payment header is too large.");
-      }
-
-      if (!deps.paymentService.isEnabled()) {
-        throw new HttpError(
-          503,
-          "PAYMENT_DISABLED",
-          "Paid audit mode is not enabled. Use the free preview path or enable X402 testnet config.",
-        );
       }
 
       let unlock;
@@ -95,6 +107,7 @@ export function createAspRouter(deps: {
                   message: challenge.body.message,
                   details: {
                     x402Version: challenge.body.x402Version,
+                    // Full accepts for official buyer ExactEvmScheme (no secrets).
                     accepts: challenge.body.accepts,
                     resource: challenge.body.resource,
                     testnet: true,
@@ -127,10 +140,12 @@ export function createAspRouter(deps: {
         throw error;
       }
 
-      // If this payment already created an audit, return the prior public handle path via idempotency.
+      // Stable payment→audit binding (same key used by settled-without-audit recovery).
+      // Client Idempotency-Key still binds the payment intent; audit uses requirement id.
+      const auditIdempotencyKey = paidAuditIdempotencyKey(unlock.intent);
       const result = await deps.auditService.createAudit({
         body: req.body,
-        idempotencyKey,
+        idempotencyKey: auditIdempotencyKey,
         requestId,
         req: {
           ip: req.ip,

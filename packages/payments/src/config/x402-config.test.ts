@@ -102,4 +102,33 @@ describe("loadX402Config", () => {
   it("formats display amount without floating point authority", () => {
     expect(formatAmountForDisplay("10000", 6, "USDT0")).toContain("0.01");
   });
+
+  it("production enabled requires OKX credentials", () => {
+    expect(() =>
+      loadX402Config({
+        NODE_ENV: "production",
+        X402_ENABLED: "true",
+        X402_NETWORK: XLAYER_TESTNET_CAIP2,
+        X402_CHAIN_ID: "1952",
+        X402_PAY_TO: "0x1111111111111111111111111111111111111111",
+        X402_PRICE_BASE_UNITS: "10000",
+      }),
+    ).toThrow(/OKX_API/);
+  });
+
+  it("production enabled accepts complete credentials", () => {
+    const cfg = loadX402Config({
+      NODE_ENV: "production",
+      X402_ENABLED: "true",
+      X402_NETWORK: XLAYER_TESTNET_CAIP2,
+      X402_CHAIN_ID: "1952",
+      X402_PAY_TO: "0x1111111111111111111111111111111111111111",
+      X402_PRICE_BASE_UNITS: "10000",
+      OKX_API_KEY: "k",
+      OKX_API_SECRET: "s",
+      OKX_API_PASSPHRASE: "p",
+    });
+    expect(cfg.enabled).toBe(true);
+    expect(cfg.okxApiKey).toBe("k");
+  });
 });

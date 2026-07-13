@@ -13,6 +13,12 @@ export const XLAYER_MAINNET_CAIP2 = "eip155:196";
 export const XLAYER_TESTNET_USDT0_ADDRESS = "0x9e29b3aada05bf2d2c827af80bd28dc0b9b4fb0c";
 export const XLAYER_TESTNET_USDT0_DECIMALS = 6;
 export const XLAYER_TESTNET_USDT0_SYMBOL = "USDT0";
+/**
+ * EIP-712 domain for X Layer testnet USDT0 from official `@okxweb3/x402-evm` defaultAssets
+ * (`eip155:1952`). Required by ExactEvmScheme.createPaymentPayload — not guessed.
+ */
+export const XLAYER_TESTNET_USDT0_EIP712_NAME = "USD\u20AE0";
+export const XLAYER_TESTNET_USDT0_EIP712_VERSION = "1";
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 
