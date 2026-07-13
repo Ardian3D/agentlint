@@ -98,11 +98,15 @@ export function StatusPoller({
   const activeStep = !terminal ? 2 : terminal === "completed" ? 4 : 1;
 
   return (
-    <section className="al-card-soft p-6 sm:p-8" aria-live="polite" aria-busy={!terminal}>
-      <div className="flex flex-wrap items-start justify-between gap-4">
+    <section
+      className="al-card-glass al-border-glow al-noise relative p-6 sm:p-8"
+      aria-live="polite"
+      aria-busy={!terminal}
+    >
+      <div className="relative z-[1] flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 space-y-2">
           <p className="al-section-label">Audit status</p>
-          <h1 className="text-2xl font-semibold tracking-tight text-[var(--al-color-charcoal)] sm:text-3xl">
+          <h1 className="al-display text-2xl font-bold tracking-tight text-[var(--al-color-charcoal)] sm:text-3xl">
             {terminal && terminal !== "completed"
               ? terminal === "rejected"
                 ? "Target rejected"
@@ -122,7 +126,7 @@ export function StatusPoller({
       </div>
 
       {!terminal && (
-        <div className="mt-8">
+        <div className="relative z-[1] mt-8">
           <ol className="space-y-3" aria-label="Audit progress steps">
             {STEPS.map((step, index) => {
               const done = index < activeStep;
@@ -130,9 +134,9 @@ export function StatusPoller({
               return (
                 <li
                   key={step.key}
-                  className={`flex items-center gap-3 rounded-[var(--al-radius-md)] border px-4 py-3 text-sm ${
+                  className={`flex items-center gap-3 rounded-[var(--al-radius-lg)] border px-4 py-3.5 text-sm transition duration-300 ${
                     current
-                      ? "border-[rgba(139,124,246,0.45)] bg-[var(--al-color-lavender-soft)]"
+                      ? "border-[rgba(124,108,240,0.45)] bg-[var(--al-color-lavender-soft)] shadow-[0_0_24px_rgba(124,108,240,0.12)]"
                       : done
                         ? "border-[var(--al-color-border)] bg-white"
                         : "border-[var(--al-color-border)] bg-[var(--al-color-surface-muted)] opacity-70"

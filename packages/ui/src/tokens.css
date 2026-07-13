@@ -1,20 +1,22 @@
 :root {
   /* ── Colors ─────────────────────────────────────────── */
-  --al-color-off-white: #f7f8f5;
+  --al-color-off-white: #f6f5f8;
   --al-color-white: #ffffff;
-  --al-color-charcoal: #1a1d21;
-  --al-color-charcoal-muted: #4b5563;
-  --al-color-charcoal-soft: #6b7280;
-  --al-color-lime: #b8ff2c;
-  --al-color-lime-strong: #9ae600;
+  --al-color-charcoal: #0c0e12;
+  --al-color-charcoal-muted: #4a5160;
+  --al-color-charcoal-soft: #6b7285;
+  --al-color-lime: #c8ff3d;
+  --al-color-lime-strong: #b0ef1a;
   --al-color-lavender: #c4b5fd;
-  --al-color-lavender-deep: #8b7cf6;
-  --al-color-lavender-soft: #ede9fe;
+  --al-color-lavender-deep: #7c6cf0;
+  --al-color-lavender-soft: #efeaff;
   --al-color-lilac: #a78bfa;
-  --al-color-border: rgba(26, 29, 33, 0.1);
-  --al-color-border-strong: rgba(26, 29, 33, 0.16);
+  --al-color-violet: #6d5efc;
+  --al-color-ink: #090a0d;
+  --al-color-border: rgba(12, 14, 18, 0.08);
+  --al-color-border-strong: rgba(12, 14, 18, 0.14);
   --al-color-surface: #ffffff;
-  --al-color-surface-muted: #f3f4f1;
+  --al-color-surface-muted: #f1f0f5;
   --al-color-danger: #b91c1c;
   --al-color-danger-bg: #fef2f2;
   --al-color-danger-border: #fecaca;
@@ -24,20 +26,23 @@
   --al-color-success-bg: #f0fdf4;
 
   /* ── Typography ─────────────────────────────────────── */
-  --al-font-sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --al-font-mono: ui-monospace, "Cascadia Code", "Segoe UI Mono", Menlo, monospace;
-  --al-text-hero: clamp(2.25rem, 5vw, 4.25rem);
-  --al-text-h1: clamp(1.875rem, 3vw, 2.5rem);
-  --al-text-h2: clamp(1.5rem, 2.5vw, 1.875rem);
-  --al-text-h3: 1.125rem;
+  --al-font-sans: var(--font-geist-sans), "Inter", system-ui, -apple-system, sans-serif;
+  --al-font-display:
+    var(--font-display), var(--font-geist-sans), "Plus Jakarta Sans", system-ui, sans-serif;
+  --al-font-mono: var(--font-geist-mono), ui-monospace, "Cascadia Code", Menlo, monospace;
+  --al-text-hero: clamp(2.75rem, 7vw, 5.25rem);
+  --al-text-h1: clamp(2.15rem, 4.2vw, 3.25rem);
+  --al-text-h2: clamp(1.75rem, 3vw, 2.5rem);
+  --al-text-h3: 1.2rem;
   --al-text-body: 1.0625rem;
-  --al-text-sm: 0.875rem;
-  --al-text-xs: 0.75rem;
-  --al-leading-tight: 1.15;
-  --al-leading-snug: 1.35;
+  --al-text-sm: 0.9rem;
+  --al-text-xs: 0.78rem;
+  --al-leading-tight: 1.02;
+  --al-leading-snug: 1.28;
   --al-leading-body: 1.65;
-  --al-tracking-tight: -0.025em;
-  --al-tracking-wide: 0.06em;
+  --al-tracking-tighter: -0.05em;
+  --al-tracking-tight: -0.035em;
+  --al-tracking-wide: 0.1em;
 
   /* ── Spacing ────────────────────────────────────────── */
   --al-space-1: 0.25rem;
@@ -57,29 +62,31 @@
   --al-container-sm: 40rem;
   --al-container-md: 48rem;
   --al-container-lg: 64rem;
-  --al-container-xl: 72rem;
+  --al-container-xl: 76rem;
   --al-container-pad: clamp(1.25rem, 4vw, 2rem);
 
   /* ── Radius ─────────────────────────────────────────── */
-  --al-radius-sm: 8px;
-  --al-radius-md: 12px;
-  --al-radius-lg: 16px;
-  --al-radius-xl: 20px;
-  --al-radius-2xl: 24px;
+  --al-radius-sm: 10px;
+  --al-radius-md: 14px;
+  --al-radius-lg: 18px;
+  --al-radius-xl: 24px;
+  --al-radius-2xl: 32px;
   --al-radius-full: 9999px;
 
   /* ── Shadows ────────────────────────────────────────── */
-  --al-shadow-xs: 0 1px 2px rgba(26, 29, 33, 0.04);
-  --al-shadow-sm: 0 1px 3px rgba(26, 29, 33, 0.06), 0 1px 2px rgba(26, 29, 33, 0.04);
-  --al-shadow-md: 0 4px 16px rgba(26, 29, 33, 0.06), 0 1px 3px rgba(26, 29, 33, 0.04);
-  --al-shadow-lg: 0 12px 40px rgba(26, 29, 33, 0.08), 0 2px 8px rgba(26, 29, 33, 0.04);
-  --al-shadow-glow: 0 0 60px rgba(196, 181, 253, 0.22);
+  --al-shadow-xs: 0 1px 2px rgba(12, 14, 18, 0.04);
+  --al-shadow-sm: 0 2px 8px rgba(12, 14, 18, 0.05), 0 1px 2px rgba(12, 14, 18, 0.04);
+  --al-shadow-md: 0 8px 28px rgba(12, 14, 18, 0.07), 0 2px 8px rgba(12, 14, 18, 0.04);
+  --al-shadow-lg: 0 24px 60px rgba(12, 14, 18, 0.1), 0 8px 20px rgba(12, 14, 18, 0.05);
+  --al-shadow-glow: 0 0 80px rgba(124, 108, 240, 0.28);
+  --al-shadow-glow-lime: 0 0 48px rgba(200, 255, 61, 0.35);
 
   /* ── Motion ─────────────────────────────────────────── */
   --al-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --al-duration-fast: 150ms;
-  --al-duration: 220ms;
-  --al-duration-slow: 400ms;
+  --al-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --al-duration-fast: 160ms;
+  --al-duration: 280ms;
+  --al-duration-slow: 520ms;
 
   /* ── Z-index ────────────────────────────────────────── */
   --al-z-header: 40;

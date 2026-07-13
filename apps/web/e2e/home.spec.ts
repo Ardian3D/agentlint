@@ -16,7 +16,7 @@ test.describe("landing page", () => {
     ).toBeVisible();
 
     await expect(page.getByRole("link", { name: /Audit an API/i }).first()).toBeVisible();
-    await expect(page.getByRole("link", { name: /Run your first audit/i })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Run your first audit/i }).first()).toBeVisible();
 
     // Hero preview score includes text, not color alone
     await expect(page.getByText(/Grade B/i).first()).toBeVisible();

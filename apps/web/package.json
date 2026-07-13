@@ -18,6 +18,7 @@
   "dependencies": {
     "@agentlint/shared": "workspace:*",
     "@agentlint/ui": "workspace:*",
+    "motion": "^12.42.2",
     "next": "^16.0.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"

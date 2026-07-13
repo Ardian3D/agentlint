@@ -55,11 +55,11 @@ export function ReportView({ report }: { report: PublicReportView }) {
   return (
     <article className="space-y-6 sm:space-y-8">
       {/* Header + score */}
-      <header className="al-card-soft p-6 sm:p-8">
-        <div className="flex flex-wrap items-start justify-between gap-6">
+      <header className="al-card-glass al-border-glow al-noise relative p-6 sm:p-8">
+        <div className="relative z-[1] flex flex-wrap items-start justify-between gap-6">
           <div className="min-w-0 flex-1 space-y-3">
             <Badge variant="lavender">Readiness report</Badge>
-            <h1 className="text-2xl font-semibold tracking-tight text-[var(--al-color-charcoal)] sm:text-3xl">
+            <h1 className="al-display text-2xl font-bold tracking-tight text-[var(--al-color-charcoal)] sm:text-3xl">
               {report.target.serviceName || report.target.hostname}
             </h1>
             <p className="break-all text-sm text-[var(--al-color-charcoal-muted)]">
@@ -279,7 +279,7 @@ export function ReportView({ report }: { report: PublicReportView }) {
         <button
           type="button"
           onClick={copyShareLink}
-          className="al-btn al-btn-secondary mt-4"
+          className="al-btn al-btn-primary al-shimmer mt-4"
           aria-live="polite"
         >
           {copied ? "Link copied" : "Copy share link"}

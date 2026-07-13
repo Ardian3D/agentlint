@@ -212,7 +212,7 @@ export function AuditForm({ compact = false }: { compact?: boolean }) {
       <button
         type="submit"
         disabled={busy}
-        className="al-btn al-btn-primary al-btn-lg al-btn-full sm:w-auto"
+        className="al-btn al-btn-primary al-btn-lg al-btn-full al-shimmer sm:w-auto"
       >
         {busy ? "Starting audit…" : "Start readiness audit"}
       </button>
