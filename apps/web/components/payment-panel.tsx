@@ -81,7 +81,7 @@ const STATE_COPY: Record<string, string> = {
   starting_audit: "Payment confirmed. Your audit is starting.",
   audit_starting: "Payment confirmed. Your audit is starting.",
   completed: "Payment confirmed. Your report is ready.",
-  expired: "Payment session expired. Try payment again.",
+  expired: "Payment session expired. Start a new payment session when ready.",
   facilitator_unavailable: "Payment facilitator is temporarily unavailable. Try again later.",
   failed_before_submission:
     "We couldn’t prepare the payment authorization. No payment was submitted.",
@@ -166,7 +166,15 @@ export function PaymentPanel(props: {
   primaryLabel: string;
   primaryEnabled: boolean;
   onPrimaryAction?: () => void;
-  onRetry?: () => void;
+  /**
+   * Safe client payment-session reset (clears key/challenge only).
+   * Never reuses a stale Idempotency-Key. Does not open wallet or POST payment.
+   */
+  onResetSession?: () => void;
+  /** Label for reset action (default: Start a new payment session). */
+  resetSessionLabel?: string | null;
+  /** When true, show reset instead of generic "Try payment again". */
+  showResetSession?: boolean;
   /** GET-only status retry after settled + delayed audit prep. */
   onRetryStatusCheck?: () => void;
   /** Settled-only safe proof with server-built explorer URL. */
@@ -188,7 +196,9 @@ export function PaymentPanel(props: {
     primaryLabel,
     primaryEnabled,
     onPrimaryAction,
-    onRetry,
+    onResetSession,
+    resetSessionLabel = null,
+    showResetSession = false,
     onRetryStatusCheck,
     paymentProof = null,
     statusHref = null,
@@ -216,13 +226,9 @@ export function PaymentPanel(props: {
   ];
   const terminalBusy = busy || ASYNC_STATES.includes(state);
 
-  const showRetry =
-    !terminalBusy &&
-    (state === "expired" ||
-      state === "failed_after_submission" ||
-      state === "failed_before_submission" ||
-      state === "user_rejected" ||
-      state === "facilitator_unavailable");
+  // Never show generic "Try payment again" — it reuses stale Idempotency-Key UX.
+  // Safe reset is explicit "Start a new payment session" only for unsubmitted sessions.
+  const showSessionReset = Boolean(showResetSession && onResetSession) && !terminalBusy;
 
   const summaryAmount =
     challenge?.amountDisplay ?? preview?.amountDisplay ?? SAFE_PAYMENT_DISPLAY.amountDisplay;
@@ -457,15 +463,15 @@ export function PaymentPanel(props: {
           </SecondaryButton>
         ) : null}
 
-        {showRetry ? (
+        {showSessionReset ? (
           <SecondaryButton
             type="button"
-            onClick={onRetry}
+            onClick={onResetSession}
             disabled={terminalBusy}
-            data-testid="paid-retry-payment"
+            data-testid="paid-reset-session"
             className="w-full sm:w-auto"
           >
-            Try payment again
+            {resetSessionLabel?.trim() || "Start a new payment session"}
           </SecondaryButton>
         ) : null}
       </div>

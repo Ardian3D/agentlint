@@ -137,6 +137,16 @@ Repairs settled rows with `public_handle` + null `audit_id`, and clears stale `P
 - Request fingerprint **always** compared on paid retries.
 - Status `replayed` **removed** — only `settled` unlocks.
 
+### Client payment-session lifecycle (browser)
+
+Server rules above are authoritative and unchanged. The web client must not reuse a key after the form diverges:
+
+1. **Before challenge:** form editable; no key retained until explicit **Pay**.
+2. **On Pay:** generate one key + bind one **canonical** request body snapshot (same body for challenge POST and signed POST).
+3. **Challenge open, unsigned:** form change marks session obsolete → **Start a new payment session** (clears key/challenge; preserves form; no auto wallet/challenge).
+4. **Signature submitted / verifying / settlement_pending / settled:** form locked; restore status only; never rotate key or re-challenge.
+5. **`IDEMPOTENCY_CONFLICT`:** treat as stale client session → reset UX (not “Try payment again” with the same key).
+
 ## Wallet E2E (browser)
 
 - Free path remains on audit page without wallet requirement.

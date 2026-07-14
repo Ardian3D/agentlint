@@ -922,3 +922,28 @@ Used existing settled testnet intents in local Postgres (no new payment). After 
 - No payment rule / pricing / facilitator / settlement / replay / state machine / scoring changes
 - No push
 - Product-owner live review of an existing settled op remains recommended after local restart if dev cache was stale
+
+## 45. Phase 7 Payment Session Reset and Idempotency Retry UX Closure
+
+### 45.1 Exact stale state (root cause)
+
+Server `IDEMPOTENCY_CONFLICT` was correct. The browser reused a prior `Idempotency-Key` after the audit form/target changed:
+
+1. `stableIdem()` kept `idemKey` in React state across form edits and after **Try payment again**.
+2. Challenge/sign POSTs rebuilt the body from **live** form state while still sending the **old** key.
+3. `onRetryPayment` early-returned when `shouldHidePaymentCta` was true for post-failure states (including mapped conflict), so the button could no-op while the stale key survived.
+4. Generic **Try payment again** copy implied a safe retry without rotating the client session.
+
+### 45.2 Lifecycle fix
+
+- One payment session = one key + one immutable canonical body fingerprint.
+- Form drift after challenge (unsigned) → obsolete session + **Start a new payment session**.
+- After signature / poll / settled → form locked; restore only.
+- Reset clears key, challenge, requirement binding; preserves form; new key only on next Pay.
+- `mapPaidError(IDEMPOTENCY_CONFLICT)` → `failed_before_submission` with session-reset copy.
+
+### 45.3 Safety
+
+- No server idempotency/pricing/settlement changes
+- No live payment in this closure
+- No Phase 8 / no push

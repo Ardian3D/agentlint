@@ -190,7 +190,9 @@ Rejected / timed out / failed messages are honest and non-technical. Global `err
 - Settled + ready: `router.replace` to server `statusUrl` (processing) or `reportUrl` (completed). Public handle authority is the audit row / payment status DTO — never requirementId, never internal UUID, never a client-invented handle.
 - After settle: **Payment confirmed** + amount on X Layer testnet + **View transaction ↗** (OKLink testnet explorer, `rel="noopener noreferrer"`, server-built URL only). TESTNET badge remains visible.
 - Paid reports: compact **Payment proof** (network, asset, amount, shortened tx, confirmed, explorer link). Free reports never show payment proof. Proof never changes score/findings/AI.
-- Expired session copy: **“Payment session expired. Try payment again.”**
+- Expired / pre-submit failure copy: **“Start a new payment session”** (never generic **Try payment again** with a reused key).
+- **Payment session lifecycle (client):** one `Idempotency-Key` + one immutable canonical request body per operation. Form may change before challenge; after challenge, form drift marks the session obsolete and requires explicit reset. After signature / verifying / settling / settled: form locked; restore server status only — no new key/challenge.
+- `IDEMPOTENCY_CONFLICT` from a stale client key: show “audit details changed…” + **Start a new payment session** (clears key/challenge/snapshot only; preserves form; new key only on next Pay). Server conflict rules unchanged.
 - Idempotency-Key required; duplicate click locked while active.
 - Never renders raw authorization/signature; never requests seed/private key; never sends OKX credentials to browser.
 - Live facilitator acceptance **not claimed** until manual testnet review.

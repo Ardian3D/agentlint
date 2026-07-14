@@ -107,6 +107,17 @@ export function mapPaidError(err: unknown): PaidFlowResult {
     if (err.code === "PAYMENT_MISMATCH" || err.code === "PAYMENT_REPLAY") {
       return { kind: "error", state: "rejected", message: err.message, code: err.code };
     }
+    // Stale client Idempotency-Key reused with a different body — fix is client session reset,
+    // not "Try payment again" with the same key. Server conflict rules are unchanged.
+    if (err.code === "IDEMPOTENCY_CONFLICT") {
+      return {
+        kind: "error",
+        state: "failed_before_submission",
+        message:
+          "Your audit details changed after the payment session started. Start a new payment session when ready.",
+        code: err.code,
+      };
+    }
     return {
       kind: "error",
       state: "failed_after_submission",

@@ -54,6 +54,17 @@ import {
   savePaymentRestoreMeta,
   shouldHidePaymentCta,
 } from "../lib/payment-restoration";
+import {
+  buildCanonicalPaidBody,
+  createPaymentSession,
+  generatePaymentIdempotencyKey,
+  isPaymentFormLocked,
+  isSessionObsolete,
+  resolvePaymentSessionAction,
+  SESSION_LOCKED_MESSAGE,
+  SESSION_OBSOLETE_MESSAGE,
+  type PaymentSession,
+} from "../lib/payment-session";
 import { resolveNavigationTarget } from "../lib/safe-product-url";
 import { createWalletClientBuyerSigner } from "../lib/wallet-signer";
 import { XLAYER_TESTNET_CHAIN_ID, isXLayerTestnet } from "../lib/xlayer-chain";
@@ -176,8 +187,10 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
   const [payState, setPayState] = useState<PaidFlowState | PaymentUiState>("idle");
   const [challenge, setChallenge] = useState<PaymentChallengeDetails | null>(null);
   const [payError, setPayError] = useState<string | null>(null);
+  const [payErrorCode, setPayErrorCode] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [idemKey, setIdemKey] = useState<string | null>(null);
+  /** Bound payment session (key + immutable body). Null until first Pay of a session. */
+  const [paymentSession, setPaymentSession] = useState<PaymentSession | null>(null);
   const [payBusy, setPayBusy] = useState(false);
   const [pollRequirementId, setPollRequirementId] = useState<string | null>(null);
   /** Server-built settled proof (explorer link); never client-authored. */
@@ -199,6 +212,12 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
   const navigatedRef = useRef(false);
   /** Bounded single recovery GET after unexpected status-page 404. */
   const recoveryAttemptedRef = useRef(false);
+  /** Latest session for async handlers (avoid stale closure on key/body). */
+  const paymentSessionRef = useRef<PaymentSession | null>(null);
+
+  useEffect(() => {
+    paymentSessionRef.current = paymentSession;
+  }, [paymentSession]);
 
   const { address, isConnected, chainId, status: accountStatus } = useAccount();
   const { data: walletClient } = useWalletClient();
@@ -437,18 +456,62 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
     };
   }, [stopPaymentStatusPoll]);
 
+  const formLocked = isPaymentFormLocked({
+    signatureSubmitted: Boolean(paymentSession?.signatureSubmitted),
+    pollActive: Boolean(pollRequirementId),
+    payState: String(payState),
+  });
+
+  const sessionObsolete = isSessionObsolete(paymentSession, values);
+
   const onModeChange = useCallback(
     (next: AuditMode) => {
-      if (payBusy || Boolean(pollRequirementId)) return;
+      if (payBusy || Boolean(pollRequirementId) || formLocked) return;
+      // Switching mode away from paid with an unsubmitted challenge invalidates the session.
+      if (
+        mode === "paid" &&
+        next === "free" &&
+        paymentSession &&
+        !paymentSession.signatureSubmitted
+      ) {
+        setPaymentSession(null);
+        paymentSessionRef.current = null;
+        setChallenge(null);
+        setPayState("idle");
+        setPayError(null);
+        setPayErrorCode(null);
+        setStatusMessage(null);
+      }
       setMode(next);
       router.replace(`/audit?${auditModeQuery(next)}`, { scroll: false });
     },
-    [payBusy, pollRequirementId, router],
+    [payBusy, pollRequirementId, formLocked, mode, paymentSession, router],
   );
 
-  const onChange = useCallback((next: Partial<AuditFormValues>) => {
-    setValues((prev) => ({ ...prev, ...next }));
-  }, []);
+  const onChange = useCallback(
+    (next: Partial<AuditFormValues>) => {
+      if (formLocked) return;
+      setValues((prev) => {
+        const merged = { ...prev, ...next };
+        // After a challenge exists (unsubmitted), form drift marks session obsolete.
+        const sess = paymentSessionRef.current;
+        if (sess && !sess.signatureSubmitted && isSessionObsolete(sess, merged)) {
+          // Defer status UI update (cannot setState other components sync during render of parent setState).
+          queueMicrotask(() => {
+            if (paymentSessionRef.current !== sess) return;
+            setPayState("idle");
+            setChallenge(null);
+            setPayError(SESSION_OBSOLETE_MESSAGE);
+            setPayErrorCode("PAYMENT_SESSION_OBSOLETE");
+            setStatusMessage(SESSION_OBSOLETE_MESSAGE);
+            // Keep session object so reset can clear key explicitly; mark obsolete via fingerprint mismatch.
+          });
+        }
+        return merged;
+      });
+    },
+    [formLocked],
+  );
 
   const formReady = useMemo(() => {
     if (!values.consent) return false;
@@ -456,54 +519,45 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
     return v.ok;
   }, [values.consent, values.targetUrl]);
 
-  const stableIdem = useCallback(() => {
-    if (idemKey) return idemKey;
-    const k =
-      typeof crypto !== "undefined" && "randomUUID" in crypto
-        ? crypto.randomUUID()
-        : `paid-${Date.now()}`;
-    setIdemKey(k);
-    return k;
-  }, [idemKey]);
-
-  const buildBody = useCallback(() => {
-    const validation = validateTargetUrlClient(values.targetUrl);
-    if (!validation.ok) {
-      return { ok: false as const, message: validation.message };
-    }
-    if (!values.consent) {
-      return {
-        ok: false as const,
-        message: "Confirm that the target is public and you are authorized to audit it.",
-      };
-    }
-    return {
-      ok: true as const,
-      body: {
-        targetUrl: validation.normalized,
-        serviceName: values.serviceName.trim() || undefined,
-        serviceDescription: values.serviceDescription.trim() || undefined,
-        reportVisibility: "unlisted" as const,
-      },
-      normalized: validation.normalized,
-    };
-  }, [values]);
+  /**
+   * Safe session reset: clear key/challenge/snapshot only.
+   * Does not open wallet, request challenge, or submit payment.
+   * Preserves current form values. New key only on next explicit Pay.
+   */
+  const onResetPaymentSession = useCallback(() => {
+    if (pollRequirementId) return;
+    if (paymentSession?.signatureSubmitted) return;
+    if (formLocked) return;
+    stopPaymentStatusPoll();
+    clearPaymentRestoreMeta();
+    setPaymentSession(null);
+    paymentSessionRef.current = null;
+    setChallenge(null);
+    setPayState("idle");
+    setPayError(null);
+    setPayErrorCode(null);
+    setStatusMessage(null);
+    setPaymentProof(null);
+    setStatusHref(null);
+    setReportHref(null);
+    navigatedRef.current = false;
+    setHasNavigated(false);
+    signingStartedRef.current = false;
+    lockedRef.current = false;
+  }, [pollRequirementId, paymentSession?.signatureSubmitted, formLocked, stopPaymentStatusPoll]);
 
   const onFreeSubmit = useCallback(
     async (event: FormEvent) => {
       event.preventDefault();
       setFormError(null);
-      const built = buildBody();
+      const built = buildCanonicalPaidBody(values);
       if (!built.ok) {
         setFormError(built.message);
         return;
       }
       setFreeBusy(true);
       try {
-        const idempotencyKey =
-          typeof crypto !== "undefined" && "randomUUID" in crypto
-            ? crypto.randomUUID()
-            : `web-${Date.now()}`;
+        const idempotencyKey = generatePaymentIdempotencyKey();
         const result = await createAudit(built.body, { idempotencyKey });
         const target =
           resolveNavigationTarget({
@@ -541,15 +595,17 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
         setFreeBusy(false);
       }
     },
-    [buildBody, router],
+    [values, router],
   );
 
   /**
    * Single-action paid primary:
    * Connect → Switch network → Pay (internal challenge → sign → verify → settle → audit).
+   * One Idempotency-Key + immutable body per session; never reuse after form drift.
    */
   const onPrimaryPaidAction = useCallback(async () => {
     if (lockedRef.current || pollRequirementId) return;
+    if (formLocked) return;
 
     // Disconnected: open wallet modal only on explicit click.
     if (!isConnected || !address) {
@@ -561,6 +617,7 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
     if (!isXLayerTestnet(chainId)) {
       setPayBusy(true);
       setPayError(null);
+      setPayErrorCode(null);
       try {
         await switchChainAsync({ chainId: XLAYER_TESTNET_CHAIN_ID });
         setPayState("idle");
@@ -573,13 +630,25 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
       return;
     }
 
-    // Pay path: validate → challenge → authorize → submit.
+    // If form diverged after a prior challenge, require explicit session reset first.
+    if (
+      sessionObsolete ||
+      payErrorCode === "IDEMPOTENCY_CONFLICT" ||
+      payErrorCode === "PAYMENT_SESSION_OBSOLETE"
+    ) {
+      setPayError(SESSION_OBSOLETE_MESSAGE);
+      setPayErrorCode("PAYMENT_SESSION_OBSOLETE");
+      setStatusMessage(SESSION_OBSOLETE_MESSAGE);
+      return;
+    }
+
+    // Pay path: validate → bind session (key+body) → challenge → authorize → submit.
     if (!formReady) {
       setPayError("Enter a valid public target URL and confirm consent to enable payment.");
       return;
     }
 
-    const built = buildBody();
+    const built = buildCanonicalPaidBody(values);
     if (!built.ok) {
       setPayError(built.message);
       return;
@@ -591,19 +660,37 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
       return;
     }
 
+    // Create or reuse session only when body still matches.
+    let session = paymentSessionRef.current;
+    if (!session || session.bodyFingerprint !== built.fingerprint || session.signatureSubmitted) {
+      // New operation: fresh key bound to this exact body. Never reuse prior key.
+      const key = generatePaymentIdempotencyKey();
+      session = createPaymentSession({
+        idempotencyKey: key,
+        body: built.body,
+      });
+      setPaymentSession(session);
+      paymentSessionRef.current = session;
+    }
+
+    const boundBody = session.canonicalBody;
+    const idempotencyKey = session.idempotencyKey;
+
     lockedRef.current = true;
     setPayBusy(true);
     setPayError(null);
+    setPayErrorCode(null);
     setStatusMessage(null);
     signingStartedRef.current = false;
 
     try {
       // 1) Fresh challenge only on Pay click (not while filling the form).
       setPayState("preparing");
-      const challengeResult = await requestPaymentChallenge(built.body, stableIdem());
+      const challengeResult = await requestPaymentChallenge(boundBody, idempotencyKey);
 
       if (challengeResult.kind === "accepted") {
         setPayState("audit_starting");
+        setPaymentSession((prev) => (prev ? { ...prev, signatureSubmitted: true } : prev));
         const data = challengeResult.response.data;
         const target =
           resolveNavigationTarget({
@@ -624,24 +711,42 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
         setPayState("settlement_pending");
         setPayError(challengeResult.message);
         setStatusMessage(challengeResult.message);
+        setPaymentSession((prev) =>
+          prev
+            ? {
+                ...prev,
+                signatureSubmitted: true,
+                requirementId: challengeResult.requirementId ?? prev.requirementId,
+              }
+            : prev,
+        );
         const rid = challengeResult.requirementId;
         if (rid) {
-          startPaymentStatusPoll(rid, targetHostDisplay(built.normalized));
+          startPaymentStatusPoll(rid, targetHostDisplay(built.normalizedTarget));
         }
         return;
       }
       if (challengeResult.kind === "error") {
         setPayState(challengeResult.state);
+        setPayErrorCode(challengeResult.code ?? null);
         setPayError(
-          challengeResult.state === "expired"
-            ? "Payment session expired. Try payment again."
-            : challengeResult.message,
+          challengeResult.code === "IDEMPOTENCY_CONFLICT"
+            ? SESSION_OBSOLETE_MESSAGE
+            : challengeResult.state === "expired"
+              ? "Payment session expired. Start a new payment session when ready."
+              : challengeResult.message,
         );
+        if (challengeResult.code === "IDEMPOTENCY_CONFLICT") {
+          setStatusMessage(SESSION_OBSOLETE_MESSAGE);
+        }
         return;
       }
 
       const freshChallenge = challengeResult.challenge;
       setChallenge(freshChallenge);
+      setPaymentSession((prev) =>
+        prev ? { ...prev, requirementId: freshChallenge.requirementId } : prev,
+      );
       setPayState("payment_required");
 
       // 2) Build official ExactEvmScheme authorization via wagmi wallet client.
@@ -651,10 +756,14 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
       setPayState("awaiting_signature");
       setPayState("preparing_authorization");
 
+      // Mark signature path started so form locks even if wallet is slow.
+      setPaymentSession((prev) => (prev ? { ...prev, signatureSubmitted: true } : prev));
+
       const signer = createWalletClientBuyerSigner(walletClient, address as `0x${string}`);
+      // Always submit the immutable session body — never rebuild from live form state.
       const result = await signAndSubmitPaidAudit({
-        body: built.body,
-        idempotencyKey: stableIdem(),
+        body: boundBody,
+        idempotencyKey,
         challenge: freshChallenge,
         signer,
       });
@@ -682,8 +791,13 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
         setPayError(result.message);
         setStatusMessage(result.message);
         const rid = result.requirementId ?? freshChallenge.requirementId;
+        setPaymentSession((prev) =>
+          prev
+            ? { ...prev, signatureSubmitted: true, requirementId: rid ?? prev.requirementId }
+            : prev,
+        );
         if (rid) {
-          startPaymentStatusPoll(rid, targetHostDisplay(built.normalized));
+          startPaymentStatusPoll(rid, targetHostDisplay(built.normalizedTarget));
         }
         return;
       }
@@ -691,13 +805,34 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
         // Do not silently re-challenge after signature path; present as session issue.
         setChallenge(result.challenge);
         setPayState("expired");
-        setPayError("Payment session expired. Try payment again.");
+        setPayError("Payment session expired. Start a new payment session when ready.");
+        // Signature may not have been accepted — allow reset if server says expired.
+        setPaymentSession((prev) => (prev ? { ...prev, signatureSubmitted: false } : prev));
         return;
       }
-      setPayState(result.state);
-      setPayError(
-        result.state === "expired" ? "Payment session expired. Try payment again." : result.message,
-      );
+      if (result.kind === "error") {
+        setPayState(result.state);
+        setPayErrorCode(result.code ?? null);
+        // User rejected / pre-submit failure: allow session reset (no payment submitted).
+        if (
+          result.state === "rejected" ||
+          result.state === "failed_before_submission" ||
+          result.state === "expired"
+        ) {
+          setPaymentSession((prev) => (prev ? { ...prev, signatureSubmitted: false } : prev));
+        }
+        setPayError(
+          result.code === "IDEMPOTENCY_CONFLICT"
+            ? SESSION_OBSOLETE_MESSAGE
+            : result.state === "expired"
+              ? "Payment session expired. Start a new payment session when ready."
+              : result.message,
+        );
+        if (result.code === "IDEMPOTENCY_CONFLICT") {
+          setStatusMessage(SESSION_OBSOLETE_MESSAGE);
+        }
+        return;
+      }
     } finally {
       lockedRef.current = false;
       setPayBusy(false);
@@ -705,15 +840,17 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
     }
   }, [
     pollRequirementId,
+    formLocked,
     isConnected,
     address,
     chainId,
     openConnectModal,
     switchChainAsync,
+    sessionObsolete,
+    payErrorCode,
     formReady,
-    buildBody,
+    values,
     walletClient,
-    stableIdem,
     router,
     startPaymentStatusPoll,
   ]);
@@ -726,27 +863,12 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
     navigatedRef.current = false;
     setHasNavigated(false);
     setPayError(null);
+    setPayErrorCode(null);
     setStatusMessage("Checking payment status…");
     startPaymentStatusPoll(rid, meta?.targetDisplay, {
       alreadyTracking: Boolean(pollRequirementId),
     });
   }, [pollRequirementId, startPaymentStatusPoll]);
-
-  const onRetryPayment = useCallback(() => {
-    if (pollRequirementId) return;
-    if (shouldHidePaymentCta(String(payState), false)) return;
-    stopPaymentStatusPoll();
-    clearPaymentRestoreMeta();
-    setIdemKey(null);
-    setChallenge(null);
-    setPayState("idle");
-    setPayError(null);
-    setStatusMessage(null);
-    setPaymentProof(null);
-    navigatedRef.current = false;
-    setHasNavigated(false);
-    signingStartedRef.current = false;
-  }, [pollRequirementId, payState, stopPaymentStatusPoll]);
 
   const busy = freeBusy || payBusy || Boolean(pollRequirementId);
   const targetDisplay =
@@ -756,9 +878,21 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
     challenge?.amountDisplay ?? SAFE_PAYMENT_DISPLAY.amountDisplay,
   );
 
+  const sessionAction = resolvePaymentSessionAction({
+    payState: String(payState),
+    pollActive: Boolean(pollRequirementId),
+    sessionObsolete,
+    errorCode: payErrorCode,
+    errorMessage: payError,
+  });
+
   // Use render-safe state only (never refs during render — react-hooks/refs).
   const hidePaymentCta =
-    shouldHidePaymentCta(String(payState), Boolean(pollRequirementId)) || hasNavigated;
+    shouldHidePaymentCta(String(payState), Boolean(pollRequirementId)) ||
+    hasNavigated ||
+    sessionObsolete ||
+    sessionAction.kind === "reset_session" ||
+    formLocked;
 
   const primary = resolvePaidPrimaryAction({
     formReady,
@@ -768,9 +902,21 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
     pollActive: Boolean(pollRequirementId),
     amountLabel,
     // payBusy covers in-flight lock; ref is only for re-entrancy inside handlers.
-    flowLocked: payBusy,
+    flowLocked: payBusy || formLocked,
     hidePaymentCta,
   });
+
+  const panelStatusMessage =
+    statusMessage ??
+    (sessionObsolete
+      ? SESSION_OBSOLETE_MESSAGE
+      : formLocked && !pollRequirementId
+        ? SESSION_LOCKED_MESSAGE
+        : null);
+
+  const showResetSession = sessionAction.kind === "reset_session";
+  const resetSessionLabel =
+    sessionAction.kind === "reset_session" ? sessionAction.label : "Start a new payment session";
 
   // Until hydrated, treat paid primary as connect shell so SSR/client HTML match
   // (wallet connection state is not known on server).
@@ -820,10 +966,18 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
             onChange={onChange}
             mode={mode}
             onFreeSubmit={onFreeSubmit}
-            busy={busy}
+            busy={busy || formLocked}
             error={mode === "free" ? formError : null}
             showFreeCta={mode === "free"}
           />
+          {mode === "paid" && formLocked ? (
+            <p
+              className="text-xs leading-5 text-[var(--al-color-charcoal-muted)]"
+              data-testid="payment-form-locked-hint"
+            >
+              {SESSION_LOCKED_MESSAGE}
+            </p>
+          ) : null}
         </div>
 
         <aside className="min-w-0 space-y-4 lg:sticky lg:top-24">
@@ -874,22 +1028,33 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
           ) : (
             <PaymentPanel
               state={toUiState(payState)}
-              challenge={challenge ? toChallengeSummary(challenge, targetDisplay) : null}
+              challenge={
+                challenge && !sessionObsolete ? toChallengeSummary(challenge, targetDisplay) : null
+              }
               preview={{
                 targetDisplay,
                 amountDisplay: SAFE_PAYMENT_DISPLAY.amountDisplay,
                 assetSymbol: SAFE_PAYMENT_DISPLAY.assetSymbol,
                 networkLabel: SAFE_PAYMENT_DISPLAY.networkLabel,
               }}
-              error={payError}
-              statusMessage={statusMessage}
+              error={
+                payError ??
+                (sessionObsolete
+                  ? SESSION_OBSOLETE_MESSAGE
+                  : sessionAction.kind === "reset_session"
+                    ? sessionAction.message
+                    : null)
+              }
+              statusMessage={panelStatusMessage}
               formReady={formReady}
               busy={payBusy || Boolean(pollRequirementId)}
               primaryKind={primaryKind}
               primaryLabel={primaryLabel}
               primaryEnabled={primaryEnabled}
               onPrimaryAction={() => void onPrimaryPaidAction()}
-              onRetry={onRetryPayment}
+              showResetSession={showResetSession}
+              resetSessionLabel={resetSessionLabel}
+              onResetSession={onResetPaymentSession}
               onRetryStatusCheck={onRetryStatusCheck}
               paymentProof={paymentProof}
               statusHref={statusHref}

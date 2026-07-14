@@ -198,7 +198,7 @@ export function mapPaymentStatusToUi(params: {
       navigateTo: null,
       keepPolling: false,
       clearPendingError: true,
-      message: "Payment session expired. Try payment again.",
+      message: "Payment session expired. Start a new payment session when ready.",
     };
   }
   if (params.paymentStatus === "manual_review") {

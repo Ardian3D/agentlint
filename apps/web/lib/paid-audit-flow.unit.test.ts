@@ -79,4 +79,21 @@ describe("paid audit flow helpers", () => {
       expect(r.message).not.toMatch(/base64url|Buffer|stack/i);
     }
   });
+
+  it("maps IDEMPOTENCY_CONFLICT to pre-submission reset path (no Try payment again copy)", () => {
+    const r = mapPaidError(
+      new ApiClientError(
+        409,
+        "IDEMPOTENCY_CONFLICT",
+        "Idempotency key was reused with a different request.",
+      ),
+    );
+    expect(r.kind).toBe("error");
+    if (r.kind === "error") {
+      expect(r.state).toBe("failed_before_submission");
+      expect(r.code).toBe("IDEMPOTENCY_CONFLICT");
+      expect(r.message).toMatch(/audit details changed|new payment session/i);
+      expect(r.message).not.toMatch(/Try payment again/i);
+    }
+  });
 });
