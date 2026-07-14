@@ -33,10 +33,14 @@ export type RateLimitResult = {
 export type RateLimitConstants = {
   auditCreatePerIp: RateLimitConfig;
   auditCreatePerTarget: RateLimitConfig;
+  /** Global new audits per minute (free + paid prepare). Fail-closed. */
+  auditCreateGlobalPerMinute?: RateLimitConfig;
   reportRead: RateLimitConfig;
   statusPoll: RateLimitConfig;
   /** Payment status restoration polls (GET /asp/v1/payments/:id/status). */
   paymentStatusPoll?: RateLimitConfig;
+  /** Paid verification attempts (POST /asp/v1/audit with PAYMENT-SIGNATURE). */
+  paymentVerifyPerIp?: RateLimitConfig;
 };
 
 /** Product defaults — overridable via env in future phases. */
@@ -51,6 +55,11 @@ export const DEFAULT_RATE_LIMITS: RateLimitConstants = {
     limit: 5,
     windowSeconds: 3600,
   },
+  auditCreateGlobalPerMinute: {
+    namespace: "rl:audit:create:global",
+    limit: 60,
+    windowSeconds: 60,
+  },
   reportRead: {
     namespace: "rl:report:read",
     limit: 120,
@@ -64,6 +73,11 @@ export const DEFAULT_RATE_LIMITS: RateLimitConstants = {
   paymentStatusPoll: {
     namespace: "rl:payment:status",
     limit: 60,
+    windowSeconds: 60,
+  },
+  paymentVerifyPerIp: {
+    namespace: "rl:payment:verify:ip",
+    limit: 30,
     windowSeconds: 60,
   },
 };

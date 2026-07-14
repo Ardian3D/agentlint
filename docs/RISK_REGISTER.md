@@ -1,7 +1,7 @@
 ﻿# AgentLint Risk Register
 
-- **Version:** 1.11 (Phase 7 product-owner testnet payment review accepted)
-- **Date:** 2026-07-15 (Phase 7 ACCEPTED — manual X Layer testnet payment sign-off)
+- **Version:** 1.12 (Phase 8 operations / abuse controls implemented; manual ops review pending)
+- **Date:** 2026-07-15 (Phase 8 automated implementation)
 - **Source:** PRD v1.1 §39 expanded for Phase 0 operations
 - **Owner model:** Component-level until a named operator is assigned
 
@@ -367,3 +367,25 @@ Probability and impact use: **Low | Medium | High | Critical**.
 | **Mitigation**  | Prefer linear-time matchers; bound input size before regex; avoid nested quantifiers; add timeouts/budget per check; fuzz regex suite in Phase 4.                        |
 | **Detection**   | ReDoS-oriented unit tests; audit latency SLO; CPU spike alerts.                                                                                                          |
 | **Owner**       | `packages/audit-engine` leakage checks                                                                                                                                   |
+
+## R-030 Operator surface abuse or token leakage
+
+| Field           | Detail                                                                                                                                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Stolen or weak `OPERATOR_TOKEN` could pause intake, alter denylist, or run retention; token might leak via logs, browser, or public docs.                                                               |
+| **Probability** | Medium                                                                                                                                                                                                  |
+| **Impact**      | High                                                                                                                                                                                                    |
+| **Mitigation**  | **Phase 8:** surface disabled without ≥32-char token; constant-time auth; 404 anti-enumeration; no-store/noindex; rate limit; never log Authorization; no `NEXT_PUBLIC` token; network ACL recommended. |
+| **Detection**   | Operator events; failed auth rate limits; architecture tests forbid web import of operator routes.                                                                                                      |
+| **Owner**       | `apps/api` internal operations                                                                                                                                                                          |
+
+## R-031 Operational pause misconfiguration
+
+| Field           | Detail                                                                                                                                                        |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Operator leaves free/paid intake or execution paused unintentionally, blocking product or delaying settled audits.                                            |
+| **Probability** | Medium                                                                                                                                                        |
+| **Impact**      | Medium                                                                                                                                                        |
+| **Mitigation**  | DB-backed controls with CAS version; operator audit log; metrics expose control flags; settled payments continue reconciliation; status/report reads stay up. |
+| **Detection**   | `agentlint_control_flag` metrics; operator events `control_changed`; readiness still healthy so health checks do not hide pause.                              |
+| **Owner**       | operations / on-call                                                                                                                                          |

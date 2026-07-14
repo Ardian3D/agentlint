@@ -10,6 +10,8 @@ export type ReadyDeps = {
   /** When paid mode is enabled, readiness reports whether payment workers started. */
   x402Enabled?: boolean;
   paymentWorkersInitialized?: boolean;
+  /** Phase 8: whether protected operator surface is configured (token present). */
+  operatorSurfaceEnabled?: boolean;
 };
 
 export function createReadyRouter(deps: ReadyDeps): Router {
@@ -21,6 +23,7 @@ export function createReadyRouter(deps: ReadyDeps): Router {
 
     const x402Enabled = Boolean(deps.x402Enabled);
     const paymentWorkersInitialized = Boolean(deps.paymentWorkersInitialized);
+    const operatorSurfaceEnabled = Boolean(deps.operatorSurfaceEnabled);
 
     const checks = {
       config: {
@@ -46,6 +49,14 @@ export function createReadyRouter(deps: ReadyDeps): Router {
             ? "payment workers initialized"
             : "paid mode enabled; payment workers not started in this process"
           : "paid mode disabled",
+      },
+      // Informational: operator surface disabled is valid (default). Never include token.
+      operations: {
+        ok: true,
+        operatorSurfaceEnabled,
+        detail: operatorSurfaceEnabled
+          ? "operator surface enabled"
+          : "operator surface disabled (OPERATOR_TOKEN not configured)",
       },
     };
 

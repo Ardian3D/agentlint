@@ -19,7 +19,7 @@ Planned product capabilities:
 - Marketplace listing clarity feedback
 - Shareable report and badge
 
-**Current technical status:** Phases 1–7 are implemented at the code level. Phase 4 deterministic audit engine (`@agentlint/audit-engine`), Phase 5 constrained DeepSeek enrichment (`@agentlint/ai-enrichment`, disabled by default), Phase 6 public web product + public/unlisted report APIs (`apps/web`, `apps/api`), and Phase 7 **testnet-only** x402 V2 payment gating (`@agentlint/payments`, `POST /asp/v1/audit`) are available. **x402 is disabled by default** (`X402_ENABLED=false`). Product-owner payment review and security audit remain **pending** before treating paid marketplace integration as production-ready. Ownership verification and admin/team workspaces are not available yet.
+**Current technical status:** Phases 1–8 are implemented at the code level. Phase 4 deterministic audit engine (`@agentlint/audit-engine`), Phase 5 constrained DeepSeek enrichment (`@agentlint/ai-enrichment`, disabled by default), Phase 6 public web product + public/unlisted report APIs (`apps/web`, `apps/api`), Phase 7 **testnet-only** x402 V2 payment gating (`@agentlint/payments`, `POST /asp/v1/audit`), and Phase 8 operations/abuse controls (DB-backed kill switches, denylist, quotas, protected internal operator API, retention dry-run/apply) are available. **x402 is disabled by default** (`X402_ENABLED=false`). Operator surface is **disabled** unless a strong server-side `OPERATOR_TOKEN` is set. Product-owner operational review remains **pending** before treating Phase 8 as accepted. Ownership verification and public admin dashboards are not available.
 
 ## Monorepo structure
 
@@ -46,6 +46,10 @@ docs/
   WEB_PRODUCT.md       Public web product and API (Phase 6)
   PUBLIC_REPORTS.md    Public/unlisted report model (Phase 6)
   X402_PAYMENTS.md     x402 V2 testnet payments (Phase 7)
+  OPERATIONS.md        Operator controls and runbook (Phase 8)
+  ABUSE_CONTROLS.md    Rate limits, denylist, concurrency (Phase 8)
+  ANALYTICS.md         Protected operational metrics (Phase 8)
+  RETENTION.md         Bounded retention policy (Phase 8)
 scripts/public-copy/   Public identity language scanner
 tests/                 Cross-cutting test notes
 ```
@@ -98,6 +102,8 @@ Key variables (see `.env.example` for the full list):
 | `AI_ENRICHMENT_ENABLED`   | No (default **false**)                                                    | When true, live DeepSeek enrichment may run if `DEEPSEEK_API_KEY` is set               |
 | `DEEPSEEK_API_KEY`        | Only if AI enabled for live calls                                         | Server-only; never commit real keys; not required for `pnpm ai:fixture`                |
 | `DEEPSEEK_BASE_URL`       | No                                                                        | HTTPS only (default `https://api.deepseek.com`)                                        |
+| `OPERATOR_TOKEN`          | No (operator surface off if unset)                                        | Server-only bearer for `/internal/v1/operations/*`; min 32 chars; never in browser     |
+| `OPERATOR_LABEL`          | No (default `operator`)                                                   | Safe label stored on operator events (not a secret)                                    |
 | `DEEPSEEK_MODEL`          | No                                                                        | Default `deepseek-v4-flash`                                                            |
 | `AI_TIMEOUT_MS`           | No                                                                        | Provider timeout (default 8000)                                                        |
 | `AI_MAX_OUTPUT_TOKENS`    | No                                                                        | Output token ceiling (default 1800)                                                    |

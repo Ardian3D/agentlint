@@ -27,6 +27,7 @@ import { PublicAuditStatusService } from "./public-audit-status.js";
 import { PublicReportReadService } from "./public-report-read-model.js";
 import { HttpError } from "../middleware/error-handler.js";
 import { assertPublicAuditUrlPolicy } from "./public-url-policy.js";
+import type { OperationsService } from "./operations/operations-service.js";
 
 /** Strict public request body — unknown keys rejected. */
 export const createPublicAuditBodySchema = z
@@ -52,6 +53,13 @@ export type PublicAuditApplicationDeps = {
   webBaseUrl: string;
   /** Defaults to DEFAULT_RATE_LIMITS; tests may inject higher limits. */
   rateLimits?: RateLimitConstants;
+  /** Phase 8 operational controls (optional for legacy tests). */
+  operations?: OperationsService;
+  /**
+   * When true (paid attach/recovery), skip free-intake kill switch.
+   * Still enforces denylist, global/target quotas, and execution queue.
+   */
+  skipFreeIntakeGate?: boolean;
 };
 
 export type CreateAuditRequestContext = {
@@ -139,6 +147,20 @@ export class PublicAuditApplicationService {
 
     const body = parsed.data;
 
+    // Phase 8: free intake kill switch (before prepare / DB / enqueue / target).
+    // Paid attach/recovery sets skipFreeIntakeGate so settled payments are not abandoned.
+    if (this.deps.operations && !this.deps.skipFreeIntakeGate) {
+      const intake = await this.deps.operations.assertFreeIntakeAllowed();
+      if (!intake.allowed) {
+        const err = new HttpError(503, "INTAKE_PAUSED", intake.message, {
+          retryAfterSeconds: intake.retryAfterSeconds,
+        });
+        (err as HttpError & { retryAfterSeconds?: number }).retryAfterSeconds =
+          intake.retryAfterSeconds;
+        throw err;
+      }
+    }
+
     // Phase 6 MVP: fail-closed public URL query / credential / fragment policy (server authority).
     // Never echo raw URL or query into errors.
     const urlPolicy = assertPublicAuditUrlPolicy(body.targetUrl);
@@ -162,9 +184,47 @@ export class PublicAuditApplicationService {
       throw new HttpError(400, "INVALID_TARGET_URL", "The target URL is invalid or unsupported.");
     }
 
+    // Phase 8 denylist — before prepare / payment charge path (paid checks earlier too).
+    if (this.deps.operations) {
+      const deny = await this.deps.operations.checkTargetDenylist({
+        hostname,
+        origin: urlPolicy.sanitizedUrl,
+      });
+      if (deny.blocked) {
+        this.deps.logger.info(
+          {
+            event: "denylist_block",
+            requestId: ctx.requestId,
+            reasonCode: deny.reasonCode,
+          },
+          "Target denylist blocked audit create",
+        );
+        throw new HttpError(
+          403,
+          "TARGET_NOT_AVAILABLE",
+          "This target is not available for auditing.",
+        );
+      }
+    }
+
     const clientIp = resolveClientIp(ctx.req, { trustProxy: this.deps.trustProxy });
 
     // Fail-closed create rate limits — do not prepare/enqueue/call target when Redis is down.
+    const globalLimit = await this.deps.createRateLimiter.check(
+      this.rateLimits.auditCreateGlobalPerMinute ?? {
+        namespace: "rl:audit:create:global",
+        limit: 60,
+        windowSeconds: 60,
+      },
+      "global",
+    );
+    if (!globalLimit.allowed) {
+      if (globalLimit.unavailable) {
+        throw rateLimitUnavailableError(globalLimit);
+      }
+      throw rateLimitError(globalLimit);
+    }
+
     const ipLimit = await this.deps.createRateLimiter.check(
       this.rateLimits.auditCreatePerIp,
       clientIp,

@@ -48,7 +48,17 @@ Settlement unlocks audit creation; only then may `public_handle` (and optionally
 - Recovery repairs: `settled` + handle + null `audit_id` by resolving audit by handle.
 - Bounded local repair CLI: `pnpm --filter @agentlint/payments repair:settled-attachments` (counts/prefixes only; no destructive migration).
 
-Latest migrations: `0004_payment_intents`, `0005_payment_security_closure`.
+Latest migrations: `0004_payment_intents`, `0005_payment_security_closure`, `0006_operations_controls`.
+
+### Phase 8 operational tables (`0006_operations_controls`)
+
+| Table                  | Purpose                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------- |
+| `operational_controls` | Singleton (`id=1`) kill switches + CAS `version`; no operator tokens                  |
+| `target_denylist`      | Deterministic host/origin rules (`exact_hostname`, `hostname_suffix`, `exact_origin`) |
+| `operator_events`      | Append-only operator audit log (no secrets, no raw payment headers)                   |
+
+Runtime controls are **DB-authoritative** across API instances and restarts.
 
 ```mermaid
 erDiagram

@@ -11,7 +11,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:unit": "vitest run unit.test",
-    "test:integration": "vitest run integration.test"
+    "test:integration": "vitest run integration.test",
+    "test:operations": "vitest run operations",
+    "ops:fixture": "tsx src/scripts/ops-fixture.ts"
   },
   "dependencies": {
     "@agentlint/ai-enrichment": "workspace:*",
@@ -24,6 +26,7 @@
     "@okxweb3/x402-evm": "0.2.1",
     "@okxweb3/x402-express": "0.1.1",
     "cors": "^2.8.5",
+    "drizzle-orm": "^0.44.2",
     "express": "^5.1.0",
     "helmet": "^8.1.0",
     "ioredis": "^5.6.1",

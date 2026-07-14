@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import cors from "cors";
 import express, { type Express } from "express";
 import helmet from "helmet";
@@ -12,6 +13,7 @@ import { createReadyRouter } from "./routes/ready.js";
 import { createAuditsRouter } from "./routes/audits.js";
 import { createReportsRouter } from "./routes/reports.js";
 import { createAspRouter } from "./routes/asp.js";
+import { createInternalOperationsRouter } from "./routes/internal-operations.js";
 import {
   RateLimiter,
   type RateLimitConstants,
@@ -19,6 +21,16 @@ import {
 } from "./services/rate-limit.js";
 import { AuditJobQueue } from "./services/audit-job-queue.js";
 import { PublicAuditApplicationService } from "./services/public-audit-application.js";
+import { OperationsService } from "./services/operations/operations-service.js";
+import { MetricsService } from "./services/operations/metrics-service.js";
+import { RetentionService } from "./services/operations/retention-service.js";
+import { DiagnosticsService } from "./services/operations/diagnostics-service.js";
+import {
+  ConcurrencyLeaseManager,
+  DEFAULT_CONCURRENCY,
+} from "./services/operations/concurrency-lease.js";
+import { isOperatorTokenConfigured } from "./services/operations/operator-auth.js";
+import { WorkerHeartbeat } from "./services/operations/worker-heartbeat.js";
 import { DomainError, DomainErrorCode } from "@agentlint/shared";
 import {
   createFacilitatorAdapter,
@@ -58,6 +70,11 @@ export type CreateAppOptions = {
   x402Env?: NodeJS.ProcessEnv;
   /** Start payment reconciliation/recovery worker. Default follows startWorker. */
   startPaymentWorker?: boolean;
+  /** Override OPERATOR_TOKEN for tests. */
+  operatorToken?: string;
+  operatorLabel?: string;
+  /** Injected operations service (tests). */
+  operations?: OperationsService;
 };
 
 export type AppWithServices = Express & {
@@ -66,9 +83,11 @@ export type AppWithServices = Express & {
     auditService?: PublicAuditApplicationService;
     paymentWorker?: PaymentWorker;
     paymentService?: PaymentApplicationService;
+    operations?: OperationsService;
     /** True when X402 paid mode is on and payment worker was started with this process. */
     paymentWorkersInitialized?: boolean;
     x402Enabled?: boolean;
+    operatorSurfaceEnabled?: boolean;
   };
 };
 
@@ -131,6 +150,37 @@ export function createApp(options: CreateAppOptions): AppWithServices {
   // Audit create: fail-closed when Redis limiter is unavailable.
   const createRateLimiter = new RateLimiter(redis, env.PERSISTENCE_HASH_SECRET, logger, false);
   const rateLimits = options.rateLimits ?? DEFAULT_RATE_LIMITS;
+
+  // Phase 8 operational controls (DB-backed).
+  const operations =
+    options.operations ??
+    new OperationsService({
+      db,
+      logger,
+    });
+  // Fire-and-forget ensure singleton; hot paths call getControls which ensures if missing.
+  void operations.init().catch((err) => {
+    logger.warn(
+      { err: err instanceof Error ? err.name : "ops_init_error" },
+      "Operational controls init deferred",
+    );
+  });
+
+  const concurrency = new ConcurrencyLeaseManager(
+    redis,
+    env.PERSISTENCE_HASH_SECRET,
+    logger,
+    false,
+  );
+  const globalConcMax =
+    Number(process.env.AUDIT_GLOBAL_CONCURRENCY ?? DEFAULT_CONCURRENCY.globalOutbound.max) ||
+    DEFAULT_CONCURRENCY.globalOutbound.max;
+  const perHostConcMax =
+    Number(process.env.AUDIT_PER_HOST_CONCURRENCY ?? DEFAULT_CONCURRENCY.perHost.max) ||
+    DEFAULT_CONCURRENCY.perHost.max;
+  const workerInstanceId = randomBytes(8).toString("hex");
+  const auditHeartbeat = new WorkerHeartbeat(redis, "audit_queue", workerInstanceId);
+
   const jobQueue =
     options.jobQueue ??
     new AuditJobQueue({
@@ -143,6 +193,55 @@ export function createApp(options: CreateAppOptions): AppWithServices {
       leaseMs: Number(process.env.AUDIT_QUEUE_LEASE_MS ?? 120_000) || 120_000,
       orphanGraceMs: Number(process.env.AUDIT_QUEUE_ORPHAN_GRACE_MS ?? 60_000) || 60_000,
       orphanRecoveryBatchSize: Number(process.env.AUDIT_QUEUE_ORPHAN_BATCH ?? 20) || 20,
+      isExecutionEnabled: () => operations.isExecutionEnabled(),
+      checkTargetDenylist: async (input) => {
+        const r = await operations.checkTargetDenylist(input);
+        return r.blocked ? { blocked: true, reasonCode: r.reasonCode } : { blocked: false };
+      },
+      isAiEnrichmentEnabled: () => operations.isAiEnrichmentEnabled(),
+      acquireExecutionPermits: async (hostname: string) => {
+        const global = await concurrency.acquire({
+          ...DEFAULT_CONCURRENCY.globalOutbound,
+          max: globalConcMax,
+        });
+        if (!global.acquired) {
+          return {
+            ok: false as const,
+            retryAfterSeconds: global.retryAfterSeconds,
+            unavailable: global.unavailable,
+          };
+        }
+        const host = await concurrency.acquire(
+          { ...DEFAULT_CONCURRENCY.perHost, max: perHostConcMax },
+          hostname.toLowerCase(),
+        );
+        if (!host.acquired) {
+          await concurrency.release(
+            { ...DEFAULT_CONCURRENCY.globalOutbound, max: globalConcMax },
+            global.leaseId,
+          );
+          return {
+            ok: false as const,
+            retryAfterSeconds: host.retryAfterSeconds,
+            unavailable: host.unavailable,
+          };
+        }
+        return {
+          ok: true as const,
+          release: async () => {
+            await concurrency.release(
+              { ...DEFAULT_CONCURRENCY.perHost, max: perHostConcMax },
+              host.leaseId,
+              hostname.toLowerCase(),
+            );
+            await concurrency.release(
+              { ...DEFAULT_CONCURRENCY.globalOutbound, max: globalConcMax },
+              global.leaseId,
+            );
+          },
+        };
+      },
+      onHeartbeat: () => auditHeartbeat.beat(),
     });
 
   if (startWorker && !options.jobQueue) {
@@ -159,6 +258,22 @@ export function createApp(options: CreateAppOptions): AppWithServices {
     trustProxy,
     webBaseUrl: env.WEB_BASE_URL,
     rateLimits,
+    operations,
+  });
+
+  // Paid recovery/create after settlement: must not be blocked by free intake pause.
+  const paidAuditService = new PublicAuditApplicationService({
+    db,
+    hashSecret: env.PERSISTENCE_HASH_SECRET,
+    logger,
+    rateLimiter,
+    createRateLimiter,
+    jobQueue,
+    trustProxy,
+    webBaseUrl: env.WEB_BASE_URL,
+    rateLimits,
+    operations,
+    skipFreeIntakeGate: true,
   });
 
   // Phase 7 x402 — disabled by default; paid surface is POST /asp/v1/audit only.
@@ -190,7 +305,8 @@ export function createApp(options: CreateAppOptions): AppWithServices {
     db,
     hashSecret: env.PERSISTENCE_HASH_SECRET,
     createAudit: async (input) => {
-      const result = await auditService.createAudit({
+      // Settled-without-audit recovery must work even when free intake is paused.
+      const result = await paidAuditService.createAudit({
         body: input.body,
         idempotencyKey: input.idempotencyKey,
         requestId: input.requestId,
@@ -212,18 +328,29 @@ export function createApp(options: CreateAppOptions): AppWithServices {
 
   // Payment worker starts with API when paid mode is enabled (X402_ENABLED=true).
   // Already-settled rows are never settled again; worker only reconciles pending + recovers attach.
+  // Intake kill switch does NOT stop reconciliation workers.
   const startPaymentWorker = options.startPaymentWorker ?? startWorker;
   const paymentWorkersInitialized = Boolean(startPaymentWorker && x402Config.enabled);
   if (paymentWorkersInitialized) {
     paymentWorker.start();
   }
 
+  const metricsService = new MetricsService({ db, redis, operations });
+  const retentionService = new RetentionService({ db, logger, operations });
+  const diagnosticsService = new DiagnosticsService(db);
+
+  const operatorToken = options.operatorToken ?? process.env.OPERATOR_TOKEN;
+  const operatorLabel = options.operatorLabel ?? process.env.OPERATOR_LABEL ?? "operator";
+  const operatorSurfaceEnabled = isOperatorTokenConfigured(operatorToken);
+
   app.locals.jobQueue = jobQueue;
   app.locals.auditService = auditService;
   app.locals.paymentWorker = paymentWorker;
   app.locals.paymentService = paymentService;
+  app.locals.operations = operations;
   app.locals.paymentWorkersInitialized = paymentWorkersInitialized;
   app.locals.x402Enabled = x402Config.enabled;
+  app.locals.operatorSurfaceEnabled = operatorSurfaceEnabled;
 
   app.use(createHealthRouter(version));
   app.use(
@@ -233,6 +360,7 @@ export function createApp(options: CreateAppOptions): AppWithServices {
       redis,
       x402Enabled: x402Config.enabled,
       paymentWorkersInitialized,
+      operatorSurfaceEnabled,
     }),
   );
 
@@ -245,10 +373,32 @@ export function createApp(options: CreateAppOptions): AppWithServices {
     "/asp/v1",
     createAspRouter({
       paymentService,
-      auditService,
+      auditService: paidAuditService,
       rateLimiter,
+      createRateLimiter,
       rateLimits,
       trustProxy,
+      operations,
+    }),
+  );
+
+  // Phase 8 protected operator API — disabled without strong OPERATOR_TOKEN.
+  app.use(
+    "/internal/v1/operations",
+    createInternalOperationsRouter({
+      operations,
+      metrics: metricsService,
+      retention: retentionService,
+      diagnostics: diagnosticsService,
+      operatorAuth: {
+        token: operatorToken,
+        operatorLabel,
+      },
+      rateLimiter: createRateLimiter,
+      redis,
+      logger,
+      trustProxy,
+      enabled: operatorSurfaceEnabled,
     }),
   );
 

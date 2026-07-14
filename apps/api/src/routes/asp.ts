@@ -22,6 +22,9 @@ import {
   resolveClientIp,
   type RateLimitConstants,
 } from "../services/rate-limit.js";
+import type { OperationsService } from "../services/operations/operations-service.js";
+import { parseTargetUrl, TargetSafetyError } from "@agentlint/audit-engine";
+import { assertPublicAuditUrlPolicy } from "../services/public-url-policy.js";
 
 const MAX_PAYMENT_HEADER = 16_384;
 
@@ -30,8 +33,12 @@ export function createAspRouter(deps: {
   auditService: PublicAuditApplicationService;
   /** Optional read rate limiter for payment status polls. */
   rateLimiter?: RateLimiter;
+  /** Fail-closed limiter for paid verification attempts. */
+  createRateLimiter?: RateLimiter;
   rateLimits?: RateLimitConstants;
   trustProxy?: boolean;
+  /** Phase 8 operational controls. */
+  operations?: OperationsService;
 }): Router {
   const router = Router();
   const rateLimits = deps.rateLimits ?? DEFAULT_RATE_LIMITS;
@@ -212,6 +219,87 @@ export function createAspRouter(deps: {
         req.header("PAYMENT-SIGNATURE") ?? req.header("payment-signature") ?? undefined;
       if (paymentHeader && Buffer.byteLength(paymentHeader, "utf8") > MAX_PAYMENT_HEADER) {
         throw new HttpError(400, "PAYMENT_HEADER_TOO_LARGE", "Payment header is too large.");
+      }
+
+      // Phase 8: paid intake pause blocks NEW challenges only.
+      // Existing signature submission / settlement must continue (not abandoned).
+      const isNewChallengePath = !paymentHeader;
+      if (isNewChallengePath && deps.operations) {
+        const paidIntake = await deps.operations.assertPaidIntakeAllowed();
+        if (!paidIntake.allowed) {
+          const err = new HttpError(503, "INTAKE_PAUSED", paidIntake.message, {
+            retryAfterSeconds: paidIntake.retryAfterSeconds,
+          });
+          (err as HttpError & { retryAfterSeconds?: number }).retryAfterSeconds =
+            paidIntake.retryAfterSeconds;
+          res.setHeader("Retry-After", String(paidIntake.retryAfterSeconds));
+          throw err;
+        }
+
+        // Denylist before challenge — never charge for a denied target.
+        const targetUrl =
+          req.body &&
+          typeof req.body === "object" &&
+          typeof (req.body as { targetUrl?: unknown }).targetUrl === "string"
+            ? (req.body as { targetUrl: string }).targetUrl
+            : "";
+        if (targetUrl) {
+          const urlPolicy = assertPublicAuditUrlPolicy(targetUrl);
+          if (urlPolicy.ok) {
+            let hostname = "";
+            try {
+              hostname = parseTargetUrl(urlPolicy.sanitizedUrl, {
+                allowedPorts: [80, 443],
+                allowIpLiterals: false,
+              }).hostnameAscii;
+            } catch (error) {
+              if (error instanceof TargetSafetyError) {
+                // Let payment service / later path surface target errors consistently.
+              } else {
+                // ignore parse here; payment path validates body
+              }
+            }
+            if (hostname) {
+              const deny = await deps.operations.checkTargetDenylist({
+                hostname,
+                origin: urlPolicy.sanitizedUrl,
+              });
+              if (deny.blocked) {
+                throw new HttpError(
+                  403,
+                  "TARGET_NOT_AVAILABLE",
+                  "This target is not available for auditing.",
+                );
+              }
+            }
+          }
+        }
+      }
+
+      // Fail-closed verify rate limit when signature present.
+      if (paymentHeader && deps.createRateLimiter) {
+        const clientIp = resolveClientIp(req, { trustProxy: deps.trustProxy ?? false });
+        const vLimit = await deps.createRateLimiter.check(
+          rateLimits.paymentVerifyPerIp ?? {
+            namespace: "rl:payment:verify:ip",
+            limit: 30,
+            windowSeconds: 60,
+          },
+          clientIp,
+        );
+        if (!vLimit.allowed) {
+          if (vLimit.retryAfterSeconds > 0) {
+            res.setHeader("Retry-After", String(vLimit.retryAfterSeconds));
+          }
+          if (vLimit.unavailable) {
+            throw new HttpError(
+              503,
+              "RATE_LIMIT_UNAVAILABLE",
+              "Rate limiting temporarily unavailable. Please retry shortly.",
+            );
+          }
+          throw new HttpError(429, "RATE_LIMITED", "Too many payment verification attempts.");
+        }
       }
 
       let unlock;

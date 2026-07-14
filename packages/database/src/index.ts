@@ -30,6 +30,23 @@ export {
 } from "./repositories/ai-enrichment-repository.js";
 export { OwnershipChallengeRepository } from "./repositories/ownership-challenge-repository.js";
 export { UsageEventRepository } from "./repositories/usage-event-repository.js";
+export {
+  OperationalControlsRepository,
+  type OperationalControlsRecord,
+  type OperationalControlsPatch,
+} from "./repositories/operational-controls-repository.js";
+export {
+  TargetDenylistRepository,
+  type TargetDenylistRecord,
+  type DenylistRuleType,
+  type CreateDenylistRuleInput,
+} from "./repositories/target-denylist-repository.js";
+export {
+  OperatorEventRepository,
+  type OperatorEventRecord,
+  type AppendOperatorEventInput,
+  type OperatorEventResult,
+} from "./repositories/operator-event-repository.js";
 export { ReportPersistenceService } from "./services/report-persistence-service.js";
 export {
   ReAuditComparisonService,

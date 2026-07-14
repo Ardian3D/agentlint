@@ -43,6 +43,13 @@
       "when": 1784100000000,
       "tag": "0005_payment_security_closure",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1784200000000,
+      "tag": "0006_operations_controls",
+      "breakpoints": true
     }
   ]
 }

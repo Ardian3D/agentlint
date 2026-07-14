@@ -251,4 +251,18 @@ Phase 7 status: **ACCEPTED**. Final source commit reviewed: `81efbb542bc02147a70
 | Stale idempotency session reuse | **Closed**                              |
 | Transaction explorer proof      | **Closed**                              |
 
-**Recommended next phase:** Phase 8 — Operations, Analytics, and Abuse Controls (not started in documentation acceptance).
+## Phase 8 operational controls × payments
+
+Operational kill switches (see `docs/OPERATIONS.md`) interact with paid flow as follows:
+
+| Scenario                                | Behavior                                                                                                                                 |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Paid intake paused **before** challenge | HTTP 503 `INTAKE_PAUSED`; no payment session; no wallet signature requested                                                              |
+| Pause after challenge, before signature | Client should re-check availability; new challenges blocked; do not abandon an already-created intent mid-flight without operator review |
+| Pause after signature / during settle   | Do **not** ask user to pay again; verification + reconciliation continue                                                                 |
+| Settled while **execution** paused      | Keep settled state; attach/recover audit once; queue waits until `executeQueuedAudits`; UI: payment confirmed, audit delayed             |
+| Global incident                         | Operator can stop new paid intake without stopping payment reconciliation workers                                                        |
+
+Intake pause is **not** used to stop reconciliation or settled-without-audit recovery.
+
+**Phase 8:** implemented (automated); operational manual review pending.

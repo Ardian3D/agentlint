@@ -68,6 +68,27 @@ export type AuditJobQueueDeps = {
   orphanGraceMs?: number;
   /** Max orphan pending audits to consider per sweep. Default 20, hard cap 100. */
   orphanRecoveryBatchSize?: number;
+  /**
+   * Phase 8: when returns false, worker requeues claimed jobs without target HTTP
+   * and without marking audits failed (operator execution pause).
+   */
+  isExecutionEnabled?: () => Promise<boolean>;
+  /** Phase 8 denylist re-check before outbound target call. */
+  checkTargetDenylist?: (input: {
+    hostname: string;
+    origin?: string | null;
+  }) => Promise<{ blocked: boolean; reasonCode?: string }>;
+  /** Phase 8 runtime AI kill switch (AND with aiEnabled env). */
+  isAiEnrichmentEnabled?: () => Promise<boolean>;
+  /** Optional concurrency lease acquire/release for global + per-host caps. */
+  acquireExecutionPermits?: (
+    hostname: string,
+  ) => Promise<
+    | { ok: true; release: () => Promise<void> }
+    | { ok: false; retryAfterSeconds: number; unavailable?: boolean }
+  >;
+  /** Optional heartbeat callback (audit worker). */
+  onHeartbeat?: () => Promise<void>;
 };
 
 const MAX_ATTEMPTS_DEFAULT = 3;
@@ -483,6 +504,20 @@ export class AuditJobQueue {
     this.deps.logger.info({ auditIdPrefix, attempt: job.attempt }, "Processing audit job");
 
     try {
+      // Phase 8: operator execution pause — requeue without failing the audit.
+      // Already-running bounded HTTP (if any) is not started until permits + checks pass.
+      if (this.deps.isExecutionEnabled) {
+        const enabled = await this.deps.isExecutionEnabled();
+        if (!enabled) {
+          this.deps.logger.info(
+            { auditIdPrefix, event: "execution_paused_requeue" },
+            "Execution paused; requeueing audit job without failure",
+          );
+          await this.requeueClaimed(job);
+          return { status: "paused" };
+        }
+      }
+
       const audits = new AuditRepository(this.deps.db.db, this.deps.hashSecret);
       const targets = new AuditTargetRepository(this.deps.db.db);
       const audit = await audits.findById(job.auditId);
@@ -517,56 +552,105 @@ export class AuditJobQueue {
       const hostname = target.hostname;
       const snap = audit.inputSnapshot;
 
-      const orchestrator = AuditOrchestrator.create({
-        db: this.deps.db,
-        hashSecret: this.deps.hashSecret,
-      });
+      // Phase 8: re-check denylist at execution (catatches newly blocked targets).
+      // Do not re-charge paid users; mark rejected with safe operator code.
+      if (this.deps.checkTargetDenylist) {
+        const deny = await this.deps.checkTargetDenylist({
+          hostname,
+          origin: requestUrl,
+        });
+        if (deny.blocked) {
+          this.deps.logger.info(
+            {
+              auditIdPrefix,
+              event: "denylist_block_execution",
+              reasonCode: deny.reasonCode,
+            },
+            "Target denylist blocked execution",
+          );
+          await this.markAuditTerminalFailed(job.auditId, "TARGET_NOT_AVAILABLE");
+          await this.ack(job);
+          return { status: "rejected" };
+        }
+      }
 
-      const result = await orchestrator.executePrepared({
-        auditId: job.auditId,
-        requestUrl,
-        displayUrl,
-        hostname,
-        source: audit.source,
-        requestId: job.requestId,
-        serviceName: snap.serviceName,
-        serviceDescription: snap.serviceDescription,
-        expectedStatusCode: snap.expectedStatusCode ?? undefined,
-        expectedContentType: snap.expectedContentType ?? undefined,
-        staleRunningMs: this.staleRunningMs,
-      });
+      let releasePermits: (() => Promise<void>) | null = null;
+      if (this.deps.acquireExecutionPermits) {
+        const permits = await this.deps.acquireExecutionPermits(hostname);
+        if (!permits.ok) {
+          // Capacity: requeue without counting as permanent failure (preserve attempt).
+          this.deps.logger.info(
+            { auditIdPrefix, event: "concurrency_deferred" },
+            "Concurrency capacity full; requeueing",
+          );
+          await this.requeueClaimed(job);
+          return { status: "deferred" };
+        }
+        releasePermits = permits.release;
+      }
 
-      this.deps.logger.info(
-        {
-          auditIdPrefix,
-          handlePrefix: publicHandleLogPrefix(result.publicHandle),
-          status: result.status,
-        },
-        "Audit job finished",
-      );
-
-      const terminal =
-        result.status === "completed" ||
-        result.status === "failed" ||
-        result.status === "rejected" ||
-        result.status === "timed_out";
-
-      // ACK only after terminal audit state is stored. ACK failure must not re-sample
-      // or duplicate completed reports — reclaim will clean processing entries.
       try {
-        await this.ack(job);
-      } catch {
-        this.deps.logger.warn(
-          { auditIdPrefix },
-          "Audit job ACK failed after execution; audit state already terminal or observed",
+        const orchestrator = AuditOrchestrator.create({
+          db: this.deps.db,
+          hashSecret: this.deps.hashSecret,
+        });
+
+        const result = await orchestrator.executePrepared({
+          auditId: job.auditId,
+          requestUrl,
+          displayUrl,
+          hostname,
+          source: audit.source,
+          requestId: job.requestId,
+          serviceName: snap.serviceName,
+          serviceDescription: snap.serviceDescription,
+          expectedStatusCode: snap.expectedStatusCode ?? undefined,
+          expectedContentType: snap.expectedContentType ?? undefined,
+          staleRunningMs: this.staleRunningMs,
+        });
+
+        this.deps.logger.info(
+          {
+            auditIdPrefix,
+            handlePrefix: publicHandleLogPrefix(result.publicHandle),
+            status: result.status,
+          },
+          "Audit job finished",
         );
-      }
 
-      if (terminal && result.status === "completed" && this.aiEnabled) {
-        void this.maybeEnrich(job.auditId, publicHandleLogPrefix(result.publicHandle));
-      }
+        const terminal =
+          result.status === "completed" ||
+          result.status === "failed" ||
+          result.status === "rejected" ||
+          result.status === "timed_out";
 
-      return { status: result.status };
+        // ACK only after terminal audit state is stored. ACK failure must not re-sample
+        // or duplicate completed reports — reclaim will clean processing entries.
+        try {
+          await this.ack(job);
+        } catch {
+          this.deps.logger.warn(
+            { auditIdPrefix },
+            "Audit job ACK failed after execution; audit state already terminal or observed",
+          );
+        }
+
+        if (terminal && result.status === "completed" && this.aiEnabled) {
+          let aiOk = true;
+          if (this.deps.isAiEnrichmentEnabled) {
+            aiOk = await this.deps.isAiEnrichmentEnabled();
+          }
+          if (aiOk) {
+            void this.maybeEnrich(job.auditId, publicHandleLogPrefix(result.publicHandle));
+          }
+        }
+
+        return { status: result.status };
+      } finally {
+        if (releasePermits) {
+          await releasePermits().catch(() => undefined);
+        }
+      }
     } catch (error) {
       this.deps.logger.warn(
         {
@@ -714,6 +798,17 @@ export class AuditJobQueue {
   private async loop(): Promise<void> {
     while (!this.stopped) {
       try {
+        if (this.deps.onHeartbeat) {
+          await this.deps.onHeartbeat().catch(() => undefined);
+        }
+        // When execution paused, do not claim (avoids thrashing requeue). Jobs stay pending.
+        if (this.deps.isExecutionEnabled) {
+          const enabled = await this.deps.isExecutionEnabled();
+          if (!enabled) {
+            await sleep(2_000);
+            continue;
+          }
+        }
         const claimed = await this.claim(2);
         if (!claimed) continue;
         if (this.stopped) {
@@ -737,7 +832,9 @@ export class AuditJobQueue {
     while (!this.stopped) {
       try {
         await this.drainOutbox();
+        // Reclaim expired leases even while paused so leases do not stick forever.
         await this.reclaimExpired();
+        // Orphan recovery may re-enqueue; execution pause still blocks processClaimed.
         await this.recoverOrphanPendingAudits();
       } catch (error) {
         this.deps.logger.warn(
