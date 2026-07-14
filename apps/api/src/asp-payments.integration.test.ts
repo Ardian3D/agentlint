@@ -351,7 +351,15 @@ describe("POST /asp/v1/audit payment gate", () => {
     expect(statusRes.body.data?.settlementPending).toBe(false);
     expect(statusRes.body.data?.auditReady).toBe(true);
     expect(statusRes.body.data?.publicHandle).toBe(publicHandle);
+    expect(statusRes.body.data?.statusUrl).toBe(`/audits/${publicHandle}`);
+    // reportUrl only when reportReady; pending/enqueued audits may omit it.
+    if (statusRes.body.data?.reportUrl) {
+      expect(statusRes.body.data.reportUrl).toBe(`/reports/${publicHandle}`);
+    }
     expect(statusRes.body.data?.testnet).toBe(true);
+    // statusUrl must be relative product path (not absolute facilitator redirect)
+    expect(statusRes.body.data?.statusUrl).toMatch(/^\/audits\//);
+    expect(String(statusRes.body.data?.statusUrl)).not.toMatch(/^https?:\/\//);
     // Settled proof with server-built explorer URL (when mock provides valid tx hash)
     const proof = statusRes.body.data?.paymentProof;
     expect(proof).toBeTruthy();
@@ -490,6 +498,105 @@ describe("POST /asp/v1/audit payment gate", () => {
 
     expect(res.status).toBeGreaterThanOrEqual(400);
     expect(res.body.data?.publicHandle).toBeUndefined();
+  });
+
+  it("settled without attached audit keeps auditReady false and omits statusUrl", async () => {
+    const transport = mockSuccessTransport();
+    const app = createPaidApp(transport);
+    const idem = `asp-noattach-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const challenge = await request(app)
+      .post("/asp/v1/audit")
+      .set("Idempotency-Key", idem)
+      .send(body);
+    const requirementId = challenge.body.error?.details?.requirementId as string;
+    const payload = buildPayload(requirementId, "g7");
+    const paid = await request(app)
+      .post("/asp/v1/audit")
+      .set("Idempotency-Key", idem)
+      .set("PAYMENT-SIGNATURE", encodePaymentSignatureHeader(payload))
+      .send(body);
+    expect(paid.status).toBe(202);
+    const publicHandle = paid.body.data?.publicHandle as string;
+    expect(publicHandle).toBeTruthy();
+
+    const pool = new pg.Pool({ connectionString: testUrl, max: 1 });
+    try {
+      // Detach handle to simulate settled-before-attach window.
+      await pool.query(
+        `UPDATE payment_intents
+         SET public_handle = NULL, audit_id = NULL
+         WHERE requirement_id = $1 AND status = 'settled'`,
+        [requirementId],
+      );
+
+      const statusRes = await request(app).get(`/asp/v1/payments/${requirementId}/status`);
+      expect(statusRes.status).toBe(200);
+      expect(statusRes.body.data?.paymentStatus).toBe("settled");
+      expect(statusRes.body.data?.auditReady).toBe(false);
+      expect(statusRes.body.data?.publicHandle).toBeNull();
+      expect(statusRes.body.data?.statusUrl).toBeNull();
+      expect(statusRes.body.data?.reportUrl).toBeNull();
+    } finally {
+      // Re-attach so DB cleanup stays consistent for other tests.
+      await pool
+        .query(
+          `UPDATE payment_intents SET public_handle = $2
+           WHERE requirement_id = $1`,
+          [requirementId, publicHandle],
+        )
+        .catch(() => undefined);
+      await pool.end();
+    }
+  });
+
+  it("payment status statusUrl resolves to GET audit API 200 for same handle", async () => {
+    const transport = mockSuccessTransport();
+    const app = createPaidApp(transport);
+    const idem = `asp-handoff-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const challenge = await request(app)
+      .post("/asp/v1/audit")
+      .set("Idempotency-Key", idem)
+      .send(body);
+    const requirementId = challenge.body.error?.details?.requirementId as string;
+    const payload = buildPayload(requirementId, "h8");
+    const paid = await request(app)
+      .post("/asp/v1/audit")
+      .set("Idempotency-Key", idem)
+      .set("PAYMENT-SIGNATURE", encodePaymentSignatureHeader(payload))
+      .send(body);
+    expect(paid.status).toBe(202);
+    const publicHandle = paid.body.data?.publicHandle as string;
+
+    const statusRes = await request(app).get(`/asp/v1/payments/${requirementId}/status`);
+    expect(statusRes.status).toBe(200);
+    expect(statusRes.body.data?.auditReady).toBe(true);
+    expect(statusRes.body.data?.publicHandle).toBe(publicHandle);
+    expect(statusRes.body.data?.statusUrl).toBe(`/audits/${publicHandle}`);
+
+    const auditRes = await request(app).get(`/api/v1/audits/${publicHandle}`);
+    expect(auditRes.status).toBe(200);
+    expect(auditRes.body.data?.publicHandle).toBe(publicHandle);
+
+    const pool = new pg.Pool({ connectionString: testUrl, max: 1 });
+    try {
+      const row = await pool.query(
+        `SELECT pi.public_handle AS pi_handle, a.public_handle AS a_handle, a.status
+         FROM payment_intents pi
+         LEFT JOIN audits a ON a.id = pi.audit_id
+         WHERE pi.requirement_id = $1`,
+        [requirementId],
+      );
+      expect(row.rows[0]?.pi_handle).toBe(publicHandle);
+      expect(row.rows[0]?.a_handle).toBe(publicHandle);
+      // Exactly one audit for this handle
+      const count = await pool.query(
+        `SELECT count(*)::int AS c FROM audits WHERE public_handle = $1`,
+        [publicHandle],
+      );
+      expect(count.rows[0]?.c).toBe(1);
+    } finally {
+      await pool.end();
+    }
   });
 
   it("idempotent retry after settle returns same handle", async () => {

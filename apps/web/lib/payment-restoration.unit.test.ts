@@ -9,6 +9,7 @@ import {
   PAYMENT_RESTORE_STORAGE_KEY,
   PAYMENT_STATUS_POLL_MAX_ATTEMPTS,
   savePaymentRestoreMeta,
+  shouldHidePaymentCta,
 } from "./payment-restoration";
 
 describe("payment restoration metadata", () => {
@@ -85,7 +86,7 @@ describe("payment status → UI mapping", () => {
     expect(m.clearPendingError).toBe(false);
   });
 
-  it("settled without handle → confirmed starting (no navigate yet)", () => {
+  it("settled without handle → confirmed starting (no navigate yet, keep polling)", () => {
     const m = mapPaymentStatusToUi({
       paymentStatus: "settled",
       settlementPending: false,
@@ -97,6 +98,7 @@ describe("payment status → UI mapping", () => {
     expect(m.clearPendingError).toBe(true);
     expect(m.message).toMatch(/Payment confirmed/i);
     expect(m.navigateTo).toBeNull();
+    expect(m.keepPolling).toBe(true);
   });
 
   it("settled + processing audit navigates to audit status", () => {
@@ -111,9 +113,24 @@ describe("payment status → UI mapping", () => {
     expect(m.navigateTo).toBe("audit");
     expect(m.message).toMatch(/in progress/i);
     expect(m.clearPendingError).toBe(true);
+    expect(m.keepPolling).toBe(false);
   });
 
-  it("settled + completed audit navigates to report", () => {
+  it("settled + completed with reportUrl navigates to report", () => {
+    const m = mapPaymentStatusToUi({
+      paymentStatus: "settled",
+      settlementPending: false,
+      auditReady: true,
+      publicHandle: "opaque_handle_xyz",
+      auditStatus: "completed",
+      reportUrl: "/reports/opaque_handle_xyz",
+    });
+    expect(m.uiState).toBe("completed");
+    expect(m.navigateTo).toBe("report");
+    expect(m.message).toMatch(/report is ready/i);
+  });
+
+  it("settled + completed without reportUrl navigates to audit status", () => {
     const m = mapPaymentStatusToUi({
       paymentStatus: "settled",
       settlementPending: false,
@@ -122,8 +139,7 @@ describe("payment status → UI mapping", () => {
       auditStatus: "completed",
     });
     expect(m.uiState).toBe("completed");
-    expect(m.navigateTo).toBe("report");
-    expect(m.message).toMatch(/report is ready/i);
+    expect(m.navigateTo).toBe("audit");
   });
 
   it("terminal payment statuses are recognized", () => {
@@ -156,11 +172,23 @@ describe("payment status → UI mapping", () => {
       paymentStatus: "settled",
       settlementPending: false,
       auditReady: true,
-      publicHandle: "handle_done",
+      publicHandle: "handle_done_xxxx01",
       auditStatus: "completed",
+      reportUrl: "/reports/handle_done_xxxx01",
     });
     expect(second.uiState).toBe("completed");
     expect(second.navigateTo).toBe("report");
     expect(second.clearPendingError).toBe(true);
+  });
+
+  it("hides payment CTA after authorization / settle / audit handoff", () => {
+    expect(shouldHidePaymentCta("awaiting_signature", false)).toBe(true);
+    expect(shouldHidePaymentCta("verifying", false)).toBe(true);
+    expect(shouldHidePaymentCta("settlement_pending", false)).toBe(true);
+    expect(shouldHidePaymentCta("settled", false)).toBe(true);
+    expect(shouldHidePaymentCta("starting_audit", false)).toBe(true);
+    expect(shouldHidePaymentCta("completed", false)).toBe(true);
+    expect(shouldHidePaymentCta("idle", false)).toBe(false);
+    expect(shouldHidePaymentCta("idle", true)).toBe(true);
   });
 });

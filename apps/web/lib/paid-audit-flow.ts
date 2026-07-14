@@ -229,7 +229,15 @@ export function resolvePaidPrimaryAction(input: {
   pollActive: boolean;
   amountLabel: string;
   flowLocked: boolean;
+  /**
+   * After authorization submitted / verifying / settling / settled / audit handoff,
+   * never show Pay (or Connect/Switch as a payment path).
+   */
+  hidePaymentCta?: boolean;
 }): PaidPrimaryAction {
+  if (input.hidePaymentCta) {
+    return { kind: "hidden" };
+  }
   if (input.busy || input.pollActive || input.flowLocked) {
     return { kind: "busy", label: "Working…" };
   }

@@ -81,11 +81,12 @@ After a historical HTTP **202** `PAYMENT_SETTLEMENT_PENDING`, the browser must n
    - DTO: schema version, requirement/payment status, testnet flag, safe error code, settlementPending, auditReady, opaque `publicHandle` + status/report URLs when ready
    - **Settled only:** optional `paymentProof` (network, TESTNET, asset, amount, shortened recipient/tx, server-built explorer URL)
    - **Never** exposes: internal intent id, audit UUID, PAYMENT-SIGNATURE, auth payload, credentials, facilitator raw body, ownership tokens, request snapshot, authorization fingerprint, raw `settlementTxHash` field name as a free-standing secret channel (full hash appears only inside allowlisted explorer URL when valid)
-2. Client polls with bounded backoff after `settlement_pending`; stops on unmount or terminal status.
+2. Client polls with bounded backoff after `settlement_pending` **and** after `settled` while `auditReady=false`; stops on unmount, navigation, or terminal failure statuses.
 3. Polling **never** pays again, never calls settle, never creates a challenge, never asks the wallet to sign.
-4. When server reports `settled` + `publicHandle`: UI shows payment confirmed + **View transaction** (when proof has explorer URL); navigates to `/audits/{handle}` (processing) or `/reports/{handle}` (completed).
-5. Refresh restore: `sessionStorage` keeps only opaque `requirementId` + non-secret target display — **never** signatures or payment payloads. Restore runs **after hydration** only (mode first paint comes from `?mode=` URL, not sessionStorage). On restore, re-read server status (including payment proof) and navigate immediately when settled + handle is ready.
-6. No second payment, no re-sign, no re-settle on restore.
+4. When server reports `settled` + `auditReady` + queryable handle: UI shows payment confirmed + **View transaction** (when proof has explorer URL); navigates once via relative `statusUrl` (processing) or `reportUrl` (completed + report ready).
+5. `statusUrl` / `reportUrl` are **relative product paths only** (`/audits/<handle>`, `/reports/<handle>`). Emitted only when the audit row is durably queryable; `reportUrl` only when `reportReady`. Never absolute facilitator redirects.
+6. Refresh restore: `sessionStorage` keeps only opaque `requirementId` + non-secret target display — **never** signatures, payment payloads, or cached `publicHandle`. Restore runs **after hydration** only. On restore, re-read server status (including payment proof) and navigate when ready.
+7. No second payment, no re-sign, no re-settle on restore. Terminal Pay CTA is hidden after authorization submission.
 
 ## Settlement transaction proof (explorer)
 

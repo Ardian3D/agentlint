@@ -181,10 +181,13 @@ Rejected / timed out / failed messages are honest and non-technical. Global `err
   - disconnected → **Connect wallet**
   - wrong network → **Switch to X Layer testnet**
   - ready → **Pay 0.01 USD₮0** (label from safe display / challenge amount)
-- On **Pay** click only: validate form → internal fresh x402 challenge → ExactEvmScheme authorization → wallet sign → verify → settle → start/recover one audit → navigate to `/audits/{handle}` or `/reports/{handle}` immediately when ready.
+- On **Pay** click only: validate form → internal fresh x402 challenge → ExactEvmScheme authorization → wallet sign → verify → settle → start/recover one audit → navigate via **server-provided** relative `statusUrl` / `reportUrl` (or validated opaque handle) with `router.replace` once.
 - **BigInt transport:** ExactEvmScheme uses BigInt for EIP-712 uint256 fields; `createEip1193BuyerSigner` (via wallet-signer adapter) serializes typed-data with scoped `stringifyJsonSafe` for `eth_signTypedData_v4`.
 - **PAYMENT-SIGNATURE encoding (browser-safe):** JSON-safe stringify → UTF-8 → standard Base64 → Base64URL (`encodeUtf8ToBase64Url`).
 - Settlement pending: **“Payment is still being confirmed. Do not pay again.”** Poll `GET /asp/v1/payments/:requirementId/status`; restore after refresh via opaque `requirementId` in sessionStorage **after hydration only**.
+- **After authorization / settle:** primary **Pay** CTA is hidden (never “Pay 0.01 …” while verifying, settling, settled, or starting audit). Show progress, **View transaction**, and later **View audit status** / **View report**.
+- Settled + `auditReady=false`: bounded poll with “Payment confirmed. Your audit is being prepared.” — no second payment. On poll window expiry: safe copy + **Retry status check** (GET only).
+- Settled + ready: `router.replace` to server `statusUrl` (processing) or `reportUrl` (completed). Public handle authority is the audit row / payment status DTO — never requirementId, never internal UUID, never a client-invented handle.
 - After settle: **Payment confirmed** + amount on X Layer testnet + **View transaction ↗** (OKLink testnet explorer, `rel="noopener noreferrer"`, server-built URL only). TESTNET badge remains visible.
 - Paid reports: compact **Payment proof** (network, asset, amount, shortened tx, confirmed, explorer link). Free reports never show payment proof. Proof never changes score/findings/AI.
 - Expired session copy: **“Payment session expired. Try payment again.”**

@@ -1,8 +1,9 @@
 /**
- * Safe client restoration after settlement_pending.
+ * Safe client restoration after settlement_pending / settled handoff.
  * Stores only opaque requirementId + non-secret UI metadata.
  * Never stores PAYMENT-SIGNATURE, signed authorization, wallet signature,
- * raw payment payload, facilitator response, or API credentials.
+ * raw payment payload, facilitator response, API credentials, audit UUID,
+ * or publicHandle (always re-read from payment status).
  */
 
 export const PAYMENT_RESTORE_STORAGE_KEY = "agentlint.payment.restore.v1";
@@ -38,7 +39,7 @@ export function savePaymentRestoreMeta(
     targetDisplay: meta.targetDisplay?.slice(0, 200),
     savedAt: new Date().toISOString(),
   };
-  // Explicitly never include signature/auth fields.
+  // Explicitly never include signature/auth/handle fields.
   sessionStorage.setItem(PAYMENT_RESTORE_STORAGE_KEY, JSON.stringify(payload));
 }
 
@@ -47,10 +48,10 @@ export function loadPaymentRestoreMeta(): PaymentRestoreMeta | null {
   try {
     const raw = sessionStorage.getItem(PAYMENT_RESTORE_STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<PaymentRestoreMeta>;
+    const parsed = JSON.parse(raw) as Partial<PaymentRestoreMeta> & Record<string, unknown>;
     if (!parsed || typeof parsed !== "object") return null;
     if (!isValidStoredRequirementId(String(parsed.requirementId ?? ""))) return null;
-    // Reject any accidental secret-bearing keys if present in older drafts.
+    // Reject any accidental secret-bearing or stale handle keys.
     const forbidden = [
       "paymentSignature",
       "PAYMENT-SIGNATURE",
@@ -60,9 +61,28 @@ export function loadPaymentRestoreMeta(): PaymentRestoreMeta | null {
       "facilitator",
       "payload",
       "apiKey",
+      "publicHandle",
+      "statusUrl",
+      "reportUrl",
+      "auditId",
+      "intentId",
     ];
     for (const key of forbidden) {
-      if (key in parsed) return null;
+      if (key in parsed) {
+        // Drop stale blob that cached handles/secrets; force re-auth via requirementId-only is safer.
+        // If only handle fields are present without secrets, strip by rewriting requirementId-only.
+        if (
+          key === "publicHandle" ||
+          key === "statusUrl" ||
+          key === "reportUrl" ||
+          key === "auditId" ||
+          key === "intentId"
+        ) {
+          // Continue — we only keep requirementId below.
+          continue;
+        }
+        return null;
+      }
     }
     return {
       requirementId: parsed.requirementId as string,
@@ -100,8 +120,35 @@ export function isTerminalPaymentStatus(paymentStatus: string): boolean {
   );
 }
 
+/** Payment UI states where the Pay CTA must never appear. */
+export const PAYMENT_CTA_LOCKED_STATES = new Set([
+  "preparing_challenge",
+  "preparing",
+  "awaiting_signature",
+  "preparing_authorization",
+  "verifying",
+  "settling",
+  "settlement_pending",
+  "settled",
+  "paid",
+  "starting_audit",
+  "audit_starting",
+  "completed",
+  "manual_review",
+  "failed_after_submission",
+  "payment_failed",
+  "locked",
+]);
+
+export function shouldHidePaymentCta(payState: string, pollActive: boolean): boolean {
+  if (pollActive) return true;
+  return PAYMENT_CTA_LOCKED_STATES.has(payState);
+}
+
 /**
  * Map server payment status + audit status to UI outcome after poll.
+ * Navigation targets are logical only — caller must resolve safe relative URLs
+ * from server statusUrl/reportUrl (never invent handles).
  */
 export function mapPaymentStatusToUi(params: {
   paymentStatus: string;
@@ -109,6 +156,9 @@ export function mapPaymentStatusToUi(params: {
   auditReady: boolean;
   publicHandle: string | null;
   auditStatus: string | null;
+  /** Optional product status alias from status DTO. */
+  auditProductStatus?: string | null;
+  reportUrl?: string | null;
 }): {
   uiState:
     | "settlement_pending"
@@ -119,6 +169,8 @@ export function mapPaymentStatusToUi(params: {
     | "expired"
     | "manual_review";
   navigateTo: "audit" | "report" | null;
+  /** Continue bounded polling (settled but audit not ready yet). */
+  keepPolling: boolean;
   clearPendingError: boolean;
   message: string | null;
 } {
@@ -126,6 +178,7 @@ export function mapPaymentStatusToUi(params: {
     return {
       uiState: "settlement_pending",
       navigateTo: null,
+      keepPolling: true,
       clearPendingError: false,
       message: "Payment is still being confirmed. Do not pay again.",
     };
@@ -134,6 +187,7 @@ export function mapPaymentStatusToUi(params: {
     return {
       uiState: "failed",
       navigateTo: null,
+      keepPolling: false,
       clearPendingError: true,
       message: "We couldn’t complete payment. No audit was started.",
     };
@@ -142,6 +196,7 @@ export function mapPaymentStatusToUi(params: {
     return {
       uiState: "expired",
       navigateTo: null,
+      keepPolling: false,
       clearPendingError: true,
       message: "Payment session expired. Try payment again.",
     };
@@ -150,40 +205,54 @@ export function mapPaymentStatusToUi(params: {
     return {
       uiState: "manual_review",
       navigateTo: null,
+      keepPolling: false,
       clearPendingError: true,
       message: "Payment needs manual review. Do not pay again.",
     };
   }
   if (params.paymentStatus === "settled") {
-    if (params.publicHandle && params.auditStatus === "completed") {
+    const product = params.auditProductStatus ?? params.auditStatus ?? null;
+    const ready = params.auditReady && Boolean(params.publicHandle);
+
+    if (ready && product === "completed") {
+      // Prefer report when reportUrl present; otherwise land on status page.
       return {
         uiState: "completed",
-        navigateTo: "report",
+        navigateTo: params.reportUrl ? "report" : "audit",
+        keepPolling: false,
         clearPendingError: true,
-        message: "Payment confirmed. Your report is ready.",
+        message: params.reportUrl
+          ? "Payment confirmed. Your report is ready."
+          : "Payment confirmed. Your audit is complete.",
       };
     }
-    if (params.publicHandle && params.auditReady) {
+
+    if (ready) {
       return {
         uiState: "starting_audit",
         navigateTo: "audit",
+        keepPolling: false,
         clearPendingError: true,
         message:
-          params.auditStatus === "processing" || params.auditStatus === "pending"
+          product === "processing" || product === "pending" || product === "running"
             ? "Payment confirmed. Your audit is in progress."
             : "Payment confirmed. Your audit is starting.",
       };
     }
+
+    // Settled but audit attachment not queryable yet — keep polling, no Pay CTA.
     return {
       uiState: "settled",
       navigateTo: null,
+      keepPolling: true,
       clearPendingError: true,
-      message: "Payment confirmed. Your audit is starting.",
+      message: "Payment confirmed. Your audit is being prepared.",
     };
   }
   return {
     uiState: "settlement_pending",
     navigateTo: null,
+    keepPolling: true,
     clearPendingError: false,
     message: "Payment is still being confirmed. Do not pay again.",
   };

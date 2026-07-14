@@ -845,3 +845,80 @@ Verified against the **existing settled testnet operation** already in the envir
 - No Phase 8
 - No protocol / pricing / facilitator / settlement rule changes
 - No push
+
+## 44. Phase 7 Paid-to-Audit Handoff and Public Handle Resolution Closure
+
+### 44.1 Exact 404 root cause
+
+**Route-level Next.js 404**, not API 404 and not a handle mismatch.
+
+Verified against existing settled operations:
+
+| Check                                                  | Result                                                                                |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| Payment status `publicHandle`                          | Present, 22-char base64url (e.g. prefix `5ZePsJxn…`)                                  |
+| Same handle on `audits` row                            | Match                                                                                 |
+| `GET /api/v1/audits/:handle`                           | **200**                                                                               |
+| `GET /api/v1/reports/:handle` (when completed)         | OK when report exists                                                                 |
+| `GET http://localhost:3000/audits/:handle` (stale dev) | **404 Page not found**                                                                |
+| Next dev `app-paths-manifest.json` (stale)             | **Missing** `/audits/[publicHandle]/page` while `/reports/[publicHandle]` was present |
+| After clearing `.next/dev` + restart                   | `/audits/:handle` **200**, processing UI mounts                                       |
+
+Cause class: **stale/corrupt Next.js Turbopack dev route registration** for `app/audits/[publicHandle]/page.tsx` (source file existed; production build manifest included the route). Not requirementId-as-handle, not audit UUID-as-handle, not payment/audit handle mismatch, not `notFound()` from API timeout.
+
+Secondary UX bugs (same closure):
+
+1. Payment poll treated `settled` as terminal **before** `auditReady`/navigation, which cleared `pollRequirementId` and re-enabled **Pay 0.01 …**.
+2. Navigation used client-built `/audits/${publicHandle}` via `router.push` without preferring server `statusUrl`/`reportUrl` and without one-shot guard.
+3. Base payment status DTO always set `reportUrl` even when report was not ready.
+
+### 44.2 Public handle authority
+
+- Authority: **audit row** + payment status DTO after attach.
+- Frontend never invents handles; never uses `requirementId` or audit UUID in product URLs.
+- Restore cache stores **only** `requirementId` (no cached `publicHandle`/`statusUrl`/`reportUrl`).
+- Safe relative product paths only (`parseSafeProductRelativeUrl` / `resolveNavigationTarget`).
+
+### 44.3 Payment status DTO corrections
+
+- `auditReady` only when settled + attached opaque handle.
+- `statusUrl` only when audit is queryable (ASP enriches after `getStatus` succeeds).
+- `reportUrl` only when `reportReady` (not for every attached handle).
+- Settled without attach: `auditReady=false`, no invalid URLs → client keeps bounded poll.
+
+### 44.4 Navigation + terminal CTA
+
+- Settled + not ready → stay on “Payment confirmed. Your audit is being prepared.” + poll.
+- Settled + processing → `router.replace(statusUrl)` once; stop poll.
+- Settled + completed + reportUrl → `router.replace(reportUrl)` once.
+- Pay CTA hidden after authorization / verifying / settling / settled / audit handoff.
+- Poll window expiry: safe copy + **Retry status check** (GET only); no Pay again.
+
+### 44.5 Existing operation verification
+
+Used existing settled testnet intents in local Postgres (no new payment). After Next dev cache reset, `/audits/<handle>` returns 200 and mounts status UI for a known completed handle prefix `5ZePsJxn…`. Full hashes/handles not committed beyond safe prefixes.
+
+### 44.6 Validation (executed)
+
+| Command                   | Result                                                |
+| ------------------------- | ----------------------------------------------------- |
+| `pnpm lint`               | Pass                                                  |
+| `pnpm typecheck`          | Pass                                                  |
+| `pnpm test:web`           | Pass (77)                                             |
+| `pnpm test:payments`      | Pass (74)                                             |
+| `pnpm test:api`           | Pass (89)                                             |
+| `pnpm test:integration`   | Pass                                                  |
+| `pnpm test:e2e`           | Pass (46), including `audit-status-route`             |
+| `pnpm test:accessibility` | Pass (5)                                              |
+| `pnpm test:architecture`  | Pass                                                  |
+| `pnpm test:public-copy`   | Pass                                                  |
+| `pnpm format:check`       | Pass                                                  |
+| `pnpm build`              | Pass — prod routes include `ƒ /audits/[publicHandle]` |
+
+### 44.7 Safety
+
+- No new live payment / signature / challenge
+- No Phase 8
+- No payment rule / pricing / facilitator / settlement / replay / state machine / scoring changes
+- No push
+- Product-owner live review of an existing settled op remains recommended after local restart if dev cache was stale

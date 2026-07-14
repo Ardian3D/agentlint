@@ -45,7 +45,14 @@ Using an **already settled** test payment / requirement id:
 7. Confirm DB intent has **both** `audit_id` and `public_handle`; `safe_error_code` is **null**.
 8. Confirm payment status DTO includes **paymentProof** with TESTNET, amount, and **View transaction** when `settlement_tx_hash` is valid (`https://www.oklink.com/x-layer-testnet/tx/<hash>`). Opening the link does not pay again.
 9. On the completed **paid** report, confirm compact **Payment proof** section and explorer link; free preview reports must not show it.
-10. Optional local repair: `pnpm --filter @agentlint/payments repair:settled-attachments` (counts/prefixes only).
+10. **Paid-to-audit handoff (existing settled op only — do not pay again):**
+    - Query `GET /asp/v1/payments/:requirementId/status` → note `publicHandle`, `statusUrl`, `reportUrl`, `auditReady` (log prefixes only).
+    - Confirm handle exists on `audits` row and `GET /api/v1/audits/:handle` is 200.
+    - Open `statusUrl` in the browser — must **not** show global “Page not found”.
+    - If completed + `reportUrl`, open report path and confirm report UI.
+    - On payment page after settle: **Pay** button absent; **View transaction** present; no wallet popup/new challenge.
+    - If stuck on “Starting audit” with no handle: bounded poll + **Retry status check** (GET only).
+11. Optional local repair: `pnpm --filter @agentlint/payments repair:settled-attachments` (counts/prefixes only).
 
 ### Transaction proof (existing settled tx only — do not pay again)
 

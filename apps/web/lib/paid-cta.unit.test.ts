@@ -66,6 +66,16 @@ describe("paid primary CTA state machine", () => {
     ).toBe("busy");
   });
 
+  it("hidePaymentCta after settle → no Pay button", () => {
+    const a = resolvePaidPrimaryAction({
+      ...base,
+      isConnected: true,
+      chainId: 1952,
+      hidePaymentCta: true,
+    });
+    expect(a.kind).toBe("hidden");
+  });
+
   it("pay button label uses challenge amount when present", () => {
     expect(payButtonLabelFromChallenge("0.01 USDT0")).toBe("Pay 0.01 USDT0");
     expect(payButtonLabelFromChallenge(null)).toBe(SAFE_PAYMENT_DISPLAY.payButtonLabel);

@@ -21,9 +21,10 @@ describe("public payment status helpers", () => {
       safeErrorCode: null,
       settlementPending: false,
       auditReady: true,
-      publicHandle: "opaque_handle",
-      statusUrl: "/audits/opaque_handle",
-      reportUrl: "/reports/opaque_handle",
+      publicHandle: "opaque_handle_abc12",
+      statusUrl: "/audits/opaque_handle_abc12",
+      // reportUrl is null until ASP route confirms reportReady.
+      reportUrl: null,
       paymentProof: {
         schemaVersion: "payment-proof-v1",
         status: "settled",

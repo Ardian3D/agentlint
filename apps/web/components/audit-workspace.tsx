@@ -52,8 +52,9 @@ import {
   nextPaymentStatusPollDelay,
   PAYMENT_STATUS_POLL_MAX_ATTEMPTS,
   savePaymentRestoreMeta,
-  isTerminalPaymentStatus,
+  shouldHidePaymentCta,
 } from "../lib/payment-restoration";
+import { resolveNavigationTarget } from "../lib/safe-product-url";
 import { createWalletClientBuyerSigner } from "../lib/wallet-signer";
 import { XLAYER_TESTNET_CHAIN_ID, isXLayerTestnet } from "../lib/xlayer-chain";
 import { SAFE_PAYMENT_DISPLAY, payButtonLabelFromChallenge } from "../lib/safe-payment-display";
@@ -183,12 +184,21 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
   const [paymentProof, setPaymentProof] = useState<
     import("../lib/api-client").PublicPaymentProofResponse | null
   >(null);
+  /** Server-provided relative product paths (never client-constructed handles). */
+  const [statusHref, setStatusHref] = useState<string | null>(null);
+  const [reportHref, setReportHref] = useState<string | null>(null);
+  /** Render-safe flag: navigation already started (refs must not be read during render). */
+  const [hasNavigated, setHasNavigated] = useState(false);
 
   const lockedRef = useRef(false);
   const pollAttemptRef = useRef(0);
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pollActiveRef = useRef(false);
   const signingStartedRef = useRef(false);
+  /** Navigate at most once per settled operation (async guard; mirror hasNavigated for render). */
+  const navigatedRef = useRef(false);
+  /** Bounded single recovery GET after unexpected status-page 404. */
+  const recoveryAttemptedRef = useRef(false);
 
   const { address, isConnected, chainId, status: accountStatus } = useAccount();
   const { data: walletClient } = useWalletClient();
@@ -204,19 +214,28 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
   }, []);
 
   const navigateFromPaymentStatus = useCallback(
-    (mapped: ReturnType<typeof mapPaymentStatusToUi>, publicHandle: string | null) => {
-      if (!publicHandle) return;
-      if (mapped.navigateTo === "report") {
-        clearPaymentRestoreMeta();
-        router.push(`/reports/${encodeURIComponent(publicHandle)}`);
-        return;
-      }
-      if (mapped.navigateTo === "audit") {
-        clearPaymentRestoreMeta();
-        router.push(`/audits/${encodeURIComponent(publicHandle)}`);
-      }
+    (
+      mapped: ReturnType<typeof mapPaymentStatusToUi>,
+      status: Awaited<ReturnType<typeof fetchPaymentStatus>>,
+    ) => {
+      if (navigatedRef.current) return;
+      const target = resolveNavigationTarget({
+        navigateTo: mapped.navigateTo,
+        statusUrl: status.statusUrl,
+        reportUrl: status.reportUrl,
+        publicHandle: status.publicHandle,
+      });
+      if (!target) return;
+      navigatedRef.current = true;
+      setHasNavigated(true);
+      stopPaymentStatusPoll();
+      setPollRequirementId(null);
+      // Keep restore meta until navigation completes successfully; clear on leave.
+      clearPaymentRestoreMeta();
+      // Client-side navigation — no full reload, no new payment.
+      router.replace(target);
     },
-    [router],
+    [router, stopPaymentStatusPoll],
   );
 
   const applyPaymentStatus = useCallback(
@@ -227,12 +246,26 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
         auditReady: status.auditReady,
         publicHandle: status.publicHandle,
         auditStatus: status.auditStatus,
+        auditProductStatus: status.auditProductStatus ?? status.auditStatus,
+        reportUrl: status.reportUrl,
       });
 
       setPayState(mapped.uiState);
       if (status.paymentProof) {
         setPaymentProof(status.paymentProof);
       }
+      const nextStatus = resolveNavigationTarget({
+        navigateTo: "audit",
+        statusUrl: status.statusUrl,
+        publicHandle: status.publicHandle,
+      });
+      const nextReport = resolveNavigationTarget({
+        navigateTo: "report",
+        reportUrl: status.reportUrl,
+        publicHandle: status.reportUrl ? status.publicHandle : null,
+      });
+      if (nextStatus) setStatusHref(nextStatus);
+      if (nextReport) setReportHref(nextReport);
       if (mapped.clearPendingError) {
         setPayError(null);
       }
@@ -243,13 +276,6 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
         }
       }
 
-      if (isTerminalPaymentStatus(status.paymentStatus) && status.paymentStatus === "settled") {
-        stopPaymentStatusPoll();
-        setPollRequirementId(null);
-        // Immediate navigation — no manual refresh required.
-        navigateFromPaymentStatus(mapped, status.publicHandle);
-        return true;
-      }
       if (
         status.paymentStatus === "failed" ||
         status.paymentStatus === "expired" ||
@@ -260,6 +286,16 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
         clearPaymentRestoreMeta();
         return true;
       }
+
+      if (status.paymentStatus === "settled") {
+        if (mapped.navigateTo) {
+          navigateFromPaymentStatus(mapped, status);
+          return true;
+        }
+        // Settled but audit not ready — keep bounded polling; never Pay again.
+        return !mapped.keepPolling;
+      }
+
       return false;
     },
     [navigateFromPaymentStatus, stopPaymentStatusPoll],
@@ -288,7 +324,17 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
         pollAttemptRef.current += 1;
         if (pollAttemptRef.current >= PAYMENT_STATUS_POLL_MAX_ATTEMPTS) {
           pollActiveRef.current = false;
-          setPayError("Payment confirmation is taking longer than expected. Do not pay again.");
+          setPayState((prev) =>
+            prev === "settlement_pending" || prev === "settled" || prev === "starting_audit"
+              ? "settled"
+              : prev,
+          );
+          setStatusMessage(
+            "Your payment is confirmed, but the audit is taking longer to prepare. You will not be charged again. Keep this page open or return using this payment session.",
+          );
+          setPayError(
+            "Your payment is confirmed, but the audit is taking longer to prepare. You will not be charged again.",
+          );
           return;
         }
         if (!pollActiveRef.current) return;
@@ -350,7 +396,13 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
       attempt += 1;
       if (attempt >= PAYMENT_STATUS_POLL_MAX_ATTEMPTS) {
         pollActiveRef.current = false;
-        setPayError("Payment confirmation is taking longer than expected. Do not pay again.");
+        setPayState("settled");
+        setStatusMessage(
+          "Your payment is confirmed, but the audit is taking longer to prepare. You will not be charged again. Keep this page open or return using this payment session.",
+        );
+        setPayError(
+          "Your payment is confirmed, but the audit is taking longer to prepare. You will not be charged again.",
+        );
         return;
       }
       schedule(nextPaymentStatusPollDelay(attempt));
@@ -453,7 +505,14 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
             ? crypto.randomUUID()
             : `web-${Date.now()}`;
         const result = await createAudit(built.body, { idempotencyKey });
-        router.push(`/audits/${encodeURIComponent(result.data.publicHandle)}`);
+        const target =
+          resolveNavigationTarget({
+            navigateTo: "audit",
+            statusUrl: result.data.statusUrl,
+            reportUrl: result.data.reportUrl,
+            publicHandle: result.data.publicHandle,
+          }) ?? `/audits/${result.data.publicHandle}`;
+        router.replace(target);
       } catch (err) {
         if (err instanceof ApiClientError) {
           if (err.status === 429) {
@@ -545,8 +604,20 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
 
       if (challengeResult.kind === "accepted") {
         setPayState("audit_starting");
-        clearPaymentRestoreMeta();
-        router.push(`/audits/${encodeURIComponent(challengeResult.response.data.publicHandle)}`);
+        const data = challengeResult.response.data;
+        const target =
+          resolveNavigationTarget({
+            navigateTo: "audit",
+            statusUrl: data.statusUrl,
+            reportUrl: data.reportUrl,
+            publicHandle: data.publicHandle,
+          }) ?? (data.publicHandle ? `/audits/${data.publicHandle}` : null);
+        if (target && !navigatedRef.current) {
+          navigatedRef.current = true;
+          setHasNavigated(true);
+          clearPaymentRestoreMeta();
+          router.replace(target);
+        }
         return;
       }
       if (challengeResult.kind === "settlement_pending") {
@@ -590,9 +661,20 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
 
       if (result.kind === "accepted") {
         setPayState("audit_starting");
-        clearPaymentRestoreMeta();
-        // Immediate navigation to audit status (then report when completed via poller).
-        router.push(`/audits/${encodeURIComponent(result.response.data.publicHandle)}`);
+        const data = result.response.data;
+        const target =
+          resolveNavigationTarget({
+            navigateTo: "audit",
+            statusUrl: data.statusUrl,
+            reportUrl: data.reportUrl,
+            publicHandle: data.publicHandle,
+          }) ?? (data.publicHandle ? `/audits/${data.publicHandle}` : null);
+        if (target && !navigatedRef.current) {
+          navigatedRef.current = true;
+          setHasNavigated(true);
+          clearPaymentRestoreMeta();
+          router.replace(target);
+        }
         return;
       }
       if (result.kind === "settlement_pending") {
@@ -636,8 +718,23 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
     startPaymentStatusPoll,
   ]);
 
+  const onRetryStatusCheck = useCallback(() => {
+    const meta = loadPaymentRestoreMeta();
+    const rid = pollRequirementId ?? meta?.requirementId;
+    if (!rid) return;
+    recoveryAttemptedRef.current = false;
+    navigatedRef.current = false;
+    setHasNavigated(false);
+    setPayError(null);
+    setStatusMessage("Checking payment status…");
+    startPaymentStatusPoll(rid, meta?.targetDisplay, {
+      alreadyTracking: Boolean(pollRequirementId),
+    });
+  }, [pollRequirementId, startPaymentStatusPoll]);
+
   const onRetryPayment = useCallback(() => {
     if (pollRequirementId) return;
+    if (shouldHidePaymentCta(String(payState), false)) return;
     stopPaymentStatusPoll();
     clearPaymentRestoreMeta();
     setIdemKey(null);
@@ -646,8 +743,10 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
     setPayError(null);
     setStatusMessage(null);
     setPaymentProof(null);
+    navigatedRef.current = false;
+    setHasNavigated(false);
     signingStartedRef.current = false;
-  }, [pollRequirementId, stopPaymentStatusPoll]);
+  }, [pollRequirementId, payState, stopPaymentStatusPoll]);
 
   const busy = freeBusy || payBusy || Boolean(pollRequirementId);
   const targetDisplay =
@@ -656,6 +755,10 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
   const amountLabel = payButtonLabelFromChallenge(
     challenge?.amountDisplay ?? SAFE_PAYMENT_DISPLAY.amountDisplay,
   );
+
+  // Use render-safe state only (never refs during render — react-hooks/refs).
+  const hidePaymentCta =
+    shouldHidePaymentCta(String(payState), Boolean(pollRequirementId)) || hasNavigated;
 
   const primary = resolvePaidPrimaryAction({
     formReady,
@@ -666,6 +769,7 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
     amountLabel,
     // payBusy covers in-flight lock; ref is only for re-entrancy inside handlers.
     flowLocked: payBusy,
+    hidePaymentCta,
   });
 
   // Until hydrated, treat paid primary as connect shell so SSR/client HTML match
@@ -786,7 +890,10 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
               primaryEnabled={primaryEnabled}
               onPrimaryAction={() => void onPrimaryPaidAction()}
               onRetry={onRetryPayment}
+              onRetryStatusCheck={onRetryStatusCheck}
               paymentProof={paymentProof}
+              statusHref={statusHref}
+              reportHref={reportHref}
             />
           )}
         </aside>

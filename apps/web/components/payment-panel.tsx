@@ -7,6 +7,7 @@
  */
 
 import type { PublicPaymentProofView } from "@agentlint/shared";
+import Link from "next/link";
 import { Badge } from "./ui/badge";
 import { PrimaryButton, SecondaryButton } from "./ui/buttons";
 import { PaymentProof } from "./payment-proof";
@@ -166,8 +167,14 @@ export function PaymentPanel(props: {
   primaryEnabled: boolean;
   onPrimaryAction?: () => void;
   onRetry?: () => void;
+  /** GET-only status retry after settled + delayed audit prep. */
+  onRetryStatusCheck?: () => void;
   /** Settled-only safe proof with server-built explorer URL. */
   paymentProof?: PublicPaymentProofView | null;
+  /** Safe relative product path for audit status (server-provided). */
+  statusHref?: string | null;
+  /** Safe relative product path for report (server-provided). */
+  reportHref?: string | null;
 }) {
   const {
     state: rawState,
@@ -182,7 +189,10 @@ export function PaymentPanel(props: {
     primaryEnabled,
     onPrimaryAction,
     onRetry,
+    onRetryStatusCheck,
     paymentProof = null,
+    statusHref = null,
+    reportHref = null,
   } = props;
 
   const state = normalizeState(rawState);
@@ -408,6 +418,43 @@ export function PaymentPanel(props: {
           >
             {resolvedPrimaryLabel}
           </PrimaryButton>
+        ) : null}
+
+        {statusHref &&
+        (state === "settled" ||
+          state === "starting_audit" ||
+          state === "completed" ||
+          state === "paid") ? (
+          <Link
+            href={statusHref}
+            className="inline-flex items-center justify-center rounded-[var(--al-radius-md)] border border-[var(--al-color-border)] bg-[var(--al-color-surface)] px-4 py-2 text-sm font-semibold text-[var(--al-color-charcoal)] hover:bg-[var(--al-color-surface-muted)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--al-color-lime-dark)] w-full sm:w-auto"
+            data-testid="paid-view-audit-status"
+          >
+            View audit status
+          </Link>
+        ) : null}
+
+        {reportHref && (state === "completed" || state === "starting_audit") ? (
+          <Link
+            href={reportHref}
+            className="inline-flex items-center justify-center rounded-[var(--al-radius-md)] border border-[var(--al-color-border)] bg-[var(--al-color-surface)] px-4 py-2 text-sm font-semibold text-[var(--al-color-charcoal)] hover:bg-[var(--al-color-surface-muted)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--al-color-lime-dark)] w-full sm:w-auto"
+            data-testid="paid-view-report"
+          >
+            View report
+          </Link>
+        ) : null}
+
+        {onRetryStatusCheck &&
+        (state === "settled" || state === "starting_audit") &&
+        !statusHref ? (
+          <SecondaryButton
+            type="button"
+            onClick={onRetryStatusCheck}
+            data-testid="paid-retry-status-check"
+            className="w-full sm:w-auto"
+          >
+            Retry status check
+          </SecondaryButton>
         ) : null}
 
         {showRetry ? (

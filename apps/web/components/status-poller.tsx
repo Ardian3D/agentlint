@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useReducer, useRef } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ApiClientError, fetchAuditStatus } from "../lib/api-client";
@@ -42,6 +42,13 @@ export function StatusPoller({
   const router = useRouter();
   const [state, dispatch] = useReducer(pollReducer, { kind: "idle" } as PollState);
   const mounted = useRef(true);
+  /**
+   * Handle that returned a confirmed upstream 404 (not timeout/5xx).
+   * Compared to publicHandle so a handle change clears "missing" without
+   * setState during the publicHandle effect (react-hooks/set-state-in-effect).
+   */
+  const [missingForHandle, setMissingForHandle] = useState<string | null>(null);
+  const confirmedMissing = missingForHandle === publicHandle;
   const [snapshot, setSnapshot] = useReducer(
     (
       prev: {
@@ -68,7 +75,7 @@ export function StatusPoller({
   }, [publicHandle]);
 
   useEffect(() => {
-    if (state.kind !== "polling") return;
+    if (state.kind !== "polling" || confirmedMissing) return;
 
     let cancelled = false;
     const timer = setTimeout(async () => {
@@ -86,12 +93,23 @@ export function StatusPoller({
         dispatch({ type: "tick_ok", status: status.status, terminal });
 
         if (status.status === "completed") {
+          // Same opaque handle for report path — never invent a different handle.
           router.replace(`/reports/${encodeURIComponent(publicHandle)}`);
         }
       } catch (error) {
         if (cancelled || !mounted.current) return;
+        // Only true upstream 404 becomes "missing"; timeout/5xx keep processing UI.
+        if (error instanceof ApiClientError && error.status === 404) {
+          setMissingForHandle(publicHandle);
+          dispatch({ type: "stop" });
+          return;
+        }
         const message =
-          error instanceof ApiClientError ? error.message : "Could not refresh audit status.";
+          error instanceof ApiClientError
+            ? error.status >= 500
+              ? "Audit status is temporarily unavailable. Retrying…"
+              : error.message
+            : "Could not refresh audit status.";
         setSnapshot({ message });
         dispatch({ type: "tick_error", message });
       }
@@ -101,7 +119,20 @@ export function StatusPoller({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [state, publicHandle, router]);
+  }, [state, publicHandle, router, confirmedMissing]);
+
+  if (confirmedMissing) {
+    return (
+      <ErrorState
+        title="Audit not found"
+        body="This audit link is invalid or no longer available. If you just paid, return to the payment page and use Retry status check — you will not be charged again."
+        actionHref="/audit?mode=paid"
+        actionLabel="Return to paid audit"
+        secondaryHref="/"
+        secondaryLabel="Back to home"
+      />
+    );
+  }
 
   const terminal =
     state.kind === "terminal"

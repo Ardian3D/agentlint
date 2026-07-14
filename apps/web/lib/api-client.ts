@@ -224,9 +224,13 @@ export type PublicPaymentStatusResponse = {
   settlementPending: boolean;
   auditReady: boolean;
   publicHandle: string | null;
+  /** Relative `/audits/<handle>` when audit is queryable. */
   statusUrl: string | null;
+  /** Relative `/reports/<handle>` only when report is ready. */
   reportUrl: string | null;
   auditStatus: string | null;
+  /** Product-facing audit status alias (same safe enum as auditStatus when present). */
+  auditProductStatus?: string | null;
   /** Settled-only; null when not settled or tx not yet available. */
   paymentProof?: PublicPaymentProofResponse | null;
 };

@@ -77,9 +77,18 @@ export type PublicPaymentStatusView = {
   testnet: true;
   safeErrorCode: string | null;
   settlementPending: boolean;
+  /**
+   * True only when settled AND a publicHandle is attached on the intent.
+   * Does not guarantee the audit row is readable yet (caller may enrich).
+   */
   auditReady: boolean;
   publicHandle: string | null;
+  /** Relative product path `/audits/<handle>` when auditReady; never absolute. */
   statusUrl: string | null;
+  /**
+   * Relative product path `/reports/<handle>` only when a report is known ready.
+   * Base DTO leaves this null; ASP route may set it after confirming reportReady.
+   */
   reportUrl: string | null;
   /**
    * Settled-only safe proof (explorer link). Absent/null when not settled or
@@ -865,7 +874,12 @@ export class PaymentApplicationService {
 
     const settlementPending = intent.status === "settlement_pending";
     const settled = intent.status === "settled";
-    const auditReady = settled && Boolean(intent.publicHandle);
+    // auditReady requires settled + attached opaque handle (never requirementId/UUID).
+    const attachedHandle =
+      settled && typeof intent.publicHandle === "string" && intent.publicHandle.length >= 16
+        ? intent.publicHandle
+        : null;
+    const auditReady = Boolean(attachedHandle);
 
     // Stale transient error must not surface on terminal settled success.
     const safeErrorCode =
@@ -873,7 +887,7 @@ export class PaymentApplicationService {
         ? null
         : intent.safeErrorCode;
 
-    const publicHandle = auditReady ? intent.publicHandle : null;
+    const publicHandle = attachedHandle;
 
     const paymentProof = settled
       ? buildPublicPaymentProof(intent, this.deps.config, {
@@ -890,8 +904,9 @@ export class PaymentApplicationService {
       settlementPending,
       auditReady,
       publicHandle,
+      // statusUrl only when handle is attached; reportUrl deferred until report readiness known.
       statusUrl: publicHandle ? `/audits/${publicHandle}` : null,
-      reportUrl: publicHandle ? `/reports/${publicHandle}` : null,
+      reportUrl: null,
       paymentProof,
     };
   }

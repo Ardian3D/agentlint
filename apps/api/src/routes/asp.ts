@@ -84,8 +84,16 @@ export function createAspRouter(deps: {
           throw new HttpError(404, "NOT_FOUND", "Payment requirement not found.");
         }
 
-        // Optionally enrich with audit product status when handle is ready (safe public fields only).
+        // Enrich with audit product status when handle is attached (safe public fields only).
+        // Only emit statusUrl/reportUrl after the audit row is durably queryable.
+        // reportUrl only when reportReady; never fabricate absolute redirects.
         let auditStatus: string | null = null;
+        let auditProductStatus: string | null = null;
+        let auditReady = status.auditReady;
+        let publicHandle = status.publicHandle;
+        let statusUrl: string | null = null;
+        let reportUrl: string | null = null;
+
         if (status.publicHandle) {
           try {
             const view = await deps.auditService.getStatus(status.publicHandle, {
@@ -93,17 +101,56 @@ export function createAspRouter(deps: {
               socket: { remoteAddress: req.socket?.remoteAddress },
               headers: req.headers as Record<string, string | string[] | undefined>,
             });
+            // Prefer the handle returned by the audit row (authority).
+            publicHandle = view.publicHandle;
             auditStatus = view.status;
-          } catch {
-            // Audit may not be readable yet; payment status alone is enough to restore.
-            auditStatus = null;
+            auditProductStatus = view.status;
+            auditReady = true;
+            statusUrl = `/audits/${view.publicHandle}`;
+            if (view.reportReady || view.status === "completed") {
+              // reportReady is authoritative; completed without report still gets statusUrl.
+              if (view.reportReady) {
+                reportUrl = `/reports/${view.publicHandle}`;
+              }
+            }
+          } catch (error) {
+            // True 404: handle not queryable yet — do not emit URLs; keep polling.
+            // Non-404 (timeout/5xx): keep auditReady from intent but omit unverified URLs.
+            const isNotFound =
+              error instanceof HttpError
+                ? error.statusCode === 404
+                : Boolean(
+                    error &&
+                    typeof error === "object" &&
+                    "statusCode" in error &&
+                    (error as { statusCode?: number }).statusCode === 404,
+                  );
+            if (isNotFound) {
+              auditReady = false;
+              publicHandle = null;
+              statusUrl = null;
+              reportUrl = null;
+              auditStatus = null;
+              auditProductStatus = null;
+            } else {
+              // Transient failure: keep handle from intent for restore, statusUrl only as relative.
+              statusUrl = status.statusUrl;
+              reportUrl = null;
+              auditStatus = null;
+              auditProductStatus = null;
+            }
           }
         }
 
         res.status(200).json({
           data: {
             ...status,
+            auditReady,
+            publicHandle,
+            statusUrl,
+            reportUrl,
             auditStatus,
+            auditProductStatus,
           },
           meta: { requestId, testnet: true },
         });
