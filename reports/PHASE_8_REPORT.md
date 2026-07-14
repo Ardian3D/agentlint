@@ -6,7 +6,7 @@
 | ---------------- | --------------------------------------------------------------- |
 | **Status**       | **Implemented (automated)** — Manual operational review pending |
 | **Starting SHA** | `4504816706aaeeb49d835e9622624f3e71ba8150`                      |
-| **Ending SHA**   | _(set after `feat: implement phase 8 operations and abuse controls`)_ |
+| **Ending SHA**   | `e3b84eb77b5f22cc3b2e387aab5c1a7580abd9be`                      |
 | **Phase 7**      | **ACCEPTED** (2026-07-15)                                       |
 
 Do **not** mark Phase 8 ACCEPTED until product-owner operational + security review complete.  
@@ -18,8 +18,7 @@ Do **not** begin Phase 9 until Phase 8 is accepted.
 
 ## 3. Ending SHA
 
-Git commit message: `feat: implement phase 8 operations and abuse controls`  
-SHA recorded in §1 after commit on `master` (no remote push).
+`e3b84eb77b5f22cc3b2e387aab5c1a7580abd9be` — `feat: implement phase 8 operations and abuse controls`
 
 ## 4. Objective
 
@@ -233,7 +232,7 @@ R-030 operator token; R-031 pause misconfiguration. See `docs/RISK_REGISTER.md` 
 
 ## 42. Git Status
 
-After commit: clean tree on `master` with Phase 8 commit message  
-`feat: implement phase 8 operations and abuse controls`.  
+Clean tree on `master` at `e3b84eb77b5f22cc3b2e387aab5c1a7580abd9be`  
+(`feat: implement phase 8 operations and abuse controls`).  
 **No remote created. No `git push`.**  
 Status remains **Implemented (automated) / Manual operational review pending** — not ACCEPTED.
