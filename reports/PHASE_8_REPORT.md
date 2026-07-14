@@ -9,7 +9,7 @@
 | **Ending SHA**   | `5c4f4b9daeffa790458cf40557ba85bc79c39ef5`                                                |
 | **Phase 7**      | **ACCEPTED** (2026-07-15)                                                                 |
 
-Do **not** mark Phase 8 ACCEPTED until product-owner operational + security review complete.  
+Do **not** mark Phase 8 ACCEPTED until product-owner operational + security review complete.
 Do **not** begin Phase 9 until Phase 8 is accepted.
 
 ## 2. Starting SHA
@@ -81,8 +81,9 @@ Redis ZSET leases via `ConcurrencyLeaseManager`; defaults from `AUDIT_GLOBAL_CON
 
 ## 14. Protected Operator Interface
 
-`/internal/v1/operations/*` — status, controls, metrics, diagnostics, denylist, retention, events.  
-No public admin dashboard.
+`/internal/v1/operations/*` — status, controls, metrics, diagnostics, economics, audit-costs, denylist, retention, alerts, events.
+CLI: `pnpm ops:metrics`, `pnpm ops:economics`, `pnpm ops:fixture`.
+**No public admin dashboard** (accepted MVP deviation: protected API + CLI instead of browser ops page).
 
 ## 15. Operator Authentication
 
@@ -98,7 +99,7 @@ Expanded pino redact paths + `assertNoSecretLeakage` unit sentinels.
 
 ## 18. Metrics
 
-Protected JSON + optional Prometheus; no high-cardinality target/IP/handle labels.
+Protected JSON + optional Prometheus; active alert counts by safe type; no high-cardinality target/IP/handle labels. Cost-per-audit is **not** on the public surface — see economics endpoints (§21 / §14).
 
 ## 19. Analytics
 
@@ -106,11 +107,17 @@ Aggregate funnel counts from DB + queue depths (see `docs/ANALYTICS.md`).
 
 ## 20. Payment Analytics
 
-Payment intents by status; settled with/without audit counts.
+Payment intents by status; settled with/without audit counts; testnet amount groups labeled **TESTNET ONLY** (not fiat revenue).
 
 ## 21. AI Cost Analytics
 
 Token sums; estimated cost only when finite stored values exist.
+**Cost per completed audit** (nullable when unknown) via protected:
+
+- `GET /internal/v1/operations/economics`
+- `GET /internal/v1/operations/audit-costs` (hashed `operationRef`, no UUID/handle/URL/wallet)
+
+CLI: `pnpm ops:economics` / `pnpm ops:metrics` (require operator config; redact sensitive fields).
 
 ## 22. Failure Diagnostics
 
@@ -118,31 +125,62 @@ Protected `/diagnostics` with id/handle **prefixes** and safe error codes only.
 
 ## 23. Alerts
 
-Operator events + metrics flags (no vendor SDK). Manual runbook in OPERATIONS.md.
+Vendor-neutral **threshold evaluator** (`AlertEvaluator`) — **no monitoring vendor SDK**.
+
+- Thresholds validated at startup (queue depth, oldest queued age, audit/AI failure rates, SSRF/target-safety surge, settlement pending age, manual_review count, settled-without-audit, worker heartbeat age, retention failure)
+- **Redis-backed cooldown/dedup** across API instances; repeats only after cooldown or meaningful state change; resolved events may emit once
+- **Safe alert codes only** — no target URLs, wallets, handles, tx hashes, or request IDs
+- **Active alert counts** on protected `/status` and `/metrics`
+- Default sink: structured safe logs + operator events where appropriate
+- `POST /internal/v1/operations/alerts/evaluate` for a single evaluation pass
+- Evaluator failure must not crash public request processing
 
 ## 24. Health and Readiness
 
-Unchanged core checks; readiness adds informational `operations.operatorSurfaceEnabled`.
+- `GET /health` — process liveness (unchanged contract)
+- `GET /ready` — config + postgres + redis + **authoritative operational controls loadable**
+  - Control DB/schema load failure → **not ready**
+  - Intentional intake/execution pause → **still ready**; does not mark process unhealthy
+  - `operationalMode`: `normal` | `intake_paused` | `execution_paused` | `maintenance`
+  - Operator surface disabled (absent token) may remain informational; public app can still be ready when controls load
+  - Does not expose maintenance secrets or internal DB details
 
 ## 25. Worker Heartbeats
 
-Redis `agentlint:worker:heartbeat:audit_queue:*` TTL 60s.
+Redis keys `agentlint:worker:heartbeat:<workerType>:<instance>` (TTL 60s), instance-safe, no hostnames/secrets — safe worker type + timestamp only. Visible on protected `/status` with `stale` / `ageMs`.
+
+| workerType               | Coverage                        |
+| ------------------------ | ------------------------------- |
+| `audit_queue`            | Audit job worker loop           |
+| `audit_orphan_recovery`  | Orphan recovery path            |
+| `payment_reconciliation` | Payment reconcile worker        |
+| `settled_audit_recovery` | Settled-without-audit recovery  |
+| `alert_evaluator`        | Alert evaluation loop           |
+| `retention_run`          | Optional while retention active |
 
 ## 26. Retention Policy
 
-See `docs/RETENTION.md` — terminal audits 90d, usage 90d, operator events 180d; never payment ledger.
+See `docs/RETENTION.md` — terminal audits 90d, usage 90d, operator events 180d; never payment ledger, pending/running, payment-linked audits, controls, or denylist.
 
 ## 27. Retention Implementation
 
-`RetentionService` dry-run/apply via internal routes; bounded batch.
+`RetentionService` via protected internal routes:
+
+- Dry-run remains **mutation-free** for business rows
+- Apply requires body `{ "confirm": "APPLY_RETENTION" }` (missing/invalid → reject)
+- Postgres **advisory lock** (single-run authority; concurrent apply → one winner)
+- **Oldest eligible rows first**
+- Bounded transaction per table/batch; **hard cap**; **maximum runtime**
+- Operator event records **counts only** (no raw deleted records)
+- Never deletes payment intents/events, settled-unattached ops, current controls, denylist, or recovery-critical state
 
 ## 28. Backup and Recovery Guidance
 
-Documented in `docs/OPERATIONS.md`.
+Documented in `docs/OPERATIONS.md` (implemented app recovery vs deployment guidance vs manual rotation). Does **not** claim scheduled backups are preconfigured.
 
 ## 29. Privacy Review
 
-No raw IP analytics storage; hashed rate-limit subjects; metrics redaction guard; denylist public responses omit rule details.
+No raw IP analytics storage; hashed rate-limit subjects; metrics redaction guard; denylist public responses omit rule details; economics rows use hashed refs only.
 
 ## 30. Database Changes
 
@@ -150,73 +188,97 @@ Migration `0006_operations_controls.sql`: `operational_controls`, `target_denyli
 
 ## 31. Fixtures
 
-`pnpm ops:fixture` — offline auth/denylist/redaction checks.
+`pnpm ops:fixture` → **40** deterministic offline cases (no internet, no live wallet, no real credentials, no non-fixture retention deletion). Coverage includes:
+
+- controls normal / free & paid intake pause / execution pause / resume-once
+- payment submitted before pause; settled while execution paused
+- denylist (exact, suffix, default-port origin, IDNA); newly denied queued target
+- per-IP / per-target quota; global / per-host concurrency; stale lease recovery
+- Redis limiter unavailable; operator auth missing/invalid/weak/duplicate header
+- CAS conflict; multi-instance control visibility
+- metrics / per-audit economics privacy; log leakage sentinel
+- alert threshold + dedup; stale worker heartbeat; readiness control load failure
+- retention dry-run / confirmation rejection / bounded apply policy
+- active & payment-linked audit preservation; controls survive restart; Redis loss recovery
+- Phase 7 settlement recovery regression; settled payment creates at most one audit
 
 ## 32. Tests Added
 
-- `operator-auth.unit.test.ts`
-- `denylist-match.unit.test.ts`
-- `logger.unit.test.ts`
-- `operations.integration.test.ts`
-- `architecture/phase8-boundary.test.ts`
+**Original Phase 8 + security closure:**
+
+- `operator-auth.unit.test.ts` — strong token formats, weak/placeholder reject, malformed/duplicate auth
+- `denylist-match.unit.test.ts` — normalization, suffix boundary, ports/IDNA
+- `concurrency-lease.unit.test.ts` — multi-manager shared Redis capacity / race / stale lease
+- `controls-multi-instance.integration.test.ts` — two services, shared Postgres, immediate pause visibility
+- `alert-evaluator.unit.test.ts` — threshold, cooldown dedup across instances
+- `operations.integration.test.ts` — economics privacy, retention confirm, pause paths, operator surface
+- `logger.unit.test.ts` — secret leakage sentinels
+- `architecture/phase8-boundary.test.ts` — web has no operator token / internal ops client
+- Heartbeat / readiness control-load behavior covered via app ready path and ops integration/fixture policies
+
+`pnpm test:operations` → **47** tests (closure validation).
 
 ## 33. Exact Command Results
 
-Commands run during Phase 8 validation (local workspace; Docker Postgres/Redis available):
+**Authoritative results: Phase 8 Operations Security and Acceptance Closure** (implementation commit `5c4f4b9daeffa790458cf40557ba85bc79c39ef5`). Local workspace; Docker Postgres/Redis available. Full suite executed for closure; this table is the final record (not the earlier pre-closure pass).
 
-| Command                   | Result                                                  |
-| ------------------------- | ------------------------------------------------------- |
-| `pnpm db:migrate`         | **PASS** — applied `0006_operations_controls.sql`       |
-| `pnpm lint`               | **PASS**                                                |
-| `pnpm typecheck`          | **PASS**                                                |
-| `pnpm test`               | **PASS**                                                |
-| `pnpm test:unit`          | **PASS**                                                |
-| `pnpm test:integration`   | **PASS** (ops integration against `agentlint_api_test`) |
-| `pnpm test:security`      | **PASS**                                                |
-| `pnpm test:architecture`  | **PASS** (includes `phase8-boundary`)                   |
-| `pnpm test:engine`        | **PASS**                                                |
-| `pnpm test:ai`            | **PASS**                                                |
-| `pnpm test:web`           | **PASS**                                                |
-| `pnpm test:api`           | **PASS**                                                |
-| `pnpm test:e2e`           | **PASS** (46 tests)                                     |
-| `pnpm test:accessibility` | **PASS** (5 tests)                                      |
-| `pnpm test:payments`      | **PASS**                                                |
-| `pnpm test:operations`    | **PASS**                                                |
-| `pnpm test:public-copy`   | **PASS**                                                |
-| `pnpm format:check`       | **PASS** (after `pnpm format`)                          |
-| `pnpm build`              | **PASS**                                                |
-| `pnpm audit:fixture`      | **PASS** — Phase 4 fixture scores unchanged             |
-| `pnpm ai:fixture`         | **PASS** — Phase 5 AI fixtures unchanged                |
-| `pnpm x402:fixture`       | **PASS** — Phase 7 payment fixtures unchanged           |
-| `pnpm ops:fixture`        | **PASS** — offline ops auth/denylist/redaction          |
+| Command                       | Result                              |
+| ----------------------------- | ----------------------------------- |
+| `docker compose up -d` / `ps` | **PASS** (postgres + redis healthy) |
+| `pnpm db:migrate`             | **PASS** (7 SQL migrations)         |
+| `pnpm lint`                   | **PASS**                            |
+| `pnpm typecheck`              | **PASS**                            |
+| `pnpm test`                   | **PASS**                            |
+| `pnpm test:unit`              | **PASS**                            |
+| `pnpm test:integration`       | **PASS**                            |
+| `pnpm test:security`          | **PASS** (87)                       |
+| `pnpm test:architecture`      | **PASS**                            |
+| `pnpm test:engine`            | **PASS**                            |
+| `pnpm test:ai`                | **PASS** (100)                      |
+| `pnpm test:web`               | **PASS** (91)                       |
+| `pnpm test:api`               | **PASS** (144)                      |
+| `pnpm test:e2e`               | **PASS** (46)                       |
+| `pnpm test:accessibility`     | **PASS** (5)                        |
+| `pnpm test:payments`          | **PASS** (74)                       |
+| `pnpm test:operations`        | **PASS** (47)                       |
+| `pnpm test:public-copy`       | **PASS**                            |
+| `pnpm format:check`           | **PASS**                            |
+| `pnpm build`                  | **PASS**                            |
+| `pnpm audit:fixture`          | **PASS** (Phase 4 scores unchanged) |
+| `pnpm ai:fixture`             | **PASS** (16)                       |
+| `pnpm x402:fixture`           | **PASS** (43)                       |
+| `pnpm ops:fixture`            | **PASS** (**40** cases)             |
 
 Notes:
 
-- No live mainnet payment; no automated internet target scanning.
-- No public admin/metrics routes registered.
-- Health/readiness paths remain `/health` and `/ready`.
+- No live payment; no external target scan; no non-fixture retention apply.
+- No public admin/metrics routes.
+- Health/readiness remain `/health` and `/ready`.
+- Phase 8 **not ACCEPTED**; manual operational review pending.
 
 ## 34. Phase 4–7 Regression
 
-**Green:** `audit:fixture`, `ai:fixture`, `x402:fixture`, `test:payments`, `test:engine`, `test:web`, `test:e2e`, `test:public-copy`, architecture boundaries.
+**Green:** `audit:fixture`, `ai:fixture`, `x402:fixture`, `test:payments`, `test:engine`, `test:web`, `test:e2e`, `test:public-copy`, architecture boundaries. Scores/fixtures unchanged under closure validation.
 
 ## 35. Security Review
 
-Pending manual review. Automated: anti-enumeration 404, no public metrics, token not in web, payment pause isolation.
+**Pending manual review.** Automated closure: control-cache bypass on gates; multi-instance pause; concurrency leases; operator token hardening + 404 anti-enum; economics privacy; alert safe codes; retention confirm/lock; no public metrics; token not in web; payment pause isolation.
 
 ## 36. Manual Review Status
 
 **Pending** — `docs/internal/PHASE_8_MANUAL_TEST.md`
+**READY_FOR_MANUAL_OPERATIONAL_REVIEW** — Phase 8 **not ACCEPTED**.
 
 ## 37. Risks and Residual Risks
 
-R-030 operator token; R-031 pause misconfiguration. See `docs/RISK_REGISTER.md` v1.12.
+R-030 operator token; R-031 pause misconfiguration; residual alert threshold tuning; retention still hard-delete only (no soft-expire visibility). See `docs/RISK_REGISTER.md`.
 
 ## 38. Known Issues
 
-- Prometheus format is minimal text (not full client library)
+- Prometheus format is minimal text (not a full client library)
 - Retention does not soft-expire report visibility (hard delete only eligible terminal audits without payment FK)
-- No dedicated CLI package binary beyond `ops:fixture` and HTTP operator API
+- Operator surface is **protected HTTP API + CLI** (`pnpm ops:metrics`, `pnpm ops:economics`, `pnpm ops:fixture`) — not a browser admin UI (accepted MVP deviation)
+- Manual operational + security checklist still open
 
 ## 39. Deviations from PRD
 
@@ -226,8 +288,12 @@ R-030 operator token; R-031 pause misconfiguration. See `docs/RISK_REGISTER.md` 
 
 - PRD “protected operations page” / “audit execution dashboard” → `/internal/v1/operations/*` + `pnpm ops:metrics` / `pnpm ops:economics`
 - Cost-per-audit is visible via protected `/economics` and `/audit-costs` (not a browser dashboard)
-- No heavy monitoring vendor SDK
+- Alerts: threshold evaluator + structured logs / operator events (no vendor SDK)
+- Heartbeats expanded beyond audit queue alone
+- Retention hardened with confirm + advisory lock + bounds
+- `ops:fixture` = **40** offline cases
 - Do not claim full PRD browser-dashboard conformance without this deviation
+- Do not claim Phase 8 **ACCEPTED** until manual review completes
 
 ## 40. Remaining Work
 
@@ -241,9 +307,10 @@ R-030 operator token; R-031 pause misconfiguration. See `docs/RISK_REGISTER.md` 
 
 ## 42. Git Status
 
-See ending SHA after `fix: close phase 8 operations security gaps`.  
-**No remote created. No `git push`.**  
-Status: **Implemented — automated security closure complete / Manual operational review pending** — not ACCEPTED.
+Implementation: `5c4f4b9daeffa790458cf40557ba85bc79c39ef5` — `fix: close phase 8 operations security gaps`.
+Docs consistency commits may follow without changing behavior.
+**No remote created. No `git push`.**
+Status: **Implemented — automated security closure complete / Manual operational review pending** — **not ACCEPTED**.
 
 ---
 
@@ -275,19 +342,19 @@ Thresholds + Redis cooldown/dedup; safe codes; `/alerts/evaluate`; active counts
 
 ### Heartbeat coverage
 
-`audit_queue`, `audit_orphan_recovery`, `payment_reconciliation`, `settled_audit_recovery`, `alert_evaluator`.
+`audit_queue`, `audit_orphan_recovery`, `payment_reconciliation`, `settled_audit_recovery`, `alert_evaluator`, optional `retention_run`.
 
 ### Readiness
 
-Controls load required; intentional pause remains ready with `operationalMode`.
+Authoritative controls must load; load failure → not ready; intentional pause remains ready with `operationalMode` (`normal` | `intake_paused` | `execution_paused` | `maintenance`).
 
 ### Retention hardening
 
-`confirm: APPLY_RETENTION`; advisory lock; oldest-first; batch/hard cap/max runtime.
+`confirm: APPLY_RETENTION`; advisory lock; oldest-first; bounded transaction batches; hard cap; maximum runtime.
 
 ### Ops fixture count
 
-`pnpm ops:fixture` → **40** offline cases.
+`pnpm ops:fixture` → **40** offline cases (controls, pause/resume, denylist, quotas, concurrency, auth, economics privacy, alerts, heartbeats, readiness, retention, recovery).
 
 ### Accepted PRD deviation (MVP)
 
@@ -326,5 +393,5 @@ No live payment. No external target scan. No non-fixture retention apply.
 
 ### Remaining manual review
 
-`docs/internal/PHASE_8_MANUAL_TEST.md` — product-owner + security sign-off.  
+`docs/internal/PHASE_8_MANUAL_TEST.md` — product-owner + security sign-off.
 **Status: READY_FOR_MANUAL_OPERATIONAL_REVIEW** — not ACCEPTED.

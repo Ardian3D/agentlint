@@ -1,7 +1,8 @@
 # Phase 8 Manual Operational Test
 
-**Status:** Pending product-owner operational + security review  
-**Do not mark Phase 8 ACCEPTED until this checklist is complete.**
+**Status:** Pending product-owner operational + security review
+**Phase 8 implementation:** automated security closure complete (`5c4f4b9`) — **READY_FOR_MANUAL_OPERATIONAL_REVIEW**.
+**Do not mark Phase 8 ACCEPTED until this checklist is complete.** Do not begin Phase 9.
 
 ## Prerequisites
 
