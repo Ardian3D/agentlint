@@ -195,5 +195,5 @@ Rejected / timed out / failed messages are honest and non-technical. Global `err
 - `IDEMPOTENCY_CONFLICT` from a stale client key: show “audit details changed…” + **Start a new payment session** (clears key/challenge/snapshot only; preserves form; new key only on next Pay). Server conflict rules unchanged.
 - Idempotency-Key required; duplicate click locked while active.
 - Never renders raw authorization/signature; never requests seed/private key; never sends OKX credentials to browser.
-- Live facilitator acceptance **not claimed** until manual testnet review.
+- **Phase 7 status:** **ACCEPTED** (product-owner X Layer testnet payment review **2026-07-15**; final source commit reviewed `81efbb542bc02147a706249871b5d998bc44687f`). One real testnet settlement with explorer proof; exactly one completed audit; no second payment on restore. Mainnet still out of scope.
 - See `docs/X402_PAYMENTS.md` and `docs/internal/PHASE_7_X402_XLAYER_COMPATIBILITY.md`.

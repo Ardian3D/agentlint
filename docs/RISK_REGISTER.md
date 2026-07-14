@@ -1,7 +1,7 @@
 ﻿# AgentLint Risk Register
 
-- **Version:** 1.10 (Phase 7 documentation consistency; security closure evidence aligned; live testnet review still pending)
-- **Date:** 2026-07-14 (Phase 7 documentation consistency closure)
+- **Version:** 1.11 (Phase 7 product-owner testnet payment review accepted)
+- **Date:** 2026-07-15 (Phase 7 ACCEPTED — manual X Layer testnet payment sign-off)
 - **Source:** PRD v1.1 §39 expanded for Phase 0 operations
 - **Owner model:** Component-level until a named operator is assigned
 
@@ -118,31 +118,31 @@ Probability and impact use: **Low | Medium | High | Critical**.
 | **Mitigation**  | **Phase 7 security closure:** required `Idempotency-Key`; unique `idempotency_key_hash` (paid-operation binding); always-on request fingerprint; unique authorization fingerprint + settlement tx hash; verify/settle ownership fencing (claim token / CAS); settled-only unlock; settled-without-audit recovery (single audit attach); reconciliation without re-settle; no public markPaid/forceSettle. |
 | **Detection**   | Dual-service shared-DB race test; dual verify/settle fixtures; recovery dual-worker fixtures; payment vs audit cardinality checks.                                                                                                                                                                                                                                                                        |
 | **Owner**       | `@agentlint/payments` + `payment_intents` + API ASP route                                                                                                                                                                                                                                                                                                                                                 |
-| **Phase 7**     | Automated mitigations **implemented**. Residual: live facilitator E2E still required for Phase 7 acceptance (not claimed offline).                                                                                                                                                                                                                                                                        |
+| **Phase 7**     | Automated mitigations **implemented**. Product-owner live testnet E2E **Accepted** (2026-07-15): one settled payment → one completed audit; client session lifecycle prevents stale key reuse. Residual: mainnet/production paid enablement and independent security audit still out of Phase 7 scope.                                                                                                    |
 
 ## R-010 x402 integration mismatch
 
-| Field           | Detail                                                                                                                                                                                                |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Description** | OKX SDK API, header names, or network config differ from assumptions; paid path fails at listing time.                                                                                                |
-| **Probability** | Low–Medium                                                                                                                                                                                            |
-| **Impact**      | High                                                                                                                                                                                                  |
-| **Mitigation**  | Official `OKXFacilitatorClient` + `getSettleStatus` wired only in `@agentlint/payments`; ExactEvmScheme buyer; fail-closed missing prod credentials; offline fixtures (43) + dual-service race tests. |
-| **Detection**   | `pnpm test:payments` / `pnpm x402:fixture`; ASP + concurrency integration tests.                                                                                                                      |
-| **Owner**       | `@agentlint/payments` + `apps/api` ASP route                                                                                                                                                          |
-| **Phase 7**     | Security closure **implemented** (automated). Live facilitator still needs real OKX credentials for manual testnet review — **not claimed** in automated suite.                                       |
+| Field           | Detail                                                                                                                                                                                                                                   |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | OKX SDK API, header names, or network config differ from assumptions; paid path fails at listing time.                                                                                                                                   |
+| **Probability** | Low–Medium                                                                                                                                                                                                                               |
+| **Impact**      | High                                                                                                                                                                                                                                     |
+| **Mitigation**  | Official `OKXFacilitatorClient` + `getSettleStatus` wired only in `@agentlint/payments`; ExactEvmScheme buyer; fail-closed missing prod credentials; offline fixtures (43) + dual-service race tests.                                    |
+| **Detection**   | `pnpm test:payments` / `pnpm x402:fixture`; ASP + concurrency integration tests.                                                                                                                                                         |
+| **Owner**       | `@agentlint/payments` + `apps/api` ASP route                                                                                                                                                                                             |
+| **Phase 7**     | Security closure **implemented** (automated). Product-owner manual testnet review **Accepted** (2026-07-15) with real facilitator settlement on X Layer testnet. Mainnet still forbidden. Residual ops risk if credentials/config drift. |
 
 ## R-011 Payment replay attacks
 
-| Field           | Detail                                                                                                                                                                                       |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Description** | Attacker reuses a prior payment authorization or idempotency key to obtain free audits.                                                                                                      |
-| **Probability** | Low–Medium                                                                                                                                                                                   |
-| **Impact**      | High                                                                                                                                                                                         |
-| **Mitigation**  | Required Idempotency-Key; unique idempotency hash; unique auth fingerprint + settlement tx; always-on request fingerprint; fencing CAS; settled-only unlock; no public markPaid/forceSettle. |
-| **Detection**   | Replay fixtures; dual-worker claim tests; shared-DB race integration test.                                                                                                                   |
-| **Owner**       | `payment_intents` + `@agentlint/payments`                                                                                                                                                    |
-| **Phase 7**     | Security closure **implemented** offline; product-owner live payment review still **pending**.                                                                                               |
+| Field           | Detail                                                                                                                                                                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Description** | Attacker reuses a prior payment authorization or idempotency key to obtain free audits.                                                                                                                                                    |
+| **Probability** | Low–Medium                                                                                                                                                                                                                                 |
+| **Impact**      | High                                                                                                                                                                                                                                       |
+| **Mitigation**  | Required Idempotency-Key; unique idempotency hash; unique auth fingerprint + settlement tx; always-on request fingerprint; fencing CAS; settled-only unlock; no public markPaid/forceSettle.                                               |
+| **Detection**   | Replay fixtures; dual-worker claim tests; shared-DB race integration test.                                                                                                                                                                 |
+| **Owner**       | `payment_intents` + `@agentlint/payments`                                                                                                                                                                                                  |
+| **Phase 7**     | Security closure **implemented** offline; product-owner live payment review **Accepted** (2026-07-15). Client session reset prevents accidental key/body mismatch. Residual: independent security audit before production paid enablement. |
 
 ## R-012 Secret leakage (product)
 

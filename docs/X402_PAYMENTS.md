@@ -9,8 +9,11 @@ Phase 7 implements **testnet-only** x402 V2 payment gating for the PRD paid A2MC
 - **Default:** `X402_ENABLED=false`
 - **No custom smart contracts** (ADR-003)
 - **No mainnet** while Phase 7 paid mode is enabled
-- **Security closure:** automated payment security gaps closed → **READY_FOR_MANUAL_TESTNET_REVIEW**
-- **Phase 7 ACCEPTED:** **not yet** (manual testnet/payment review still required)
+- **Security closure:** automated payment security gaps closed (historical readiness gate)
+- **Manual testnet/payment review:** **Completed / Accepted** (product-owner sign-off **2026-07-15**)
+- **Phase 7 status:** **ACCEPTED**
+- **Final source commit reviewed:** `81efbb542bc02147a706249871b5d998bc44687f`
+- **Live E2E (product-owner):** one real X Layer testnet payment settled; settlement tx + explorer proof available; exactly one audit created and completed; opaque handle restored; no second payment during restoration verification
 
 Compatibility assessment: `docs/internal/PHASE_7_X402_XLAYER_COMPATIBILITY.md` → **SUPPORTED**.
 
@@ -155,7 +158,7 @@ Server rules above are authoritative and unchanged. The web client must not reus
 - Hydration: `/audit?mode=paid` server HTML and first client paint agree on mode; wallet/account chrome appears after mount only.
 - Never: seed phrase, auto-connect, log signed payload, render raw authorization, send OKX credentials to browser, accept tx hash as sole proof.
 - Automated tests use mock EIP-1193 + official builder offline.
-- **Live facilitator acceptance NOT CLAIMED** until manual smoke.
+- **Live facilitator path:** product-owner manual review **Accepted** (2026-07-15) — one real X Layer testnet settlement with explorer proof. Mainnet still forbidden.
 
 ## Binding rules
 
@@ -231,6 +234,21 @@ Not required for automated acceptance. Never claim smoke success unless actually
 
 ## Manual review
 
-See `docs/internal/PHASE_7_MANUAL_TEST.md` — remains **pending** until product-owner sign-off.
+See `docs/internal/PHASE_7_MANUAL_TEST.md` — product-owner testnet/payment review is **Completed / Accepted** (**2026-07-15**).  
+Phase 7 status: **ACCEPTED**. Final source commit reviewed: `81efbb542bc02147a706249871b5d998bc44687f`.
 
-**Do not start Phase 8** until manual testnet/payment review is accepted.
+### Closed Phase 7 payment blockers (accepted)
+
+| Area                            | Status                                  |
+| ------------------------------- | --------------------------------------- |
+| Production facilitator wiring   | **Closed** (testnet live path reviewed) |
+| Settlement reconciliation       | **Closed**                              |
+| Settled-without-audit recovery  | **Closed**                              |
+| Stale client restoration        | **Closed**                              |
+| Payment-to-audit handoff        | **Closed**                              |
+| Browser wallet encoding         | **Closed**                              |
+| Hydration mismatch              | **Closed**                              |
+| Stale idempotency session reuse | **Closed**                              |
+| Transaction explorer proof      | **Closed**                              |
+
+**Recommended next phase:** Phase 8 — Operations, Analytics, and Abuse Controls (not started in documentation acceptance).

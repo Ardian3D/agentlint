@@ -2,22 +2,24 @@
 
 ## 1. Phase Status
 
-| Field             | Value                                                                                                                      |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| **Status**        | **Implemented (automated security closure complete)** — **READY_FOR_MANUAL_TESTNET_REVIEW** — Phase 7 **NOT ACCEPTED** yet |
-| **Compatibility** | **SUPPORTED** (see `docs/internal/PHASE_7_X402_XLAYER_COMPATIBILITY.md`)                                                   |
-| **Date**          | 2026-07-14                                                                                                                 |
-| **Starting SHA**  | `f54cf94be15278c50ec567f1961c95130f8ff92e`                                                                                 |
-| **Phase 7 impl**  | `629496b66e1a34ae2f52afdae831c986a1b4bc8b`                                                                                 |
-| **Ending SHA**    | `32ea91745db7d39466e9b7f83965da27f386cad0`                                                                                 |
-| **Protocol**      | x402 **V2** (`x402Version = 2`)                                                                                            |
-| **Network**       | X Layer **testnet** only when paid mode enabled (`eip155:1952` / chain `1952`)                                             |
-| **Default**       | `X402_ENABLED=false`                                                                                                       |
-| **PRD version**   | v1.1                                                                                                                       |
-| **Local branch**  | `master`                                                                                                                   |
-| **Migrations**    | `0004_payment_intents` + `0005_payment_security_closure`                                                                   |
+| Field                            | Value                                                                                        |
+| -------------------------------- | -------------------------------------------------------------------------------------------- |
+| **Status**                       | **ACCEPTED** — product-owner X Layer testnet payment review complete                         |
+| **Manual review**                | **Completed / Accepted** (sign-off **2026-07-15**)                                           |
+| **Compatibility**                | **SUPPORTED** (see `docs/internal/PHASE_7_X402_XLAYER_COMPATIBILITY.md`)                     |
+| **Date**                         | 2026-07-15 (acceptance)                                                                      |
+| **Starting SHA**                 | `f54cf94be15278c50ec567f1961c95130f8ff92e`                                                   |
+| **Phase 7 impl**                 | `629496b66e1a34ae2f52afdae831c986a1b4bc8b`                                                   |
+| **Security closure SHA**         | `32ea91745db7d39466e9b7f83965da27f386cad0`                                                   |
+| **Final source commit reviewed** | `81efbb542bc02147a706249871b5d998bc44687f` (`fix: reset stale x402 payment sessions safely`) |
+| **Protocol**                     | x402 **V2** (`x402Version = 2`)                                                              |
+| **Network**                      | X Layer **testnet** only when paid mode enabled (`eip155:1952` / chain `1952`)               |
+| **Default**                      | `X402_ENABLED=false`                                                                         |
+| **PRD version**                  | v1.1                                                                                         |
+| **Local branch**                 | `master`                                                                                     |
+| **Migrations**                   | `0004_payment_intents` + `0005_payment_security_closure`                                     |
 
-**Do not start Phase 8 until product-owner payment / manual testnet review is accepted.**
+**Phase 7 is ACCEPTED.** Recommended next phase: **Phase 8 — Operations, Analytics, and Abuse Controls** (not started in the documentation acceptance commit).
 
 ## 2. Starting SHA
 
@@ -259,16 +261,16 @@ Also unchanged: Phase 5 AI fixtures; free public API (`POST /api/v1/audits`); re
 
 ## 28. Security Review
 
-| Control                      | Status      |
-| ---------------------------- | ----------- |
-| Testnet-only when enabled    | Yes         |
-| No client tx-hash proof      | Yes         |
-| Settled-only unlock          | Yes         |
-| Header size limits           | Yes         |
-| No secrets in public DTO     | Yes         |
-| No custom contract           | Yes         |
-| Product-owner payment review | **Pending** |
-| Independent security audit   | **Pending** |
+| Control                      | Status                       |
+| ---------------------------- | ---------------------------- |
+| Testnet-only when enabled    | Yes                          |
+| No client tx-hash proof      | Yes                          |
+| Settled-only unlock          | Yes                          |
+| Header size limits           | Yes                          |
+| No secrets in public DTO     | Yes                          |
+| No custom contract           | Yes                          |
+| Product-owner payment review | **Accepted** (2026-07-15)    |
+| Independent security audit   | **Pending** (pre-production) |
 
 ## 29. Database Verification
 
@@ -276,29 +278,36 @@ Migrations `0004_payment_intents` + `0005_payment_security_closure` + journal en
 
 ## 30. Manual Validation Status
 
-**Pending** — see `docs/internal/PHASE_7_MANUAL_TEST.md`.  
-**Phase 7 acceptance requires one live testnet paid audit end-to-end** with real facilitator (script `x402:smoke` and/or browser flow). Automated security closure alone is **not** Phase 7 ACCEPTED.
+**Completed / Accepted** — see `docs/internal/PHASE_7_MANUAL_TEST.md`.  
+Product-owner sign-off **2026-07-15**. Final source commit reviewed: `81efbb542bc02147a706249871b5d998bc44687f`.
+
+Live E2E evidence (product-owner; no new payment claimed by later docs patches):
+
+- One real X Layer testnet payment **settled**
+- Valid settlement **tx hash** + OKLink **x-layer-testnet** explorer proof
+- **Exactly one audit** created; audit **completed**
+- Existing opaque **public handle** / report restored safely
+- **No second payment** during restoration / closure verification
 
 ## 31. Risk Register Changes
 
-Updated R-009 (idempotency + recovery + fencing + unique DB constraints), R-010 (official OKX client + fixtures), R-011 (fingerprint/CAS). Residual: live facilitator credentials and real testnet E2E still required; mainnet still out of scope.
+Updated R-009 / R-010 / R-011 for Phase 7 acceptance (v1.11). Residual: independent security audit and mainnet/production paid enablement remain out of Phase 7 scope.
 
 ## 32. Git Status
 
-| Item             | Value                                        |
-| ---------------- | -------------------------------------------- |
-| Branch           | `master`                                     |
-| Security closure | `fix: close phase 7 payment security gaps`   |
-| **Ending SHA**   | `32ea91745db7d39466e9b7f83965da27f386cad0`   |
-| Impl baseline    | `629496b` `feat: implement phase 7 x402 v2…` |
-| Remote / push    | **None** (not created, not pushed)           |
+| Item                          | Value                                              |
+| ----------------------------- | -------------------------------------------------- |
+| Branch                        | `master`                                           |
+| Final source commit reviewed  | `81efbb542bc02147a706249871b5d998bc44687f`         |
+| Security closure (historical) | `32ea91745db7d39466e9b7f83965da27f386cad0`         |
+| Impl baseline                 | `629496b` `feat: implement phase 7 x402 v2…`       |
+| Remote / push                 | **None** required for acceptance docs (local only) |
 
 ## 33. Known Issues
 
-1. **Live testnet E2E still required** for Phase 7 acceptance: real OKX test credentials + testnet funds; automated suite does not call the hosted facilitator.
-2. Live facilitator latency / kind list not exercised in CI.
-3. Product-owner UX checklist (`PHASE_7_MANUAL_TEST.md`) still open — not a code wiring gap.
-4. No mainnet path; do not enable `eip155:196` or real-value funds.
+1. Live facilitator latency / kind list not exercised in CI (manual path accepted offline of CI).
+2. No mainnet path; do not enable `eip155:196` or real-value funds.
+3. Independent security audit still recommended before production paid enablement.
 
 ## 34. Deviations from PRD
 
@@ -306,18 +315,33 @@ None material: paid surface is `POST /asp/v1/audit`; free preview remains; no cu
 
 ## 35. Blockers and Uncertainties
 
-Compatibility and automated security closure are **not blocked**. Remaining non-code gates: product-owner payment review + **one live testnet paid audit E2E** + security audit before production paid enablement.
+Phase 7 product gates are **closed**. Residual uncertainties for later phases: production paid ops, abuse analytics, independent security audit, mainnet policy.
+
+### Closed Phase 7 blockers
+
+| Blocker                         | Status     |
+| ------------------------------- | ---------- |
+| Production facilitator wiring   | **Closed** |
+| Settlement reconciliation       | **Closed** |
+| Settled-without-audit recovery  | **Closed** |
+| Stale client restoration        | **Closed** |
+| Payment-to-audit handoff        | **Closed** |
+| Browser wallet encoding         | **Closed** |
+| Hydration mismatch              | **Closed** |
+| Stale idempotency session reuse | **Closed** |
+| Transaction explorer proof      | **Closed** |
 
 ## 36. Remaining Work
 
-1. Product-owner manual checklist (`PHASE_7_MANUAL_TEST.md`)
-2. **Required:** one live testnet paid audit end-to-end (browser and/or `X402_SMOKE_CONFIRM=YES pnpm x402:smoke`)
-3. Security review of payment path
-4. Provision OKX facilitator **test** credentials for live demo (never commit)
+Phase 7 acceptance work is **complete**. Follow-on (not Phase 7 blockers):
+
+1. Independent security review of payment path (pre-production)
+2. Phase 8 — Operations, Analytics, and Abuse Controls
+3. Keep mainnet / real-value funds disabled until an explicit later decision
 
 ## 37. Recommended Next Phase
 
-**Do not recommend Phase 8** until product-owner payment review is completed and accepted.
+**Phase 8 — Operations, Analytics, and Abuse Controls.**
 
 ---
 
@@ -947,3 +971,46 @@ Server `IDEMPOTENCY_CONFLICT` was correct. The browser reused a prior `Idempoten
 - No server idempotency/pricing/settlement changes
 - No live payment in this closure
 - No Phase 8 / no push
+
+## 46. Phase 7 Final Product-Owner Payment Review Sign-Off
+
+### 46.1 Verdict
+
+| Field                              | Value                                      |
+| ---------------------------------- | ------------------------------------------ |
+| **Phase 7 status**                 | **ACCEPTED**                               |
+| **Manual testnet/payment review**  | **Completed / Accepted**                   |
+| **Sign-off date**                  | **2026-07-15**                             |
+| **Final source commit reviewed**   | `81efbb542bc02147a706249871b5d998bc44687f` |
+| **Overall product-owner decision** | **ACCEPT**                                 |
+
+This section is a **documentation-only** acceptance record. It does **not** claim a new live payment, new wallet signature, new challenge, re-settle, or a fresh full automated validation suite.
+
+### 46.2 Live E2E outcomes recorded by product owner
+
+- One real X Layer testnet payment **settled** successfully
+- Valid settlement **tx hash** and explorer proof available (OKLink x-layer-testnet)
+- **Exactly one audit** created from that settled payment
+- Audit **completed** successfully
+- Existing opaque **public handle** / report restored safely
+- Automatic paid-to-audit/report handoff; no manual refresh required in final flow
+- **No second payment** or second signature during restoration verification
+- Free preview without wallet remains available
+- Pay CTA absent after submission/settlement; settled ops never show Pay again
+
+### 46.3 Final paid-session lifecycle (accepted)
+
+1. One **Idempotency-Key** per operation
+2. One **canonical immutable** request body for challenge + signed submit
+3. Form changes invalidate **unsigned** sessions → **Start a new payment session**
+4. Signed / pending / settled sessions **restore server state** only
+5. Settled operations **never** show Pay again
+6. Same URL may be audited again only via a **new** payment session / key
+
+### 46.4 Closed blockers
+
+Production facilitator wiring; settlement reconciliation; settled-without-audit recovery; stale client restoration; payment-to-audit handoff; browser wallet encoding; hydration mismatch; stale idempotency session reuse; transaction explorer proof — all **closed** for Phase 7 acceptance.
+
+### 46.5 Recommended next phase
+
+**Phase 8 — Operations, Analytics, and Abuse Controls** (not started in this documentation acceptance patch).
