@@ -46,6 +46,8 @@ function toUiState(s: PaidFlowState): PaymentUiState {
       return "wallet_unsupported";
     case "awaiting_signature":
       return "awaiting_signature";
+    case "preparing_authorization":
+      return "preparing_authorization";
     case "rejected":
       return "user_rejected";
     case "verifying":
@@ -62,8 +64,12 @@ function toUiState(s: PaidFlowState): PaymentUiState {
       return "expired";
     case "facilitator_unavailable":
       return "facilitator_unavailable";
+    case "failed_before_submission":
+      return "failed_before_submission";
+    case "failed_after_submission":
+      return "failed_after_submission";
     case "payment_failed":
-      return "failed";
+      return "failed_after_submission";
     case "locked":
       return "preparing_challenge";
     default:
@@ -277,7 +283,8 @@ export function AuditWorkspace() {
         return;
       }
 
-      setPayState("verifying");
+      // Signature + PAYMENT-SIGNATURE encode (browser-safe base64url) then verify/settle.
+      setPayState("preparing_authorization");
       const result = await signAndSubmitPaidAudit({
         body: built.body,
         idempotencyKey: stableIdem(),

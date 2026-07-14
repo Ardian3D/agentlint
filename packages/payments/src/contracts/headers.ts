@@ -1,4 +1,5 @@
 import { stringifyJsonSafe } from "./json-safe.js";
+import { decodeBase64UrlToUtf8, encodeUtf8ToBase64Url, utf8ByteLength } from "./base64url.js";
 
 /** Official x402 V2 HTTP header names (from @okxweb3/x402-core). */
 export const PAYMENT_REQUIRED_HEADER = "PAYMENT-REQUIRED";
@@ -19,7 +20,7 @@ export function getPaymentSignatureHeader(
 }
 
 export function assertPaymentHeaderSize(headerValue: string, maxBytes: number): void {
-  const bytes = Buffer.byteLength(headerValue, "utf8");
+  const bytes = utf8ByteLength(headerValue);
   if (bytes > maxBytes) {
     throw new Error("PAYMENT_HEADER_TOO_LARGE");
   }
@@ -29,10 +30,13 @@ export function assertPaymentHeaderSize(headerValue: string, maxBytes: number): 
  * Encode payment-required object for the PAYMENT-REQUIRED header.
  * Uses base64url JSON (SDK-compatible transport).
  * BigInt values (if any) become canonical decimal strings at this boundary only.
+ *
+ * Encoding is browser-safe: never the Node-only base64url Buffer encoding name
+ * (unsupported in many browser polyfills → "Unknown encoding: base64url").
  */
 export function encodePaymentRequiredHeader(body: unknown): string {
   const json = stringifyJsonSafe(body);
-  return Buffer.from(json, "utf8").toString("base64url");
+  return encodeUtf8ToBase64Url(json);
 }
 
 export function decodePaymentSignatureHeader(header: string): unknown {
@@ -42,24 +46,20 @@ export function decodePaymentSignatureHeader(header: string): unknown {
   if (trimmed.startsWith("{")) {
     return JSON.parse(trimmed) as unknown;
   }
-  // Official @okxweb3 uses standard base64; we also accept base64url.
-  try {
-    const json = Buffer.from(trimmed, "base64url").toString("utf8");
-    return JSON.parse(json) as unknown;
-  } catch {
-    const json = Buffer.from(trimmed, "base64").toString("utf8");
-    return JSON.parse(json) as unknown;
-  }
+  // Official transport: Base64URL JSON. Decoder also accepts standard Base64 (+/).
+  const json = decodeBase64UrlToUtf8(trimmed);
+  return JSON.parse(json) as unknown;
 }
 
 /**
  * Encode PAYMENT-SIGNATURE payload.
  * Serialization boundary: BigInt → decimal string (exact), never Number().
- * Matches SDK intent (JSON + base64); AgentLint uses base64url for URL-safe headers.
+ * Base64URL boundary: UTF-8 → standard Base64 → Base64URL (via encodeUtf8ToBase64Url).
+ * Matches SDK intent (JSON + base64); AgentLint uses URL-safe Base64URL headers.
  */
 export function encodePaymentSignatureHeader(payload: unknown): string {
   const json = stringifyJsonSafe(payload);
-  return Buffer.from(json, "utf8").toString("base64url");
+  return encodeUtf8ToBase64Url(json);
 }
 
 export function encodePaymentResponseHeader(body: unknown): string {

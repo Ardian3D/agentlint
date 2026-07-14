@@ -66,4 +66,18 @@ describe("payments package isolation", () => {
       expect(text).not.toMatch(/from ["']hardhat["']/);
     }
   });
+
+  it("browser payment header path does not use Node-only base64url Buffer encoding", () => {
+    const stripComments = (src: string) =>
+      src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+    const headers = stripComments(readFileSync(join(srcRoot, "contracts/headers.ts"), "utf8"));
+    const base64url = stripComments(readFileSync(join(srcRoot, "contracts/base64url.ts"), "utf8"));
+    expect(headers).not.toMatch(/toString\(\s*["']base64url["']\s*\)/);
+    expect(headers).not.toMatch(/from\([^)]+,\s*["']base64url["']\)/);
+    expect(base64url).not.toMatch(/toString\(\s*["']base64url["']\s*\)/);
+    expect(base64url).not.toMatch(/from\([^)]+,\s*["']base64url["']\)/);
+    // Browser barrel re-exports browser-safe encoder
+    const browser = readFileSync(join(srcRoot, "browser.ts"), "utf8");
+    expect(browser).toMatch(/encodeUtf8ToBase64Url|base64url/);
+  });
 });

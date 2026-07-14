@@ -527,3 +527,74 @@ No live payment was submitted automatically.
 ### 39.8 Phase status
 
 Still **READY_FOR_MANUAL_TESTNET_REVIEW** — Phase 7 **NOT ACCEPTED**. Do not start Phase 8.
+
+---
+
+## 40. Phase 7 Paid Audit UX, Selector Clarity, and Browser Encoding Closure
+
+### 40.1 Problem
+
+1. **UX (carried):** Shared form + mode selector already landed in §39; remaining clarity gaps on selector active state and payment action labels.
+2. **Selector:** Active Free/Paid segment used soft lime background — not obviously “selected” vs inactive without hover.
+3. **Browser encoding:** After BigInt fix, paid flow failed with **`Unknown encoding: base64url`** when encoding `PAYMENT-SIGNATURE` via `Buffer.from(...).toString("base64url")` under browser Buffer polyfills that only implement `"base64"`.
+
+### 40.2 Selector clarity
+
+- Segmented control: **active** = `background: charcoal (#111315)`, **title white**, **description white/75**.
+- **Inactive** = transparent / light surface, dark muted text, subtle hover only.
+- `data-active`, `aria-selected`, focus-visible outline, min touch height ~3.25rem on mobile.
+- Not two ordinary cards — single bordered segmented control with one dark segment.
+
+### 40.3 Base64URL root cause
+
+| Item             | Detail                                                                                                                                                                           |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Cause**        | `encodePaymentSignatureHeader` / `encodePaymentRequiredHeader` used Node `Buffer` encoding name `"base64url"`. Browser polyfills throw `TypeError: Unknown encoding: base64url`. |
+| **Failure site** | `packages/payments/src/contracts/headers.ts` — `encodePaymentSignatureHeader` → `Buffer.from(json, "utf8").toString("base64url")`                                                |
+| **Call path**    | Paid audit → `buildOfficialPaymentAuthorization` → `encodePaymentSignatureHeader` (browser bundle via `@agentlint/payments/browser`)                                             |
+
+### 40.4 Fix (encoding boundary)
+
+- Added `packages/payments/src/contracts/base64url.ts`: `encodeUtf8ToBase64Url` / `decodeBase64UrlToUtf8` (UTF-8 → standard Base64 → Base64URL; `+`/`/`/`=` stripped).
+- Headers encode/decode use these helpers only — **no** `toString("base64url")` / `Buffer.from(..., "base64url")`.
+- BigInt still normalized only via `stringifyJsonSafe` before encode.
+- Pre-submission encode/sign failures map to `failed_before_submission` + copy: “We couldn’t prepare the payment authorization. No payment was submitted.”
+
+### 40.5 Payment state UX
+
+- Progress steps include **Preparing payment authorization**.
+- States: `preparing_authorization`, `failed_before_submission`, `failed_after_submission` (plus legacy aliases).
+- Challenge ready: primary **Connect wallet & pay**; secondary **Request new payment challenge** (not both “Request paid…” labels).
+- Settlement pending still: “Do not pay again.”
+
+### 40.6 Files / tests
+
+- Payments: `base64url.ts`, `headers.ts`, `browser.ts`, `index.ts`, unit + architecture tests.
+- Web: `audit-mode-selector.tsx`, `payment-panel.tsx`, `paid-audit-flow.ts`, `audit-workspace.tsx`, e2e selector visual tests.
+- Docs: `WEB_PRODUCT.md`, `X402_PAYMENTS.md`, `PHASE_7_MANUAL_TEST.md`, this §40.
+
+### 40.7 Validation command results
+
+| Command                   | Result                                                   |
+| ------------------------- | -------------------------------------------------------- |
+| `pnpm lint`               | PASS                                                     |
+| `pnpm typecheck`          | PASS                                                     |
+| `pnpm test:web`           | PASS (31 tests)                                          |
+| `pnpm test:payments`      | PASS (55 tests)                                          |
+| `pnpm test:api`           | PASS (81 tests)                                          |
+| `pnpm test:e2e`           | PASS (39 tests, includes selector visual + workspace UX) |
+| `pnpm test:accessibility` | PASS (5 tests)                                           |
+| `pnpm test:architecture`  | PASS                                                     |
+| `pnpm test:public-copy`   | PASS                                                     |
+| `pnpm format:check`       | PASS (recorded after prettier)                           |
+| `pnpm build`              | PASS (recorded after build)                              |
+
+No live payment submitted automatically.
+
+### 40.8 Manual live payment
+
+**Not performed automatically.** Product-owner live payment review still **pending**.
+
+### 40.9 Phase status
+
+Still **READY_FOR_MANUAL_TESTNET_REVIEW** — Phase 7 **NOT ACCEPTED**. Do not start Phase 8.

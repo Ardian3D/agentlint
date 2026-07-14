@@ -65,9 +65,19 @@ describe("audit workspace form / mode gates", () => {
     const r = mapPaidError(new Error("Do not know how to serialize a BigInt"));
     expect(r.kind).toBe("error");
     if (r.kind === "error") {
+      expect(r.state).toBe("failed_before_submission");
       expect(r.message).toMatch(/couldn’t prepare the payment authorization|could not prepare/i);
       expect(r.message).not.toMatch(/BigInt|stack|0x[a-f0-9]{20}/i);
       expect(r.code).toBe("PAYMENT_AUTHORIZATION_SERIALIZE_FAILED");
+    }
+  });
+
+  it("maps base64url encoding failure to pre-submission copy", () => {
+    const r = mapPaidError(new TypeError("Unknown encoding: base64url"));
+    expect(r.kind).toBe("error");
+    if (r.kind === "error") {
+      expect(r.state).toBe("failed_before_submission");
+      expect(r.message).toMatch(/No payment was submitted/i);
     }
   });
 

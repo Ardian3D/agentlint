@@ -31,6 +31,7 @@ export type PaidFlowState =
   | "wrong_chain"
   | "preparing"
   | "awaiting_signature"
+  | "preparing_authorization"
   | "verifying"
   | "settling"
   | "settlement_pending"
@@ -39,6 +40,8 @@ export type PaidFlowState =
   | "rejected"
   | "facilitator_unavailable"
   | "payment_failed"
+  | "failed_before_submission"
+  | "failed_after_submission"
   | "audit_starting"
   | "locked";
 
@@ -98,14 +101,19 @@ export function mapPaidError(err: unknown): PaidFlowResult {
       };
     }
     if (err.code === "PAYMENT_VERIFICATION_FAILED" || err.code === "PAYMENT_SETTLEMENT_FAILED") {
-      return { kind: "error", state: "payment_failed", message: err.message, code: err.code };
+      return {
+        kind: "error",
+        state: "failed_after_submission",
+        message: err.message,
+        code: err.code,
+      };
     }
     if (err.code === "PAYMENT_MISMATCH" || err.code === "PAYMENT_REPLAY") {
       return { kind: "error", state: "rejected", message: err.message, code: err.code };
     }
     return {
       kind: "error",
-      state: "payment_failed",
+      state: "failed_after_submission",
       message: err.message || "Payment failed.",
       code: err.code,
     };
@@ -115,21 +123,21 @@ export function mapPaidError(err: unknown): PaidFlowResult {
   }
   if (
     err instanceof Error &&
-    (/PAYMENT_AUTHORIZATION_SERIALIZE_FAILED|serialize a BigInt|Do not know how to serialize/i.test(
+    (/PAYMENT_AUTHORIZATION_SERIALIZE_FAILED|serialize a BigInt|Do not know how to serialize|Unknown encoding:\s*base64url/i.test(
       err.message,
     ) ||
       err.name === "PaymentAuthorizationSerializeError")
   ) {
     return {
       kind: "error",
-      state: "payment_failed",
+      state: "failed_before_submission",
       message: "We couldn’t prepare the payment authorization. No payment was submitted.",
       code: "PAYMENT_AUTHORIZATION_SERIALIZE_FAILED",
     };
   }
   return {
     kind: "error",
-    state: "payment_failed",
+    state: "failed_after_submission",
     message: err instanceof Error ? err.message : "Payment failed.",
   };
 }
@@ -198,15 +206,25 @@ export async function signAndSubmitPaidAudit(params: {
   const signer = createEip1193BuyerSigner(params.provider, params.address);
   let paymentSignatureHeader: string;
   try {
+    // Build + encode PAYMENT-SIGNATURE (browser-safe base64url). Never log result.
     const built = await buildOfficialPaymentAuthorization({
       accepts,
       resource: params.challenge.resource ?? "/asp/v1/audit",
       signer,
     });
     paymentSignatureHeader = built.paymentSignatureHeader;
-    // Never log paymentSignatureHeader or built.payload (contains authorization).
   } catch (err) {
-    return mapPaidError(err);
+    // Pre-submission: encoding/sign failures must not look like post-submit failures.
+    const mapped = mapPaidError(err);
+    if (mapped.kind === "error" && mapped.state === "failed_after_submission") {
+      return {
+        kind: "error",
+        state: "failed_before_submission",
+        message: "We couldn’t prepare the payment authorization. No payment was submitted.",
+        code: "PAYMENT_AUTHORIZATION_SERIALIZE_FAILED",
+      };
+    }
+    return mapped;
   }
 
   try {

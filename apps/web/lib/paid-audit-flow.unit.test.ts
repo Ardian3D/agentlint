@@ -58,10 +58,22 @@ describe("paid audit flow helpers", () => {
     const r = mapPaidError(new Error("Do not know how to serialize a BigInt"));
     expect(r.kind).toBe("error");
     if (r.kind === "error") {
-      expect(r.state).toBe("payment_failed");
+      expect(r.state).toBe("failed_before_submission");
       expect(r.message).toMatch(/prepare the payment authorization/i);
       expect(r.message).not.toMatch(/BigInt|signature|0x[a-f0-9]{40}/i);
       expect(r.code).toBe("PAYMENT_AUTHORIZATION_SERIALIZE_FAILED");
+    }
+  });
+
+  it("maps Unknown encoding base64url to pre-submission safe copy", () => {
+    const r = mapPaidError(new TypeError("Unknown encoding: base64url"));
+    expect(r.kind).toBe("error");
+    if (r.kind === "error") {
+      expect(r.state).toBe("failed_before_submission");
+      expect(r.message).toBe(
+        "We couldn’t prepare the payment authorization. No payment was submitted.",
+      );
+      expect(r.message).not.toMatch(/base64url|Buffer|stack/i);
     }
   });
 });

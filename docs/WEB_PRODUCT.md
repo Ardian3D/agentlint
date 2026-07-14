@@ -148,9 +148,10 @@ Rejected / timed out / failed messages are honest and non-technical. Global `err
 ### `/audit` information architecture (UX closure)
 
 - **One page**, **one shared form**, **one Target URL**, **one active mode**.
-- Mode selector (accessible tabs) under the page intro:
+- Mode selector (accessible segmented control) under the page intro:
   - **Free preview** — CTA “Start readiness audit” → `POST /api/v1/audits`
   - **Paid audit — X Layer testnet** — same form values → payment panel → `POST /asp/v1/audit`
+- **Active mode visual:** dark charcoal background, white title, light supporting text (clear without hover). Inactive segments stay light/neutral.
 - Switching mode **preserves** target URL, service name, description, and consent.
 - Free mode: context sidebar (requirements + what you get); **no** wallet/payment controls.
 - Paid mode: payment panel replaces free context (TESTNET badge, network/CAIP-2, asset, amount, recipient, expiry, operation, status, actions).
@@ -163,7 +164,8 @@ Rejected / timed out / failed messages are honest and non-technical. Global `err
 - Default: `X402_ENABLED=false` — paid route returns safe 503; free path still works.
 - Wallet connect is **user-initiated only** (no auto-connect). Wrong chain offers switch to X Layer testnet (1952).
 - Authorization built via official ExactEvmScheme buyer in `@agentlint/payments/browser`.
-- **BigInt transport:** ExactEvmScheme uses BigInt for EIP-712 uint256 fields; `createEip1193BuyerSigner` serializes typed-data with a scoped `stringifyJsonSafe` (BigInt → decimal string) for `eth_signTypedData_v4`. `PAYMENT-SIGNATURE` encoding uses the same boundary. No `Number(bigint)`, no `BigInt.prototype.toJSON` patch.
+- **BigInt transport:** ExactEvmScheme uses BigInt for EIP-712 uint256 fields; `createEip1193BuyerSigner` serializes typed-data with a scoped `stringifyJsonSafe` (BigInt → decimal string) for `eth_signTypedData_v4`. No `Number(bigint)`, no `BigInt.prototype.toJSON` patch.
+- **PAYMENT-SIGNATURE encoding (browser-safe):** JSON-safe stringify → UTF-8 → standard Base64 → Base64URL (`encodeUtf8ToBase64Url`). Never `Buffer.toString("base64url")` (throws `Unknown encoding: base64url` under common browser Buffer polyfills).
 - Settlement pending: **“Payment is still being confirmed. Do not pay again.”**
 - Idempotency-Key required; refresh restores server state; duplicate click locked while active.
 - Never renders raw authorization/signature; never requests seed/private key; never sends OKX credentials to browser.

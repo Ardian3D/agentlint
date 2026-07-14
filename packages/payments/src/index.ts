@@ -72,6 +72,11 @@ export {
 } from "./contracts/headers.js";
 
 export { jsonSafeForTransport, stringifyJsonSafe } from "./contracts/json-safe.js";
+export {
+  encodeUtf8ToBase64Url,
+  decodeBase64UrlToUtf8,
+  base64ToBase64Url,
+} from "./contracts/base64url.js";
 
 export {
   canTransitionPaymentIntent,

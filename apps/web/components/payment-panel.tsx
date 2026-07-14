@@ -17,6 +17,7 @@ export type PaymentUiState =
   | "wrong_network"
   | "awaiting_signature"
   | "user_rejected"
+  | "preparing_authorization"
   | "verifying"
   | "settlement_pending"
   | "settled"
@@ -24,6 +25,8 @@ export type PaymentUiState =
   | "completed"
   | "expired"
   | "facilitator_unavailable"
+  | "failed_before_submission"
+  | "failed_after_submission"
   | "failed"
   // legacy aliases mapped from older flow states
   | "payment_required"
@@ -62,6 +65,7 @@ const STATE_COPY: Record<string, string> = {
   awaiting_signature: "Confirm the payment in your wallet. AgentLint never asks for a seed phrase.",
   user_rejected: "Wallet signature was rejected. No payment was submitted.",
   rejected: "Wallet signature was rejected. No payment was submitted.",
+  preparing_authorization: "Preparing payment authorization…",
   verifying: "Verifying payment authorization…",
   settling: "Settling payment on X Layer testnet…",
   settlement_pending: "Payment is still being confirmed. Do not pay again.",
@@ -72,6 +76,9 @@ const STATE_COPY: Record<string, string> = {
   completed: "Paid audit started.",
   expired: "Payment requirement expired. Request a new challenge.",
   facilitator_unavailable: "Payment facilitator is temporarily unavailable. Try again later.",
+  failed_before_submission:
+    "We couldn’t prepare the payment authorization. No payment was submitted.",
+  failed_after_submission: "We couldn’t complete payment. No audit was started.",
   failed: "We couldn’t complete payment. No audit was started.",
   payment_failed: "We couldn’t complete payment. No audit was started.",
 };
@@ -79,6 +86,7 @@ const STATE_COPY: Record<string, string> = {
 const PROGRESS_STEPS = [
   { id: "challenge", label: "Preparing payment challenge" },
   { id: "wallet", label: "Awaiting wallet approval" },
+  { id: "authorization", label: "Preparing payment authorization" },
   { id: "verify", label: "Verifying payment" },
   { id: "settle", label: "Settling on X Layer" },
   { id: "audit", label: "Starting audit" },
@@ -98,17 +106,20 @@ function progressIndex(state: PaymentUiState): number {
     case "user_rejected":
     case "rejected":
       return 1;
-    case "verifying":
+    case "preparing_authorization":
+    case "failed_before_submission":
       return 2;
+    case "verifying":
+      return 3;
     case "settling":
     case "settlement_pending":
-      return 3;
+      return 4;
     case "settled":
     case "paid":
     case "starting_audit":
     case "audit_starting":
     case "completed":
-      return 4;
+      return 5;
     default:
       return -1;
   }
@@ -117,7 +128,8 @@ function progressIndex(state: PaymentUiState): number {
 function normalizeState(state: PaymentUiState): PaymentUiState {
   if (state === "payment_required") return "challenge_ready";
   if (state === "preparing") return "preparing_challenge";
-  if (state === "payment_failed") return "failed";
+  if (state === "payment_failed") return "failed_after_submission";
+  if (state === "failed") return "failed_after_submission";
   if (state === "rejected") return "user_rejected";
   if (state === "audit_starting" || state === "paid") return "starting_audit";
   if (state === "wallet_unsupported") return "wrong_network";
@@ -152,26 +164,64 @@ export function PaymentPanel(props: {
   const state = normalizeState(rawState);
   const step = progressIndex(rawState);
   const statusText = STATE_COPY[state] ?? STATE_COPY.idle;
-  const showChallengeActions =
-    state === "challenge_ready" ||
-    state === "wrong_network" ||
-    state === "connecting_wallet" ||
-    state === "awaiting_signature";
+
+  // Use includes() so TypeScript does not narrow `state` via boolean const (breaks later checks).
+  const ASYNC_STATES: readonly PaymentUiState[] = [
+    "preparing_challenge",
+    "preparing",
+    "connecting_wallet",
+    "awaiting_signature",
+    "preparing_authorization",
+    "verifying",
+    "settling",
+    "settlement_pending",
+    "starting_audit",
+    "audit_starting",
+  ];
+  const terminalBusy = busy || ASYNC_STATES.includes(state);
+
+  /** Before challenge: primary is Request paid challenge. After ready: Connect wallet & pay. */
+  const showPrimaryRequest =
+    !challenge &&
+    state !== "starting_audit" &&
+    state !== "completed" &&
+    state !== "settled" &&
+    state !== "failed_after_submission";
+
+  const showConnectAndPay =
+    Boolean(challenge) &&
+    (state === "challenge_ready" ||
+      state === "wrong_network" ||
+      state === "connecting_wallet" ||
+      state === "awaiting_signature" ||
+      state === "preparing_authorization" ||
+      state === "failed_before_submission" ||
+      state === "user_rejected");
+
+  /** Secondary "Request new…" only when recovering — never both primary request labels for same ready state. */
+  const showRequestNew =
+    Boolean(challenge) &&
+    (state === "expired" ||
+      state === "failed_after_submission" ||
+      state === "failed_before_submission" ||
+      state === "user_rejected" ||
+      state === "facilitator_unavailable" ||
+      state === "challenge_ready");
+
   const canRequest =
     formReady &&
-    !busy &&
+    !terminalBusy &&
     (state === "idle" ||
-      state === "failed" ||
+      state === "failed_after_submission" ||
+      state === "failed_before_submission" ||
       state === "expired" ||
       state === "user_rejected" ||
       state === "facilitator_unavailable");
+
   const canPay =
     Boolean(challenge) &&
     formReady &&
-    !busy &&
-    state !== "settlement_pending" &&
-    state !== "verifying" &&
-    state !== "starting_audit" &&
+    !terminalBusy &&
     state !== "completed" &&
     state !== "settled";
 
@@ -311,15 +361,7 @@ export function PaymentPanel(props: {
       ) : null}
 
       <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        {(state === "idle" ||
-          state === "failed" ||
-          state === "expired" ||
-          state === "user_rejected" ||
-          state === "facilitator_unavailable" ||
-          !challenge) &&
-        state !== "settlement_pending" &&
-        state !== "verifying" &&
-        state !== "starting_audit" ? (
+        {showPrimaryRequest ? (
           <PrimaryButton
             type="button"
             onClick={onRequestChallenge}
@@ -331,7 +373,7 @@ export function PaymentPanel(props: {
           </PrimaryButton>
         ) : null}
 
-        {challenge && showChallengeActions ? (
+        {showConnectAndPay ? (
           <PrimaryButton
             type="button"
             onClick={onConnectAndPay}
@@ -347,7 +389,7 @@ export function PaymentPanel(props: {
           <SecondaryButton
             type="button"
             onClick={onSwitchNetwork}
-            disabled={busy}
+            disabled={terminalBusy}
             data-testid="paid-switch-network"
             className="w-full sm:w-auto"
           >
@@ -355,11 +397,11 @@ export function PaymentPanel(props: {
           </SecondaryButton>
         ) : null}
 
-        {state === "expired" || state === "failed" || state === "user_rejected" ? (
+        {showRequestNew && !showPrimaryRequest ? (
           <SecondaryButton
             type="button"
             onClick={onRetryChallenge}
-            disabled={busy}
+            disabled={terminalBusy}
             data-testid="paid-retry-challenge"
             className="w-full sm:w-auto"
           >

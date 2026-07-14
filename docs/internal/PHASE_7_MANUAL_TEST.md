@@ -22,10 +22,12 @@ For **Phase 7 acceptance**, the following is **REQUIRED** (not optional):
 Before signing a real payment, confirm:
 
 1. `/audit` has **one** Target URL field (mode selector Free / Paid).
-2. Mode switch preserves form values.
-3. Paid panel shows TESTNET / network / amount / recipient; errors appear **inside** the payment panel.
-4. Click **Connect wallet & pay** does **not** show `Do not know how to serialize a BigInt` (BigInt serialization closure).
-5. Stop before approving a real payment unless intentionally completing the live E2E.
+2. Mode selector **active** segment is dark charcoal with white text (inactive stays light).
+3. Mode switch preserves form values.
+4. Paid panel shows TESTNET / network / amount / recipient; errors appear **inside** the payment panel.
+5. After challenge: primary CTA is **Connect wallet & pay** (not a second “Request paid challenge” label).
+6. Click **Connect wallet & pay** does **not** show `Do not know how to serialize a BigInt` or `Unknown encoding: base64url`.
+7. Stop before approving a real payment unless intentionally completing the live E2E.
 
 ## Prerequisites (automated already green)
 

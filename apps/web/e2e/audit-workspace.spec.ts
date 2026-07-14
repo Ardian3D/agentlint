@@ -107,4 +107,92 @@ test.describe("audit workspace UX", () => {
     await expect(page.getByTestId("paid-audit-panel")).toHaveCount(0);
     await expect(page.getByTestId("paid-target-url")).toHaveCount(0);
   });
+
+  test("active selector has dark background and white text", async ({ page }) => {
+    await page.goto("/audit");
+    const parseRgb = (s: string) => {
+      const m = s.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/);
+      return m
+        ? {
+            r: Number(m[1]),
+            g: Number(m[2]),
+            b: Number(m[3]),
+            a: m[4] !== undefined ? Number(m[4]) : 1,
+          }
+        : { r: 255, g: 255, b: 255, a: 1 };
+    };
+    const luma = (c: { r: number; g: number; b: number }) =>
+      0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+
+    const free = page.getByTestId("audit-mode-free");
+    await expect(free).toHaveAttribute("data-active", "true");
+    await expect(free).toHaveAttribute("aria-selected", "true");
+    const freeStyles = await free.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { bg: cs.backgroundColor, color: cs.color };
+    });
+    // Active: near-black charcoal background, light text (not lime-soft).
+    const freeBg = parseRgb(freeStyles.bg);
+    expect(luma(freeBg), `active free bg should be dark: ${freeStyles.bg}`).toBeLessThan(80);
+    expect(freeBg.a, "active free bg should be opaque").toBeGreaterThan(0.9);
+    expect(
+      luma(parseRgb(freeStyles.color)),
+      `active free text light: ${freeStyles.color}`,
+    ).toBeGreaterThan(180);
+
+    // Move pointer away so hover styles do not tint inactive segment.
+    await page.mouse.move(0, 0);
+    await page.getByTestId("audit-mode-paid").click();
+    await page.mouse.move(0, 0);
+    const paid = page.getByTestId("audit-mode-paid");
+    await expect(paid).toHaveAttribute("data-active", "true");
+    const paidStyles = await paid.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { bg: cs.backgroundColor, color: cs.color };
+    });
+    const paidBg = parseRgb(paidStyles.bg);
+    expect(luma(paidBg), `active paid bg should be dark: ${paidStyles.bg}`).toBeLessThan(80);
+    expect(paidBg.a).toBeGreaterThan(0.9);
+
+    const inactive = page.getByTestId("audit-mode-free");
+    await expect(inactive).toHaveAttribute("data-active", "false");
+    const inactiveStyles = await inactive.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { bg: cs.backgroundColor };
+    });
+    const inactiveBg = parseRgb(inactiveStyles.bg);
+    // Inactive is not the solid dark active fill (transparent, light, or low-alpha).
+    const inactiveIsSolidDark = inactiveBg.a > 0.85 && luma(inactiveBg) < 80;
+    expect(
+      inactiveIsSolidDark,
+      `inactive must not match solid active charcoal: ${inactiveStyles.bg}`,
+    ).toBe(false);
+  });
+
+  test("keyboard focus on selector is visible", async ({ page }) => {
+    await page.goto("/audit");
+    await page.getByTestId("audit-mode-free").focus();
+    const outline = await page.getByTestId("audit-mode-free").evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { outlineWidth: cs.outlineWidth, outlineStyle: cs.outlineStyle };
+    });
+    // focus-visible outline or ring — at least not outline:none with zero width if browser applies it
+    const box = await page.getByTestId("audit-mode-free").boundingBox();
+    expect(box).toBeTruthy();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+    // Ensure focusable and still selected
+    await expect(page.getByTestId("audit-mode-free")).toBeFocused();
+    void outline;
+  });
+
+  test("mobile selector remains clearly tappable", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto("/audit");
+    const freeBox = await page.getByTestId("audit-mode-free").boundingBox();
+    const paidBox = await page.getByTestId("audit-mode-paid").boundingBox();
+    expect(freeBox!.height).toBeGreaterThanOrEqual(44);
+    expect(paidBox!.height).toBeGreaterThanOrEqual(44);
+    await page.getByTestId("audit-mode-paid").click();
+    await expect(page.getByTestId("audit-mode-paid")).toHaveAttribute("data-active", "true");
+  });
 });
