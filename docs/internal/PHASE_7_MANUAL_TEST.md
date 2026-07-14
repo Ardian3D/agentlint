@@ -43,7 +43,17 @@ Using an **already settled** test payment / requirement id:
 5. Confirm it does **not** request a wallet signature, does **not** create a new challenge, does **not** call settle, does **not** open a wallet popup on load.
 6. Confirm **automatic** redirect to existing `/audits/{publicHandle}` (processing) or `/reports/{publicHandle}` (completed) — no manual refresh.
 7. Confirm DB intent has **both** `audit_id` and `public_handle`; `safe_error_code` is **null**.
-8. Optional local repair: `pnpm --filter @agentlint/payments repair:settled-attachments` (counts/prefixes only).
+8. Confirm payment status DTO includes **paymentProof** with TESTNET, amount, and **View transaction** when `settlement_tx_hash` is valid (`https://www.oklink.com/x-layer-testnet/tx/<hash>`). Opening the link does not pay again.
+9. On the completed **paid** report, confirm compact **Payment proof** section and explorer link; free preview reports must not show it.
+10. Optional local repair: `pnpm --filter @agentlint/payments repair:settled-attachments` (counts/prefixes only).
+
+### Transaction proof (existing settled tx only — do not pay again)
+
+1. Use the already-settled testnet payment (stored `settlement_tx_hash`).
+2. Open status restore and/or `/reports/{handle}`.
+3. Confirm explorer base is OKLink **x-layer-testnet** (not mainnet).
+4. Confirm link uses new tab + `noopener noreferrer`.
+5. Do **not** paste full tx hashes into committed screenshots/logs unless policy allows.
 
 ## Prerequisites (automated already green)
 

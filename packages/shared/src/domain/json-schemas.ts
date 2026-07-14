@@ -257,6 +257,24 @@ export const publicAiViewSchema = z.object({
 export type PublicAiView = z.output<typeof publicAiViewSchema>;
 
 /**
+ * Safe payment proof on paid settled reports only.
+ * Never includes intent id, audit UUID, raw tx payloads, or signatures.
+ * Does not affect score/grade/findings/AI.
+ */
+export const publicPaymentProofSchema = z.object({
+  schemaVersion: z.literal("payment-proof-v1"),
+  status: z.literal("settled"),
+  networkLabel: z.string().min(1).max(64),
+  testnet: z.literal(true),
+  assetSymbol: z.string().min(1).max(32),
+  amountDisplay: z.string().min(1).max(64),
+  recipientSummary: z.string().min(1).max(64),
+  txHashDisplay: z.string().min(1).max(32).nullable(),
+  explorerUrl: z.string().url().max(512).nullable(),
+});
+export type PublicPaymentProofView = z.infer<typeof publicPaymentProofSchema>;
+
+/**
  * Public report read model (Phase 6).
  * Read-time composition of immutable deterministic snapshot + optional AI enrichment.
  * Never includes internal audit UUID, DB row IDs, raw bodies, or secrets.
@@ -296,6 +314,8 @@ export const publicReportViewSchema = z.object({
   createdAt: z.string().datetime(),
   completedAt: z.string().datetime().nullable(),
   errorCode: z.string().max(128).nullable().optional(),
+  /** Present only for paid settled audits with a linked payment intent. */
+  paymentProof: publicPaymentProofSchema.nullable().optional(),
 });
 export type PublicReportView = z.infer<typeof publicReportViewSchema>;
 

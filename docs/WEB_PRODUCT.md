@@ -185,6 +185,8 @@ Rejected / timed out / failed messages are honest and non-technical. Global `err
 - **BigInt transport:** ExactEvmScheme uses BigInt for EIP-712 uint256 fields; `createEip1193BuyerSigner` (via wallet-signer adapter) serializes typed-data with scoped `stringifyJsonSafe` for `eth_signTypedData_v4`.
 - **PAYMENT-SIGNATURE encoding (browser-safe):** JSON-safe stringify → UTF-8 → standard Base64 → Base64URL (`encodeUtf8ToBase64Url`).
 - Settlement pending: **“Payment is still being confirmed. Do not pay again.”** Poll `GET /asp/v1/payments/:requirementId/status`; restore after refresh via opaque `requirementId` in sessionStorage **after hydration only**.
+- After settle: **Payment confirmed** + amount on X Layer testnet + **View transaction ↗** (OKLink testnet explorer, `rel="noopener noreferrer"`, server-built URL only). TESTNET badge remains visible.
+- Paid reports: compact **Payment proof** (network, asset, amount, shortened tx, confirmed, explorer link). Free reports never show payment proof. Proof never changes score/findings/AI.
 - Expired session copy: **“Payment session expired. Try payment again.”**
 - Idempotency-Key required; duplicate click locked while active.
 - Never renders raw authorization/signature; never requests seed/private key; never sends OKX credentials to browser.

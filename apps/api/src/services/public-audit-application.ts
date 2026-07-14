@@ -106,6 +106,7 @@ export class PublicAuditApplicationService {
     this.reportService = new PublicReportReadService({
       db: deps.db,
       hashSecret: deps.hashSecret,
+      log: (msg, fields) => deps.logger.info(fields ?? {}, msg),
     });
     this.rateLimits = deps.rateLimits ?? DEFAULT_RATE_LIMITS;
   }

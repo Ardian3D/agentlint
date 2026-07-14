@@ -39,6 +39,7 @@ import {
 } from "../replay/fingerprint.js";
 import { assertPaymentBindings } from "../verification/binding.js";
 import { FacilitatorAdapter } from "../x402/facilitator-adapter.js";
+import { buildPublicPaymentProof, type PublicPaymentProof } from "./payment-proof.js";
 
 export const ASP_AUDIT_RESOURCE = "/asp/v1/audit";
 
@@ -80,7 +81,14 @@ export type PublicPaymentStatusView = {
   publicHandle: string | null;
   statusUrl: string | null;
   reportUrl: string | null;
+  /**
+   * Settled-only safe proof (explorer link). Absent/null when not settled or
+   * when tx hash is not yet available (payment still confirmed).
+   */
+  paymentProof: PublicPaymentProof | null;
 };
+
+export type { PublicPaymentProof };
 
 /** Opaque requirement id shape: req_ + base64url-ish. */
 export function isValidRequirementId(requirementId: string): boolean {
@@ -867,6 +875,12 @@ export class PaymentApplicationService {
 
     const publicHandle = auditReady ? intent.publicHandle : null;
 
+    const paymentProof = settled
+      ? buildPublicPaymentProof(intent, this.deps.config, {
+          log: (code, fields) => this.deps.log?.(code, fields),
+        })
+      : null;
+
     return {
       schemaVersion: "payment-status-v1",
       requirementStatus: mapSafeRequirementStatus(intent.status),
@@ -878,6 +892,7 @@ export class PaymentApplicationService {
       publicHandle,
       statusUrl: publicHandle ? `/audits/${publicHandle}` : null,
       reportUrl: publicHandle ? `/reports/${publicHandle}` : null,
+      paymentProof,
     };
   }
 

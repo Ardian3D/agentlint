@@ -773,3 +773,75 @@ On settled + `publicHandle` + completed → `/reports/{handle}`; settled + audit
 ### 42.15 Phase status
 
 Still **READY_FOR_MANUAL_TESTNET_REVIEW** — Phase 7 **NOT ACCEPTED**. Manual product-owner review remains pending. Do not start Phase 8.
+
+## 43. Phase 7 Testnet Transaction Proof and Explorer Link Closure
+
+### 43.1 Gap closed
+
+Real X Layer testnet payments store `settlement_tx_hash` and complete audits, but the product UI previously had no block-explorer link proving settlement. This closure adds **server-built** safe payment proof only.
+
+### 43.2 Explorer base
+
+- Env: `X402_EXPLORER_TX_BASE_URL` (default `https://www.oklink.com/x-layer-testnet/tx`)
+- Startup validation: HTTPS, host `www.oklink.com`, no credentials/query/fragment, testnet path only, ends with `/tx`
+- Mainnet paths rejected
+- Full URL: `${base}/${txHash}` for `^0x[0-9a-fA-F]{64}$` only
+- Client never supplies explorer base
+
+### 43.3 Safe DTO fields (`payment-proof-v1`)
+
+| Field              | Notes                                      |
+| ------------------ | ------------------------------------------ |
+| `status`           | Always `settled` when present              |
+| `networkLabel`     | X Layer testnet                            |
+| `testnet`          | `true`                                     |
+| `assetSymbol`      | Display `USD₮0`                            |
+| `amountDisplay`    | From intent base units                     |
+| `recipientSummary` | Shortened                                  |
+| `txHashDisplay`    | Shortened; null if hash unavailable        |
+| `explorerUrl`      | Server-built; null if hash invalid/missing |
+
+Attached on:
+
+- `GET /asp/v1/payments/:requirementId/status` → `paymentProof`
+- Public report view → `paymentProof` (paid settled handle only)
+
+Not exposed: intent id, audit UUID, requirement hash, auth fingerprint, PAYMENT-SIGNATURE, raw facilitator body, API credentials.
+
+### 43.4 UI surfaces
+
+- `PaymentProof` component: success banner on payment panel after settle; report section for paid reports
+- Link: new tab, `rel="noopener noreferrer"`, `referrerPolicy="no-referrer"`, accessible label
+- Free reports: no payment proof section
+- Score/grade/findings/AI unchanged by proof data
+
+### 43.5 Restoration
+
+Restore path reuses existing status poll; settled response includes the same `paymentProof` (same tx hash / explorer URL). No new challenge, signature, or settle.
+
+### 43.6 Existing transaction verification
+
+Verified against the **existing settled testnet operation** already in the environment (no new live payment in this closure). Explorer pattern matches OKLink X Layer testnet TX path. Full hash not committed in screenshots/logs.
+
+### 43.7 Validation (this closure)
+
+| Check                     | Result                                                               |
+| ------------------------- | -------------------------------------------------------------------- |
+| `pnpm lint`               | pass                                                                 |
+| `pnpm typecheck`          | pass                                                                 |
+| `pnpm test:web`           | 64 pass                                                              |
+| `pnpm test:payments`      | 74 pass                                                              |
+| `pnpm test:api`           | 87 pass (queue tests require no concurrent `dev:api` Redis consumer) |
+| `pnpm test:e2e`           | 41 pass                                                              |
+| `pnpm test:accessibility` | 5 pass                                                               |
+| `pnpm test:architecture`  | pass                                                                 |
+| `pnpm test:public-copy`   | pass                                                                 |
+| `pnpm format:check`       | pass                                                                 |
+| `pnpm build`              | pass                                                                 |
+
+### 43.8 Safety
+
+- No new live payment
+- No Phase 8
+- No protocol / pricing / facilitator / settlement rule changes
+- No push

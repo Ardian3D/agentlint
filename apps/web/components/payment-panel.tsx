@@ -6,8 +6,10 @@
  * Never renders signed payloads or raw authorization.
  */
 
+import type { PublicPaymentProofView } from "@agentlint/shared";
 import { Badge } from "./ui/badge";
 import { PrimaryButton, SecondaryButton } from "./ui/buttons";
+import { PaymentProof } from "./payment-proof";
 import { SAFE_PAYMENT_DISPLAY, payButtonLabelFromChallenge } from "../lib/safe-payment-display";
 
 export type PaymentUiState =
@@ -164,6 +166,8 @@ export function PaymentPanel(props: {
   primaryEnabled: boolean;
   onPrimaryAction?: () => void;
   onRetry?: () => void;
+  /** Settled-only safe proof with server-built explorer URL. */
+  paymentProof?: PublicPaymentProofView | null;
 }) {
   const {
     state: rawState,
@@ -178,6 +182,7 @@ export function PaymentPanel(props: {
     primaryEnabled,
     onPrimaryAction,
     onRetry,
+    paymentProof = null,
   } = props;
 
   const state = normalizeState(rawState);
@@ -345,6 +350,14 @@ export function PaymentPanel(props: {
             {challenge?.protectedOperation ?? SAFE_PAYMENT_DISPLAY.protectedOperation}
           </dd>
         </dl>
+      ) : null}
+
+      {paymentProof &&
+      (state === "settled" ||
+        state === "starting_audit" ||
+        state === "completed" ||
+        state === "paid") ? (
+        <PaymentProof proof={paymentProof} variant="success" />
       ) : null}
 
       {isPendingWarning ? (

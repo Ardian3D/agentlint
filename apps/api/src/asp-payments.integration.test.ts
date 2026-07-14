@@ -352,12 +352,26 @@ describe("POST /asp/v1/audit payment gate", () => {
     expect(statusRes.body.data?.auditReady).toBe(true);
     expect(statusRes.body.data?.publicHandle).toBe(publicHandle);
     expect(statusRes.body.data?.testnet).toBe(true);
-    // No internal IDs or raw payment data
+    // Settled proof with server-built explorer URL (when mock provides valid tx hash)
+    const proof = statusRes.body.data?.paymentProof;
+    expect(proof).toBeTruthy();
+    expect(proof?.schemaVersion).toBe("payment-proof-v1");
+    expect(proof?.status).toBe("settled");
+    expect(proof?.testnet).toBe(true);
+    if (proof?.explorerUrl) {
+      expect(proof.explorerUrl).toMatch(
+        /^https:\/\/www\.oklink\.com\/x-layer-testnet\/tx\/0x[0-9a-fA-F]{64}$/,
+      );
+      expect(proof.explorerUrl).not.toMatch(/mainnet/i);
+    }
+    // No internal IDs or raw payment field names
     const blob = JSON.stringify(statusRes.body);
-    expect(blob).not.toMatch(/PAYMENT-SIGNATURE|authorizationFingerprint|settlementTxHash/i);
+    expect(blob).not.toMatch(/PAYMENT-SIGNATURE|authorizationFingerprint/i);
+    expect(blob).not.toMatch(/"settlementTxHash"/);
     expect(statusRes.body.data).not.toHaveProperty("intentId");
     expect(statusRes.body.data).not.toHaveProperty("auditId");
     expect(statusRes.body.data).not.toHaveProperty("id");
+    expect(statusRes.body.data).not.toHaveProperty("settlementTxHash");
 
     // DB: audit_id + public_handle both set; safe_error_code cleared
     const pool = new pg.Pool({ connectionString: testUrl, max: 1 });

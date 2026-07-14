@@ -142,4 +142,60 @@ describe("composePublicReportView", () => {
     expect(view.score).toBeNull();
     expect(view.findings).toEqual([]);
   });
+
+  it("free audit report has no payment proof section data", () => {
+    const view = composePublicReportView({
+      publicHandle: "abcdefghijklmnopqrstuv",
+      auditStatus: "completed",
+      visibility: "unlisted",
+      createdAt: "2026-07-11T00:00:00.000Z",
+      completedAt: "2026-07-11T00:01:00.000Z",
+      errorCode: null,
+      displayUrl: "https://example.com/api/agent",
+      hostname: "example.com",
+      limitations: [],
+      snapshot: baseSnapshot,
+      ai: null,
+      paymentProof: null,
+    });
+    expect(view.paymentProof).toBeNull();
+    expect(view.score?.overall).toBe(99);
+  });
+
+  it("paid settled report shows payment proof without changing score", () => {
+    const proof = {
+      schemaVersion: "payment-proof-v1" as const,
+      status: "settled" as const,
+      networkLabel: "X Layer testnet",
+      testnet: true as const,
+      assetSymbol: "USD₮0",
+      amountDisplay: "0.01 USD₮0",
+      recipientSummary: "0x1111…1111",
+      txHashDisplay: "0xabcd…6789",
+      explorerUrl:
+        "https://www.oklink.com/x-layer-testnet/tx/0xabcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+    };
+    const view = composePublicReportView({
+      publicHandle: "abcdefghijklmnopqrstuv",
+      auditStatus: "completed",
+      visibility: "unlisted",
+      createdAt: "2026-07-11T00:00:00.000Z",
+      completedAt: "2026-07-11T00:01:00.000Z",
+      errorCode: null,
+      displayUrl: "https://example.com/api/agent",
+      hostname: "example.com",
+      limitations: [],
+      snapshot: baseSnapshot,
+      ai: null,
+      paymentProof: proof,
+    });
+    expect(view.paymentProof?.explorerUrl).toContain("x-layer-testnet/tx/");
+    expect(view.score?.overall).toBe(99);
+    expect(view.score?.grade).toBe("A");
+    expect(view.findings).toHaveLength(1);
+    const blob = JSON.stringify(view);
+    expect(blob).not.toContain("intentId");
+    expect(blob).not.toContain("authorizationFingerprint");
+    expect(blob).not.toContain(baseSnapshot.auditId);
+  });
 });

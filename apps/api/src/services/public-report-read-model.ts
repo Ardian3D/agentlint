@@ -1,14 +1,22 @@
 /**
  * Read-time composition of immutable deterministic report + optional AI enrichment.
  * Never mutates report_json. Never exposes internal IDs or raw secrets.
+ * Optional payment proof is attached for paid settled audits only (does not affect score).
  */
 
 import {
   AiEnrichmentRepository,
   AuditRepository,
+  PaymentIntentRepository,
   ReportRepository,
   type DatabaseClient,
 } from "@agentlint/database";
+import {
+  buildPublicPaymentProof,
+  loadX402Config,
+  type PublicPaymentProof,
+  type X402RuntimeConfig,
+} from "@agentlint/payments";
 import {
   DomainError,
   DomainErrorCode,
@@ -17,6 +25,7 @@ import {
   type FindingDomain,
   type PublicAiView,
   type PublicFinding,
+  type PublicPaymentProofView,
   type PublicReportView,
   type ReportJsonSnapshot,
 } from "@agentlint/shared";
@@ -24,6 +33,9 @@ import {
 export type PublicReportReadModelDeps = {
   db: DatabaseClient;
   hashSecret: string;
+  /** Optional x402 config for explorer TX base; defaults to loadX402Config(process.env). */
+  x402Config?: X402RuntimeConfig;
+  log?: (msg: string, fields?: Record<string, unknown>) => void;
 };
 
 function toPublicFinding(f: FindingDomain): PublicFinding {
@@ -92,6 +104,8 @@ export function composePublicReportView(params: {
     status: "pending" | "completed" | "failed" | "skipped";
     validatedOutput: PublicAiView["output"] | null;
   } | null;
+  /** Paid settled only — free reports omit this (null/undefined). */
+  paymentProof?: PublicPaymentProofView | PublicPaymentProof | null;
 }): PublicReportView {
   const productStatus = toPublicProductStatus(params.auditStatus);
   const snapshot = params.snapshot;
@@ -141,26 +155,40 @@ export function composePublicReportView(params: {
     createdAt: params.createdAt,
     completedAt: params.completedAt,
     errorCode: params.errorCode,
+    // Always set key for free (null) vs paid (object) so clients can branch reliably.
+    paymentProof: params.paymentProof ?? null,
   };
 
-  return publicReportViewSchema.parse(view);
+  const parsed = publicReportViewSchema.parse(view);
+  // Zod optional may drop null — re-assert free reports expose explicit null when requested.
+  if (params.paymentProof === null || params.paymentProof === undefined) {
+    return { ...parsed, paymentProof: null };
+  }
+  return { ...parsed, paymentProof: parsed.paymentProof ?? params.paymentProof };
 }
 
 export class PublicReportReadService {
   private readonly audits: AuditRepository;
   private readonly reports: ReportRepository;
   private readonly ai: AiEnrichmentRepository;
+  private readonly payments: PaymentIntentRepository;
+  private readonly x402Config: X402RuntimeConfig;
+  private readonly log?: (msg: string, fields?: Record<string, unknown>) => void;
 
   constructor(deps: PublicReportReadModelDeps) {
     this.audits = new AuditRepository(deps.db.db, deps.hashSecret);
     this.reports = new ReportRepository(deps.db.db, deps.hashSecret);
     this.ai = new AiEnrichmentRepository(deps.db.db);
+    this.payments = new PaymentIntentRepository(deps.db.db);
+    this.x402Config = deps.x402Config ?? loadX402Config(process.env);
+    this.log = deps.log;
   }
 
   /**
    * Load public report by opaque handle.
    * Private reports are denied. Unlisted/public require the correct handle.
    * Read-only — never writes report_json.
+   * Payment proof is attached only when a settled intent is linked to this handle.
    */
   async getByPublicHandle(publicHandle: string): Promise<PublicReportView> {
     if (!publicHandle || publicHandle.length < 16 || publicHandle.length > 128) {
@@ -191,6 +219,20 @@ export class PublicReportReadService {
     const visibility = reportRecord?.visibility ?? "unlisted";
     const enrichment = await this.ai.findByAuditId(audit.id);
 
+    // Free previews have no payment intent → paymentProof null.
+    let paymentProof: PublicPaymentProof | null = null;
+    try {
+      const intent = await this.payments.findByPublicHandle(publicHandle);
+      if (intent && intent.status === "settled") {
+        paymentProof = buildPublicPaymentProof(intent, this.x402Config, {
+          log: (code, fields) => this.log?.(code, fields),
+        });
+      }
+    } catch {
+      // Payment lookup must never block report delivery.
+      paymentProof = null;
+    }
+
     return composePublicReportView({
       publicHandle: audit.publicHandle,
       auditStatus: audit.status,
@@ -209,6 +251,7 @@ export class PublicReportReadService {
             validatedOutput: enrichment.validatedOutput,
           }
         : null,
+      paymentProof,
     });
   }
 }

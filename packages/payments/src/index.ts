@@ -12,6 +12,22 @@ export {
 } from "./config/x402-config.js";
 
 export {
+  DEFAULT_X402_EXPLORER_TX_BASE_URL,
+  SETTLEMENT_TX_HASH_RE,
+  parseExplorerTxBaseUrl,
+  buildExplorerTxUrl,
+  isValidSettlementTxHash,
+  shortenTxHash,
+} from "./config/explorer.js";
+
+export {
+  buildPublicPaymentProof,
+  displayAssetSymbol,
+  formatProofAmountDisplay,
+  type PublicPaymentProof,
+} from "./service/payment-proof.js";
+
+export {
   PaymentApplicationService,
   ASP_AUDIT_RESOURCE,
   PAYMENT_OWNER_LEASE_MS,

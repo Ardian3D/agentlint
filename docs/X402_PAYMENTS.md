@@ -79,12 +79,22 @@ After a historical HTTP **202** `PAYMENT_SETTLEMENT_PENDING`, the browser must n
    - Rate limited, `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`
    - Strict `requirementId` validation; safe **404** for unknown/malformed ids
    - DTO: schema version, requirement/payment status, testnet flag, safe error code, settlementPending, auditReady, opaque `publicHandle` + status/report URLs when ready
-   - **Never** exposes: internal intent id, audit UUID, PAYMENT-SIGNATURE, auth payload, credentials, facilitator raw body, ownership tokens, request snapshot, authorization fingerprint
+   - **Settled only:** optional `paymentProof` (network, TESTNET, asset, amount, shortened recipient/tx, server-built explorer URL)
+   - **Never** exposes: internal intent id, audit UUID, PAYMENT-SIGNATURE, auth payload, credentials, facilitator raw body, ownership tokens, request snapshot, authorization fingerprint, raw `settlementTxHash` field name as a free-standing secret channel (full hash appears only inside allowlisted explorer URL when valid)
 2. Client polls with bounded backoff after `settlement_pending`; stops on unmount or terminal status.
 3. Polling **never** pays again, never calls settle, never creates a challenge, never asks the wallet to sign.
-4. When server reports `settled` + `publicHandle`: UI shows payment confirmed; navigates to `/audits/{handle}` (processing) or `/reports/{handle}` (completed).
-5. Refresh restore: `sessionStorage` keeps only opaque `requirementId` + non-secret target display — **never** signatures or payment payloads. Restore runs **after hydration** only (mode first paint comes from `?mode=` URL, not sessionStorage). On restore, re-read server status and navigate immediately when settled + handle is ready.
+4. When server reports `settled` + `publicHandle`: UI shows payment confirmed + **View transaction** (when proof has explorer URL); navigates to `/audits/{handle}` (processing) or `/reports/{handle}` (completed).
+5. Refresh restore: `sessionStorage` keeps only opaque `requirementId` + non-secret target display — **never** signatures or payment payloads. Restore runs **after hydration** only (mode first paint comes from `?mode=` URL, not sessionStorage). On restore, re-read server status (including payment proof) and navigate immediately when settled + handle is ready.
 6. No second payment, no re-sign, no re-settle on restore.
+
+## Settlement transaction proof (explorer)
+
+- Config: `X402_EXPLORER_TX_BASE_URL` (default `https://www.oklink.com/x-layer-testnet/tx`).
+- Validated at startup: HTTPS only, host allowlist `www.oklink.com`, no credentials/query/fragment, **testnet path only** (mainnet rejected).
+- Server builds `explorerUrl = ${base}/${txHash}` only when `settlement_tx_hash` matches `^0x[0-9a-fA-F]{64}$`.
+- Client never supplies explorer base or full hash for link construction.
+- Settled without hash: still **Payment confirmed**; omit explorer link; log safe code `SETTLEMENT_TX_UNAVAILABLE`.
+- Paid reports only: compact **Payment proof** section (does not affect score/grade/findings/AI). Free preview reports omit the section.
 
 ## Wallet stack (browser)
 

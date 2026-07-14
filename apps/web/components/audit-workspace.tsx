@@ -179,6 +179,10 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
   const [idemKey, setIdemKey] = useState<string | null>(null);
   const [payBusy, setPayBusy] = useState(false);
   const [pollRequirementId, setPollRequirementId] = useState<string | null>(null);
+  /** Server-built settled proof (explorer link); never client-authored. */
+  const [paymentProof, setPaymentProof] = useState<
+    import("../lib/api-client").PublicPaymentProofResponse | null
+  >(null);
 
   const lockedRef = useRef(false);
   const pollAttemptRef = useRef(0);
@@ -226,6 +230,9 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
       });
 
       setPayState(mapped.uiState);
+      if (status.paymentProof) {
+        setPaymentProof(status.paymentProof);
+      }
       if (mapped.clearPendingError) {
         setPayError(null);
       }
@@ -638,6 +645,7 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
     setPayState("idle");
     setPayError(null);
     setStatusMessage(null);
+    setPaymentProof(null);
     signingStartedRef.current = false;
   }, [pollRequirementId, stopPaymentStatusPoll]);
 
@@ -778,6 +786,7 @@ export function AuditWorkspace({ initialMode = "free" }: { initialMode?: AuditMo
               primaryEnabled={primaryEnabled}
               onPrimaryAction={() => void onPrimaryPaidAction()}
               onRetry={onRetryPayment}
+              paymentProof={paymentProof}
             />
           )}
         </aside>

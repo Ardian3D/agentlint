@@ -201,6 +201,19 @@ export async function fetchAuditStatus(publicHandle: string): Promise<PublicAudi
   return (json as { data: PublicAuditStatusView }).data;
 }
 
+/** Safe settled payment proof — server-built explorer URL only. */
+export type PublicPaymentProofResponse = {
+  schemaVersion: "payment-proof-v1";
+  status: "settled";
+  networkLabel: string;
+  testnet: true;
+  assetSymbol: string;
+  amountDisplay: string;
+  recipientSummary: string;
+  txHashDisplay: string | null;
+  explorerUrl: string | null;
+};
+
 /** Safe public payment status — no internal IDs, signatures, or raw payment data. */
 export type PublicPaymentStatusResponse = {
   schemaVersion: "payment-status-v1";
@@ -214,6 +227,8 @@ export type PublicPaymentStatusResponse = {
   statusUrl: string | null;
   reportUrl: string | null;
   auditStatus: string | null;
+  /** Settled-only; null when not settled or tx not yet available. */
+  paymentProof?: PublicPaymentProofResponse | null;
 };
 
 /**

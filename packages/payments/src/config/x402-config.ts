@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEFAULT_X402_EXPLORER_TX_BASE_URL, parseExplorerTxBaseUrl } from "./explorer.js";
 
 /** Phase 7 allows only X Layer testnet. Mainnet is refused when paid mode is on. */
 export const XLAYER_TESTNET_CHAIN_ID = 1952;
@@ -59,6 +60,11 @@ export const x402EnvSchema = z.object({
   X402_CHAIN_ID: z.coerce.number().int().default(XLAYER_TESTNET_CHAIN_ID),
   X402_RPC_URL: z.string().default("https://testrpc.xlayer.tech/terigon"),
   X402_EXPLORER_URL: z.string().default("https://www.okx.com/web3/explorer/xlayer-test"),
+  /**
+   * Transaction explorer base (no trailing slash). Server builds full URL as
+   * `${base}/${txHash}`. Must be HTTPS OKLink X Layer testnet path only.
+   */
+  X402_EXPLORER_TX_BASE_URL: z.string().default(DEFAULT_X402_EXPLORER_TX_BASE_URL),
   X402_ASSET_ADDRESS: z.string().default(XLAYER_TESTNET_USDT0_ADDRESS),
   X402_ASSET_SYMBOL: z.string().default(XLAYER_TESTNET_USDT0_SYMBOL),
   X402_ASSET_DECIMALS: z.coerce
@@ -99,6 +105,8 @@ export type X402RuntimeConfig = {
   chainId: number;
   rpcUrl: string;
   explorerUrl: string;
+  /** Validated TX explorer base used to build public proof links (server-only). */
+  explorerTxBaseUrl: string;
   assetAddress: string;
   assetSymbol: string;
   assetDecimals: number;
@@ -191,6 +199,9 @@ export function loadX402Config(source: NodeJS.ProcessEnv = process.env): X402Run
     if (u.username || u.password) throw new Error("X402_EXPLORER_URL must not contain credentials");
   }
 
+  // TX proof explorer base — strict allowlist (testnet only); fail closed on bad config.
+  const explorerTxBaseUrl = parseExplorerTxBaseUrl(env.X402_EXPLORER_TX_BASE_URL);
+
   const payToRaw = (env.X402_PAY_TO || env.X402_PAY_TO_ADDRESS || "").trim();
   const assetAddress = normalizeAddress(env.X402_ASSET_ADDRESS);
 
@@ -230,6 +241,7 @@ export function loadX402Config(source: NodeJS.ProcessEnv = process.env): X402Run
       chainId,
       rpcUrl: env.X402_RPC_URL,
       explorerUrl: env.X402_EXPLORER_URL,
+      explorerTxBaseUrl,
       assetAddress,
       assetSymbol: env.X402_ASSET_SYMBOL,
       assetDecimals: env.X402_ASSET_DECIMALS,
@@ -257,6 +269,7 @@ export function loadX402Config(source: NodeJS.ProcessEnv = process.env): X402Run
     chainId: chainId || XLAYER_TESTNET_CHAIN_ID,
     rpcUrl: env.X402_RPC_URL,
     explorerUrl: env.X402_EXPLORER_URL,
+    explorerTxBaseUrl,
     assetAddress,
     assetSymbol: env.X402_ASSET_SYMBOL,
     assetDecimals: env.X402_ASSET_DECIMALS,

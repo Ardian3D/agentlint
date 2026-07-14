@@ -177,6 +177,26 @@ export class PaymentIntentRepository {
     }
   }
 
+  /**
+   * Lookup by opaque public handle (paid audit reports / restoration).
+   * At most one settled intent should own a handle after attach.
+   */
+  async findByPublicHandle(publicHandle: string): Promise<PaymentIntentRecord | null> {
+    if (!publicHandle || publicHandle.length < 16 || publicHandle.length > 128) {
+      return null;
+    }
+    try {
+      const rows = await this.db
+        .select()
+        .from(paymentIntents)
+        .where(eq(paymentIntents.publicHandle, publicHandle))
+        .limit(1);
+      return rows[0] ? mapRow(rows[0]) : null;
+    } catch (error) {
+      throw mapDatabaseError(error);
+    }
+  }
+
   async findByIdempotencyKeyHash(hash: string): Promise<PaymentIntentRecord | null> {
     try {
       const rows = await this.db

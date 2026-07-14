@@ -84,6 +84,21 @@ describe("loadX402Config", () => {
     expect(cfg.payTo).toBe("0xabcdef0123456789abcdef0123456789abcdef01");
     expect(cfg.priceBaseUnits).toBe("10000");
     expect(cfg.testnet).toBe(true);
+    expect(cfg.explorerTxBaseUrl).toBe("https://www.oklink.com/x-layer-testnet/tx");
+  });
+
+  it("rejects mainnet explorer TX base URL", () => {
+    expect(() =>
+      loadX402Config({
+        ...base,
+        X402_ENABLED: "true",
+        X402_NETWORK: XLAYER_TESTNET_CAIP2,
+        X402_CHAIN_ID: "1952",
+        X402_PAY_TO: "0x1111111111111111111111111111111111111111",
+        X402_PRICE_BASE_UNITS: "10000",
+        X402_EXPLORER_TX_BASE_URL: "https://www.oklink.com/x-layer-mainnet/tx",
+      }),
+    ).toThrow(/mainnet|testnet/i);
   });
 
   it("converts ASP_PRICE_USD to base units when base units unset", () => {

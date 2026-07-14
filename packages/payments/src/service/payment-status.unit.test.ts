@@ -24,11 +24,24 @@ describe("public payment status helpers", () => {
       publicHandle: "opaque_handle",
       statusUrl: "/audits/opaque_handle",
       reportUrl: "/reports/opaque_handle",
+      paymentProof: {
+        schemaVersion: "payment-proof-v1",
+        status: "settled",
+        networkLabel: "X Layer testnet",
+        testnet: true,
+        assetSymbol: "USD₮0",
+        amountDisplay: "0.01 USD₮0",
+        recipientSummary: "0x1111…1111",
+        txHashDisplay: "0xabcd…6789",
+        explorerUrl:
+          "https://www.oklink.com/x-layer-testnet/tx/0xabcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+      },
     };
     const keys = Object.keys(dto).sort();
     expect(keys).toEqual(
       [
         "auditReady",
+        "paymentProof",
         "paymentStatus",
         "publicHandle",
         "reportUrl",
@@ -44,5 +57,7 @@ describe("public payment status helpers", () => {
     expect(keys).not.toContain("auditId");
     expect(keys).not.toContain("settlementTxHash");
     expect(keys).not.toContain("authorizationFingerprint");
+    expect(dto.paymentProof?.explorerUrl).toContain("x-layer-testnet/tx/");
+    expect(JSON.stringify(dto)).not.toMatch(/authorizationFingerprint|intentId|auditId/);
   });
 });

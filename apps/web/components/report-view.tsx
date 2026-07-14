@@ -16,6 +16,7 @@ import { Badge } from "./ui/badge";
 import { ScoreRing } from "./ui/score-ring";
 import { CategoryBar } from "./ui/category-bar";
 import { ErrorState } from "./ui/empty-state";
+import { PaymentProof } from "./payment-proof";
 
 export function ReportView({ report }: { report: PublicReportView }) {
   const [copied, setCopied] = useState(false);
@@ -88,6 +89,8 @@ export function ReportView({ report }: { report: PublicReportView }) {
           <ScoreRing overall={score.overall} grade={score.grade} size="lg" />
         </div>
       </header>
+
+      {report.paymentProof ? <PaymentProof proof={report.paymentProof} variant="report" /> : null}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_14rem] lg:items-start">
         <div className="min-w-0 space-y-6 sm:space-y-7">
