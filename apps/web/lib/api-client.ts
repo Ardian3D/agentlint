@@ -151,6 +151,7 @@ export async function createPaidAudit(
     (CreateAuditResponse & { meta?: { paymentStatus?: string } }) | ApiErrorBody | null;
 
   // Settlement pending returns 202 with error body (no publicHandle).
+  // details.requirementId (opaque) is safe for client status restoration polls.
   if (
     res.status === 202 &&
     json &&
@@ -161,7 +162,7 @@ export async function createPaidAudit(
     throw new ApiClientError(
       202,
       err.code,
-      err.message || "Settlement pending. Do not pay again.",
+      err.message || "Payment is still being confirmed. Do not pay again.",
       err.details ?? null,
     );
   }
@@ -198,6 +199,49 @@ export async function fetchAuditStatus(publicHandle: string): Promise<PublicAudi
     );
   }
   return (json as { data: PublicAuditStatusView }).data;
+}
+
+/** Safe public payment status — no internal IDs, signatures, or raw payment data. */
+export type PublicPaymentStatusResponse = {
+  schemaVersion: "payment-status-v1";
+  requirementStatus: string;
+  paymentStatus: string;
+  testnet: true;
+  safeErrorCode: string | null;
+  settlementPending: boolean;
+  auditReady: boolean;
+  publicHandle: string | null;
+  statusUrl: string | null;
+  reportUrl: string | null;
+  auditStatus: string | null;
+};
+
+/**
+ * Poll server-authoritative payment status after settlement_pending.
+ * Never sends PAYMENT-SIGNATURE. Never triggers settle or a new challenge.
+ */
+export async function fetchPaymentStatus(
+  requirementId: string,
+): Promise<PublicPaymentStatusResponse> {
+  const res = await fetch(
+    `${apiBase()}/asp/v1/payments/${encodeURIComponent(requirementId)}/status`,
+    {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    },
+  );
+  const json = (await parseJson(res)) as
+    { data: PublicPaymentStatusResponse } | ApiErrorBody | null;
+  if (!res.ok) {
+    const err = json && "error" in json ? json.error : null;
+    throw new ApiClientError(
+      res.status,
+      err?.code ?? "REQUEST_FAILED",
+      err?.message ?? "Could not load payment status.",
+    );
+  }
+  return (json as { data: PublicPaymentStatusResponse }).data;
 }
 
 export async function fetchPublicReport(publicHandle: string): Promise<PublicReportView> {

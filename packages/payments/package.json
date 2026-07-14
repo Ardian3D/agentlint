@@ -33,7 +33,8 @@
     "test:integration": "vitest run --passWithNoTests integration.test",
     "test:payments": "vitest run",
     "x402:fixture": "tsx src/cli/x402-fixture.ts",
-    "x402:smoke": "tsx src/cli/x402-smoke.ts"
+    "x402:smoke": "tsx src/cli/x402-smoke.ts",
+    "repair:settled-attachments": "tsx src/cli/repair-settled-attachments.ts"
   },
   "dependencies": {
     "@agentlint/config": "workspace:*",

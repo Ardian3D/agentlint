@@ -1,10 +1,15 @@
 /**
- * Server-side recovery for settled payment intents without audit/public handle.
+ * Server-side recovery for settled payment intents without full audit linkage.
  * Does not re-verify or re-settle. Uses stable idempotency from payment intent.
+ *
+ * Covers:
+ * - settled + null public_handle → create/find audit via stable key, attach both
+ * - settled + public_handle + null audit_id → resolve audit by handle, attach UUID
  */
 
 import { randomBytes } from "node:crypto";
 import {
+  AuditRepository,
   PaymentIntentRepository,
   type DatabaseClient,
   type PaymentIntentRecord,
@@ -65,12 +70,14 @@ export function recoveryIdempotencyKey(intent: PaymentIntentRecord): string {
 
 export class SettledAuditRecoveryService {
   private readonly intents: PaymentIntentRepository;
+  private readonly audits: AuditRepository;
   private readonly leaseMs: number;
   private readonly graceMs: number;
   private readonly batchSize: number;
 
   constructor(private readonly deps: SettledAuditRecoveryDeps) {
     this.intents = new PaymentIntentRepository(deps.db.db);
+    this.audits = new AuditRepository(deps.db.db, deps.hashSecret);
     this.leaseMs = deps.leaseMs ?? RECOVERY_LEASE_MS;
     this.graceMs = deps.graceMs ?? RECOVERY_GRACE_MS;
     this.batchSize = deps.batchSize ?? RECOVERY_BATCH_DEFAULT;
@@ -110,9 +117,26 @@ export class SettledAuditRecoveryService {
     return result;
   }
 
+  /**
+   * Recover one settled intent missing full audit linkage.
+   * Never re-verifies or re-settles. Never creates a second audit when one
+   * already exists for the stable paid idempotency binding.
+   */
   async recoverOne(row: PaymentIntentRecord): Promise<boolean> {
     if (row.status !== "settled") return false;
-    if (row.publicHandle) return false;
+    // Fully linked — nothing to do (also clear stale error if present).
+    if (row.publicHandle && row.auditId) {
+      if (row.safeErrorCode === "PAYMENT_SETTLEMENT_PENDING") {
+        await this.intents.casUpdateStatus({
+          id: row.id,
+          fromStatus: "settled",
+          toStatus: "settled",
+          safeErrorCode: null,
+        });
+        return true;
+      }
+      return false;
+    }
 
     const token = `rcv_${randomBytes(12).toString("base64url")}`;
     const claimed = await this.intents.claimOwnership({
@@ -124,12 +148,29 @@ export class SettledAuditRecoveryService {
     });
     if (!claimed) return false;
 
-    // Re-check after claim
-    if (claimed.publicHandle) {
+    // Re-check after claim — another worker may have finished.
+    if (claimed.publicHandle && claimed.auditId) {
+      if (claimed.safeErrorCode === "PAYMENT_SETTLEMENT_PENDING") {
+        await this.intents.casUpdateStatus({
+          id: claimed.id,
+          fromStatus: "settled",
+          toStatus: "settled",
+          safeErrorCode: null,
+          expectedOwnerToken: token,
+          clearOwner: true,
+        });
+        return true;
+      }
       await this.intents.releaseOwnership({ id: claimed.id, token });
       return false;
     }
 
+    // Path A: public_handle present, audit_id null — resolve audit by handle only.
+    if (claimed.publicHandle && !claimed.auditId) {
+      return this.repairMissingAuditId(claimed, token);
+    }
+
+    // Path B: no public_handle — create/find audit via stable idempotency key.
     const snapshot = parseRequestSnapshot(claimed.requestSnapshot);
     if (!snapshot?.targetUrl) {
       await this.intents.releaseOwnership({ id: claimed.id, token });
@@ -158,21 +199,79 @@ export class SettledAuditRecoveryService {
       throw new Error("recovery_create_audit_failed");
     }
 
+    // Prefer auditId from create path; fall back to handle lookup if omitted.
+    let auditId = created.auditId ?? null;
+    if (!auditId && created.publicHandle) {
+      const byHandle = await this.audits.findByPublicHandle(created.publicHandle);
+      auditId = byHandle?.id ?? null;
+    }
+
     const attached = await this.intents.casUpdateStatus({
       id: claimed.id,
       fromStatus: "settled",
       toStatus: "settled",
       publicHandle: created.publicHandle,
-      auditId: created.auditId ?? claimed.auditId,
+      auditId: auditId ?? claimed.auditId,
+      safeErrorCode: null,
       expectedOwnerToken: token,
       clearOwner: true,
     });
 
     if (!attached) {
-      // Another worker attached, or claim lost — reload
       const reloaded = await this.intents.findById(claimed.id);
       await this.intents.releaseOwnership({ id: claimed.id, token }).catch(() => null);
       return Boolean(reloaded?.publicHandle);
+    }
+
+    return true;
+  }
+
+  /**
+   * Settled + public_handle + null audit_id: resolve audit UUID by handle and attach.
+   * Does not create a new audit. Does not re-settle.
+   */
+  private async repairMissingAuditId(
+    claimed: PaymentIntentRecord,
+    token: string,
+  ): Promise<boolean> {
+    const handle = claimed.publicHandle;
+    if (!handle) {
+      await this.intents.releaseOwnership({ id: claimed.id, token });
+      return false;
+    }
+
+    const audit = await this.audits.findByPublicHandle(handle);
+    if (!audit) {
+      await this.intents.releaseOwnership({ id: claimed.id, token });
+      this.deps.log?.("payment_recovery_handle_audit_missing", {
+        requirementIdPrefix: claimed.requirementId.slice(0, 12),
+        handlePrefix: handle.slice(0, 8),
+      });
+      return false;
+    }
+
+    // Do not replace a different audit if a concurrent worker attached one.
+    if (claimed.auditId && claimed.auditId !== audit.id) {
+      await this.intents.releaseOwnership({ id: claimed.id, token });
+      return false;
+    }
+
+    const attached = await this.intents.casUpdateStatus({
+      id: claimed.id,
+      fromStatus: "settled",
+      toStatus: "settled",
+      auditId: audit.id,
+      publicHandle: handle,
+      safeErrorCode: null,
+      expectedOwnerToken: token,
+      clearOwner: true,
+    });
+
+    if (!attached) {
+      const reloaded = await this.intents.findById(claimed.id);
+      await this.intents.releaseOwnership({ id: claimed.id, token }).catch(() => null);
+      // Same audit attached by peer is success; different audit is not our problem.
+      return Boolean(reloaded?.auditId === audit.id || reloaded?.publicHandle === handle);
     }
 
     return true;

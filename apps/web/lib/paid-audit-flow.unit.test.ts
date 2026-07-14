@@ -9,11 +9,14 @@ describe("paid audit flow helpers", () => {
 
   it("maps settlement pending without asking to pay again", () => {
     const r = mapPaidError(
-      new ApiClientError(202, "PAYMENT_SETTLEMENT_PENDING", "Do not pay again yet."),
+      new ApiClientError(202, "PAYMENT_SETTLEMENT_PENDING", "Do not pay again yet.", {
+        requirementId: "req_restore_1",
+      }),
     );
     expect(r.kind).toBe("settlement_pending");
     if (r.kind === "settlement_pending") {
       expect(r.message.toLowerCase()).toMatch(/do not pay again|pending/);
+      expect(r.requirementId).toBe("req_restore_1");
     }
   });
 

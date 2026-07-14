@@ -175,6 +175,8 @@ export class PaymentReconciliationService {
           fromStatus: "settlement_pending",
           toStatus: "settled",
           settlementTxHash: statusResult.txHash ?? txHash,
+          // Terminal success clears transient PAYMENT_SETTLEMENT_PENDING.
+          safeErrorCode: null,
           expectedOwnerToken: token,
           clearOwner: true,
           incrementReconcileAttempts: true,

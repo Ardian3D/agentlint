@@ -318,6 +318,143 @@ describe("POST /asp/v1/audit payment gate", () => {
     expect(res.status).toBe(202);
     expect(res.body.data?.publicHandle).toBeUndefined();
     expect(res.body.meta?.paymentStatus).toBe("settlement_pending");
+    expect(res.body.error?.details?.requirementId).toBe(requirementId);
+  });
+
+  it("GET payment status returns safe DTO after settle and attaches audit_id", async () => {
+    const transport = mockSuccessTransport();
+    const app = createPaidApp(transport);
+    const idem = `asp-status-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+    const challenge = await request(app)
+      .post("/asp/v1/audit")
+      .set("Idempotency-Key", idem)
+      .send(body);
+    const requirementId = challenge.body.error?.details?.requirementId as string;
+    const payload = buildPayload(requirementId, "e5");
+
+    const paid = await request(app)
+      .post("/asp/v1/audit")
+      .set("Idempotency-Key", idem)
+      .set("PAYMENT-SIGNATURE", encodePaymentSignatureHeader(payload))
+      .send(body);
+    expect(paid.status).toBe(202);
+    const publicHandle = paid.body.data?.publicHandle as string;
+    expect(publicHandle).toBeTruthy();
+
+    const statusRes = await request(app).get(`/asp/v1/payments/${requirementId}/status`);
+    expect(statusRes.status).toBe(200);
+    expect(statusRes.headers["cache-control"]).toMatch(/no-store/i);
+    expect(statusRes.headers["x-robots-tag"]).toMatch(/noindex/i);
+    expect(statusRes.body.data?.schemaVersion).toBe("payment-status-v1");
+    expect(statusRes.body.data?.paymentStatus).toBe("settled");
+    expect(statusRes.body.data?.settlementPending).toBe(false);
+    expect(statusRes.body.data?.auditReady).toBe(true);
+    expect(statusRes.body.data?.publicHandle).toBe(publicHandle);
+    expect(statusRes.body.data?.testnet).toBe(true);
+    // No internal IDs or raw payment data
+    const blob = JSON.stringify(statusRes.body);
+    expect(blob).not.toMatch(/PAYMENT-SIGNATURE|authorizationFingerprint|settlementTxHash/i);
+    expect(statusRes.body.data).not.toHaveProperty("intentId");
+    expect(statusRes.body.data).not.toHaveProperty("auditId");
+    expect(statusRes.body.data).not.toHaveProperty("id");
+
+    // DB: audit_id + public_handle both set; safe_error_code cleared
+    const pool = new pg.Pool({ connectionString: testUrl, max: 1 });
+    try {
+      const row = await pool.query(
+        `SELECT audit_id, public_handle, safe_error_code, status
+         FROM payment_intents WHERE requirement_id = $1`,
+        [requirementId],
+      );
+      expect(row.rows[0]?.status).toBe("settled");
+      expect(row.rows[0]?.public_handle).toBe(publicHandle);
+      expect(row.rows[0]?.audit_id).toBeTruthy();
+      expect(row.rows[0]?.safe_error_code).toBeNull();
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it("GET payment status returns safe 404 for unknown requirement", async () => {
+    const app = createPaidApp(mockSuccessTransport());
+    const res = await request(app).get("/asp/v1/payments/req_doesnotexist999999/status");
+    expect(res.status).toBe(404);
+    expect(res.body.error?.code).toBe("NOT_FOUND");
+    expect(res.body).not.toHaveProperty("data");
+  });
+
+  it("GET payment status rejects malformed requirement id with safe 404", async () => {
+    const app = createPaidApp(mockSuccessTransport());
+    const res = await request(app).get("/asp/v1/payments/not-valid/status");
+    expect(res.status).toBe(404);
+  });
+
+  it("repairs settled row with public_handle and null audit_id (single attach)", async () => {
+    const transport = mockSuccessTransport();
+    const app = createPaidApp(transport);
+    const idem = `asp-repair-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+    const challenge = await request(app)
+      .post("/asp/v1/audit")
+      .set("Idempotency-Key", idem)
+      .send(body);
+    const requirementId = challenge.body.error?.details?.requirementId as string;
+    const payload = buildPayload(requirementId, "f6");
+    const paid = await request(app)
+      .post("/asp/v1/audit")
+      .set("Idempotency-Key", idem)
+      .set("PAYMENT-SIGNATURE", encodePaymentSignatureHeader(payload))
+      .send(body);
+    const publicHandle = paid.body.data?.publicHandle as string;
+
+    const pool = new pg.Pool({ connectionString: testUrl, max: 1 });
+    try {
+      // Simulate historical partial attach: clear audit_id, set stale pending error
+      await pool.query(
+        `UPDATE payment_intents
+         SET audit_id = NULL, safe_error_code = 'PAYMENT_SETTLEMENT_PENDING'
+         WHERE requirement_id = $1`,
+        [requirementId],
+      );
+
+      const paymentService = app.locals.paymentService!;
+      const intent = await pool.query(`SELECT id FROM payment_intents WHERE requirement_id = $1`, [
+        requirementId,
+      ]);
+      const intentId = intent.rows[0]?.id as string;
+
+      // Resolve audit by handle (same as recovery path)
+      const audit = await pool.query(`SELECT id FROM audits WHERE public_handle = $1`, [
+        publicHandle,
+      ]);
+      const auditId = audit.rows[0]?.id as string;
+      expect(auditId).toBeTruthy();
+
+      // Two concurrent repair attaches must not conflict or create a second audit
+      const [a, b] = await Promise.all([
+        paymentService.attachAudit({ intentId, publicHandle, auditId }),
+        paymentService.attachAudit({ intentId, publicHandle, auditId }),
+      ]);
+      expect(a?.auditId ?? b?.auditId).toBe(auditId);
+      expect(a?.publicHandle ?? b?.publicHandle).toBe(publicHandle);
+
+      const after = await pool.query(
+        `SELECT audit_id, public_handle, safe_error_code FROM payment_intents WHERE requirement_id = $1`,
+        [requirementId],
+      );
+      expect(after.rows[0]?.audit_id).toBe(auditId);
+      expect(after.rows[0]?.public_handle).toBe(publicHandle);
+      expect(after.rows[0]?.safe_error_code).toBeNull();
+
+      const auditCount = await pool.query(
+        `SELECT count(*)::int AS c FROM audits WHERE public_handle = $1`,
+        [publicHandle],
+      );
+      expect(auditCount.rows[0]?.c).toBe(1);
+    } finally {
+      await pool.end();
+    }
   });
 
   it("rejects wrong amount binding", async () => {

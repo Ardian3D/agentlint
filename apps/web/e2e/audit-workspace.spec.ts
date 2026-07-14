@@ -146,6 +146,14 @@ test.describe("audit workspace UX", () => {
     await page.mouse.move(0, 0);
     const paid = page.getByTestId("audit-mode-paid");
     await expect(paid).toHaveAttribute("data-active", "true");
+    // Wait until active paid segment has solid dark fill (not mid-hover/transition).
+    await expect
+      .poll(async () => {
+        const s = await paid.evaluate((el) => getComputedStyle(el).backgroundColor);
+        const c = parseRgb(s);
+        return c.a > 0.9 && luma(c) < 80;
+      })
+      .toBe(true);
     const paidStyles = await paid.evaluate((el) => {
       const cs = getComputedStyle(el);
       return { bg: cs.backgroundColor, color: cs.color };

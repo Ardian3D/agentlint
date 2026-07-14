@@ -48,7 +48,7 @@ export type PaidFlowState =
 export type PaidFlowResult =
   | { kind: "challenge"; challenge: PaymentChallengeDetails; paymentRequiredHeader?: string }
   | { kind: "accepted"; response: CreateAuditResponse }
-  | { kind: "settlement_pending"; message: string }
+  | { kind: "settlement_pending"; message: string; requirementId?: string }
   | { kind: "error"; state: PaidFlowState; message: string; code?: string };
 
 function challengeFromError(err: ApiClientError): PaymentChallengeDetails | null {
@@ -84,9 +84,13 @@ export function mapPaidError(err: unknown): PaidFlowResult {
       if (challenge) return { kind: "challenge", challenge };
     }
     if (err.code === "PAYMENT_SETTLEMENT_PENDING" || err.status === 202) {
+      const details = err.details as { requirementId?: string } | null;
+      const requirementId =
+        details && typeof details.requirementId === "string" ? details.requirementId : undefined;
       return {
         kind: "settlement_pending",
-        message: err.message || "Settlement pending. Do not pay again.",
+        message: err.message || "Payment is still being confirmed. Do not pay again.",
+        requirementId,
       };
     }
     if (err.code === "PAYMENT_EXPIRED") {

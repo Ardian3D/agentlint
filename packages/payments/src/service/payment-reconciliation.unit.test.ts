@@ -74,7 +74,7 @@ function baseRow(over: Partial<PaymentIntentRecord> = {}): PaymentIntentRecord {
     requestSnapshot: null,
     auditId: null,
     publicHandle: null,
-    safeErrorCode: null,
+    safeErrorCode: "PAYMENT_SETTLEMENT_PENDING",
     priceVersion: "v1",
     expiresAt: now,
     verifiedAt: now,
@@ -110,6 +110,8 @@ describe("PaymentReconciliationService outcomes", () => {
     const outcome = await svc.reconcileOne(row);
     expect(outcome).toBe("settled");
     expect(fake.row.status).toBe("settled");
+    // Terminal success must clear stale transient pending error.
+    expect(fake.row.safeErrorCode).toBeNull();
   });
 
   it("pending + confirmed failure → failed", async () => {

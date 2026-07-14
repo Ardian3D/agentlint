@@ -17,8 +17,10 @@ export {
   PAYMENT_OWNER_LEASE_MS,
   buildRequestSnapshot,
   parseRequestSnapshot,
+  isValidRequirementId,
   type PaymentApplicationDeps,
   type PaidUnlockResult,
+  type PublicPaymentStatusView,
 } from "./service/payment-application-service.js";
 
 export {

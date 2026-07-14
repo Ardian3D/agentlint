@@ -7,6 +7,9 @@ export type ReadyDeps = {
   env: ApiEnv;
   db: DatabaseClient;
   redis: RedisClient;
+  /** When paid mode is enabled, readiness reports whether payment workers started. */
+  x402Enabled?: boolean;
+  paymentWorkersInitialized?: boolean;
 };
 
 export function createReadyRouter(deps: ReadyDeps): Router {
@@ -15,6 +18,9 @@ export function createReadyRouter(deps: ReadyDeps): Router {
   router.get("/ready", async (_req, res) => {
     const configStatus = getRequiredConfigStatus(deps.env);
     const [postgres, redis] = await Promise.all([deps.db.ping(), deps.redis.ping()]);
+
+    const x402Enabled = Boolean(deps.x402Enabled);
+    const paymentWorkersInitialized = Boolean(deps.paymentWorkersInitialized);
 
     const checks = {
       config: {
@@ -29,8 +35,23 @@ export function createReadyRouter(deps: ReadyDeps): Router {
         ok: redis.ok,
         detail: redis.ok ? "reachable" : redis.error,
       },
+      // Informational only: a stopped API does not imply payment failure.
+      // When X402 is enabled, report whether reconciliation/recovery workers started.
+      payments: {
+        ok: true,
+        x402Enabled,
+        paymentWorkersInitialized,
+        detail: x402Enabled
+          ? paymentWorkersInitialized
+            ? "payment workers initialized"
+            : "paid mode enabled; payment workers not started in this process"
+          : "paid mode disabled",
+      },
     };
 
+    // Core readiness remains config + postgres + redis.
+    // Payment worker init is reported for ops; it does not gate HTTP readiness alone
+    // (tests may inject startWorker=false with X402 on; production server starts workers).
     const ready = checks.config.ok && checks.postgres.ok && checks.redis.ok;
 
     res.status(ready ? 200 : 503).json({

@@ -1,6 +1,7 @@
 /**
  * PRD §23.5 Paid A2MCP Audit Endpoint — POST /asp/v1/audit
  * Payment-gated; does not accept fixtures or client price overrides.
+ * GET /asp/v1/payments/:requirementId/status — safe status restoration (no secrets).
  */
 
 import { Router, type Request, type Response, type NextFunction } from "express";
@@ -8,20 +9,109 @@ import {
   PaymentApplicationService,
   PaymentError,
   PAYMENT_RESPONSE_HEADER,
+  isValidRequirementId,
   paidAuditIdempotencyKey,
   type PaymentRequiredBody,
 } from "@agentlint/payments";
 import type { PublicAuditApplicationService } from "../services/public-audit-application.js";
 import type { RequestWithId } from "../middleware/request-id.js";
 import { HttpError } from "../middleware/error-handler.js";
+import {
+  DEFAULT_RATE_LIMITS,
+  RateLimiter,
+  resolveClientIp,
+  type RateLimitConstants,
+} from "../services/rate-limit.js";
 
 const MAX_PAYMENT_HEADER = 16_384;
 
 export function createAspRouter(deps: {
   paymentService: PaymentApplicationService;
   auditService: PublicAuditApplicationService;
+  /** Optional read rate limiter for payment status polls. */
+  rateLimiter?: RateLimiter;
+  rateLimits?: RateLimitConstants;
+  trustProxy?: boolean;
 }): Router {
   const router = Router();
+  const rateLimits = deps.rateLimits ?? DEFAULT_RATE_LIMITS;
+
+  /**
+   * Safe payment status for client restoration after historical settlement_pending.
+   * Never exposes internal intent/audit UUIDs, signatures, or facilitator payloads.
+   */
+  router.get(
+    "/payments/:requirementId/status",
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const requestId = (req as RequestWithId).requestId ?? "unknown";
+        res.setHeader("Cache-Control", "no-store");
+        res.setHeader("X-Robots-Tag", "noindex, nofollow");
+
+        const requirementId =
+          typeof req.params.requirementId === "string" ? req.params.requirementId : "";
+
+        if (!isValidRequirementId(requirementId)) {
+          throw new HttpError(404, "NOT_FOUND", "Payment requirement not found.");
+        }
+
+        if (deps.rateLimiter) {
+          const clientIp = resolveClientIp(req, { trustProxy: deps.trustProxy ?? false });
+          const limit = await deps.rateLimiter.check(
+            rateLimits.paymentStatusPoll ?? rateLimits.statusPoll,
+            clientIp,
+          );
+          if (!limit.allowed && !limit.unavailable) {
+            const err = new HttpError(
+              429,
+              "RATE_LIMITED",
+              "Too many payment status requests. Please try again shortly.",
+            );
+            (err as HttpError & { retryAfterSeconds?: number }).retryAfterSeconds =
+              limit.retryAfterSeconds;
+            res.setHeader("Retry-After", String(limit.retryAfterSeconds));
+            throw err;
+          }
+        }
+
+        if (!deps.paymentService.isEnabled()) {
+          // Fail closed for paid status when paid mode is off — do not leak existence.
+          throw new HttpError(404, "NOT_FOUND", "Payment requirement not found.");
+        }
+
+        const status = await deps.paymentService.getPublicPaymentStatus(requirementId);
+        if (!status) {
+          throw new HttpError(404, "NOT_FOUND", "Payment requirement not found.");
+        }
+
+        // Optionally enrich with audit product status when handle is ready (safe public fields only).
+        let auditStatus: string | null = null;
+        if (status.publicHandle) {
+          try {
+            const view = await deps.auditService.getStatus(status.publicHandle, {
+              ip: req.ip,
+              socket: { remoteAddress: req.socket?.remoteAddress },
+              headers: req.headers as Record<string, string | string[] | undefined>,
+            });
+            auditStatus = view.status;
+          } catch {
+            // Audit may not be readable yet; payment status alone is enough to restore.
+            auditStatus = null;
+          }
+        }
+
+        res.status(200).json({
+          data: {
+            ...status,
+            auditStatus,
+          },
+          meta: { requestId, testnet: true },
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
   router.post("/audit", async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -125,10 +215,19 @@ export function createAspRouter(deps: {
             }
           }
           if (error.code === "PAYMENT_SETTLEMENT_PENDING") {
+            const requirementId =
+              error.details &&
+              typeof error.details === "object" &&
+              "requirementId" in error.details &&
+              typeof (error.details as { requirementId?: unknown }).requirementId === "string"
+                ? (error.details as { requirementId: string }).requirementId
+                : undefined;
+            res.setHeader("Cache-Control", "no-store");
             res.status(202).json({
               error: {
                 code: error.code,
                 message: error.message,
+                details: requirementId ? { requirementId } : undefined,
               },
               meta: { requestId, paymentStatus: "settlement_pending" },
             });
@@ -154,10 +253,11 @@ export function createAspRouter(deps: {
         },
       });
 
-      // Link settled payment to opaque public handle only (no internal UUID on public wire).
+      // Link settled payment to opaque public handle + internal audit UUID (server-side only).
       await deps.paymentService.attachAudit({
         intentId: unlock.intent.id,
         publicHandle: result.body.data.publicHandle,
+        auditId: result.auditId,
       });
 
       if (unlock.paymentResponseHeader) {

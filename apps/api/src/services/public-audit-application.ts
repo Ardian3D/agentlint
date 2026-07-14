@@ -113,6 +113,8 @@ export class PublicAuditApplicationService {
   async createAudit(ctx: CreateAuditRequestContext): Promise<{
     statusCode: number;
     body: CreateAuditAcceptedResponse;
+    /** Internal audit UUID — never place on public response wire. */
+    auditId: string;
     rateLimit?: RateLimitResult;
   }> {
     // Reject forbidden injection keys before schema parse
@@ -255,6 +257,7 @@ export class PublicAuditApplicationService {
           },
           meta: { requestId: ctx.requestId },
         },
+        auditId: prepared.auditId,
         rateLimit: ipLimit,
       };
     }
@@ -325,6 +328,7 @@ export class PublicAuditApplicationService {
         },
         meta: { requestId: ctx.requestId },
       },
+      auditId: prepared.auditId,
       rateLimit: ipLimit,
     };
   }

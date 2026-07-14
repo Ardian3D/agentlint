@@ -29,6 +29,18 @@ Before signing a real payment, confirm:
 6. Click **Connect wallet & pay** does **not** show `Do not know how to serialize a BigInt` or `Unknown encoding: base64url`.
 7. Stop before approving a real payment unless intentionally completing the live E2E.
 
+### Settled-state restoration (existing settled payment only — do not pay again)
+
+Using an **already settled** test payment / requirement id:
+
+1. Start API + web (`X402_ENABLED=true` so payment workers start with the API).
+2. Open `/audit` paid mode; ensure safe restore metadata has the opaque `requirementId` (sessionStorage key `agentlint.payment.restore.v1`) **or** trigger a historical 202 path in a prior session.
+3. Confirm UI polls `GET /asp/v1/payments/:requirementId/status` and shows **settled** from the server.
+4. Confirm it does **not** request a wallet signature, does **not** create a new challenge, does **not** call settle.
+5. Confirm redirect to existing `/audits/{publicHandle}` (processing) or `/reports/{publicHandle}` (completed).
+6. Confirm DB intent has **both** `audit_id` and `public_handle`; `safe_error_code` is **null**.
+7. Optional local repair: `pnpm --filter @agentlint/payments repair:settled-attachments` (counts/prefixes only).
+
 ## Prerequisites (automated already green)
 
 - `pnpm x402:fixture` (**43/43** offline cases)

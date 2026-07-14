@@ -415,7 +415,9 @@ export class PaymentIntentRepository {
   }
 
   /**
-   * Settled intents without public handle (crash before audit attach).
+   * Settled intents missing audit linkage:
+   * - no public_handle (crash before attach), or
+   * - public_handle set but audit_id still null (partial attach / historical bug).
    * Grace period avoids racing the normal request path.
    */
   async listSettledWithoutAudit(params: {
@@ -430,7 +432,7 @@ export class PaymentIntentRepository {
         .where(
           and(
             eq(paymentIntents.status, "settled"),
-            isNull(paymentIntents.publicHandle),
+            or(isNull(paymentIntents.publicHandle), isNull(paymentIntents.auditId)),
             lte(paymentIntents.updatedAt, cutoff),
             or(
               isNull(paymentIntents.ownerToken),
@@ -440,6 +442,35 @@ export class PaymentIntentRepository {
           ),
         )
         .limit(Math.min(Math.max(params.limit, 1), 100));
+      return rows.map(mapRow);
+    } catch (error) {
+      throw mapDatabaseError(error);
+    }
+  }
+
+  /**
+   * Bounded repair scan: settled rows with stale transient pending error and/or
+   * missing audit_id while public_handle is present. Does not alter non-settled rows.
+   */
+  async listSettledNeedingRepair(params: { limit: number }): Promise<PaymentIntentRecord[]> {
+    try {
+      const rows = await this.db
+        .select()
+        .from(paymentIntents)
+        .where(
+          and(
+            eq(paymentIntents.status, "settled"),
+            or(
+              eq(paymentIntents.safeErrorCode, "PAYMENT_SETTLEMENT_PENDING"),
+              and(
+                // public_handle present, audit_id null
+                sql`${paymentIntents.publicHandle} is not null`,
+                isNull(paymentIntents.auditId),
+              ),
+            ),
+          ),
+        )
+        .limit(Math.min(Math.max(params.limit, 1), 500));
       return rows.map(mapRow);
     } catch (error) {
       throw mapDatabaseError(error);

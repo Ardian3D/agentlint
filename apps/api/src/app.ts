@@ -66,6 +66,9 @@ export type AppWithServices = Express & {
     auditService?: PublicAuditApplicationService;
     paymentWorker?: PaymentWorker;
     paymentService?: PaymentApplicationService;
+    /** True when X402 paid mode is on and payment worker was started with this process. */
+    paymentWorkersInitialized?: boolean;
+    x402Enabled?: boolean;
   };
 };
 
@@ -195,6 +198,7 @@ export function createApp(options: CreateAppOptions): AppWithServices {
       });
       return {
         publicHandle: result.body.data.publicHandle,
+        auditId: result.auditId,
         statusCode: result.statusCode,
       };
     },
@@ -206,8 +210,11 @@ export function createApp(options: CreateAppOptions): AppWithServices {
     log: (msg, fields) => logger.info(fields ?? {}, msg),
   });
 
+  // Payment worker starts with API when paid mode is enabled (X402_ENABLED=true).
+  // Already-settled rows are never settled again; worker only reconciles pending + recovers attach.
   const startPaymentWorker = options.startPaymentWorker ?? startWorker;
-  if (startPaymentWorker && x402Config.enabled) {
+  const paymentWorkersInitialized = Boolean(startPaymentWorker && x402Config.enabled);
+  if (paymentWorkersInitialized) {
     paymentWorker.start();
   }
 
@@ -215,16 +222,35 @@ export function createApp(options: CreateAppOptions): AppWithServices {
   app.locals.auditService = auditService;
   app.locals.paymentWorker = paymentWorker;
   app.locals.paymentService = paymentService;
+  app.locals.paymentWorkersInitialized = paymentWorkersInitialized;
+  app.locals.x402Enabled = x402Config.enabled;
 
   app.use(createHealthRouter(version));
-  app.use(createReadyRouter({ env, db, redis }));
+  app.use(
+    createReadyRouter({
+      env,
+      db,
+      redis,
+      x402Enabled: x402Config.enabled,
+      paymentWorkersInitialized,
+    }),
+  );
 
   // PRD §23.4 / §23.6 public API (versioned under /api/v1) — free/preview create path.
   app.use("/api/v1/audits", createAuditsRouter(auditService));
   app.use("/api/v1/reports", createReportsRouter(auditService));
 
-  // PRD §23.5 paid A2MCP endpoint
-  app.use("/asp/v1", createAspRouter({ paymentService, auditService }));
+  // PRD §23.5 paid A2MCP endpoint + payment status restoration
+  app.use(
+    "/asp/v1",
+    createAspRouter({
+      paymentService,
+      auditService,
+      rateLimiter,
+      rateLimits,
+      trustProxy,
+    }),
+  );
 
   // Map domain errors that escape services
   app.use(

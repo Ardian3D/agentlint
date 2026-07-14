@@ -65,9 +65,35 @@ When settle returns pending/unknown (`settlement_pending`):
 
 If process crashes after `settled` before audit attach:
 
-- Recovery sweep selects settled intents with null `public_handle` after a grace period.
-- Atomic claim → create audit with stable `x402-audit:<requirementId>` → enqueue once → attach handle.
+- Recovery sweep selects settled intents with null `public_handle` **or** null `audit_id` after a grace period.
+- Atomic claim → create audit with stable `x402-audit:<requirementId>` → enqueue once → attach **both** `public_handle` and `audit_id`.
+- If `public_handle` is already present but `audit_id` is null: resolve audit by handle and attach UUID only (no second audit, no re-settle).
 - Does **not** re-verify or re-settle; does not reverse `settled`.
+- Terminal `settled` clears stale `safe_error_code = PAYMENT_SETTLEMENT_PENDING`.
+
+## Settled-state restoration (client)
+
+After a historical HTTP **202** `PAYMENT_SETTLEMENT_PENDING`, the browser must not stay stuck forever:
+
+1. Server exposes safe status: **`GET /asp/v1/payments/:requirementId/status`**
+   - Rate limited, `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`
+   - Strict `requirementId` validation; safe **404** for unknown/malformed ids
+   - DTO: schema version, requirement/payment status, testnet flag, safe error code, settlementPending, auditReady, opaque `publicHandle` + status/report URLs when ready
+   - **Never** exposes: internal intent id, audit UUID, PAYMENT-SIGNATURE, auth payload, credentials, facilitator raw body, ownership tokens, request snapshot, authorization fingerprint
+2. Client polls with bounded backoff after `settlement_pending`; stops on unmount or terminal status.
+3. Polling **never** pays again, never calls settle, never creates a challenge, never asks the wallet to sign.
+4. When server reports `settled` + `publicHandle`: UI shows payment confirmed; navigates to `/audits/{handle}` (processing) or `/reports/{handle}` (completed).
+5. Refresh restore: `sessionStorage` keeps only opaque `requirementId` + non-secret UI mode/target display — **never** signatures or payment payloads. On load, re-read server status.
+
+## Local data repair
+
+Bounded repair (counts + prefixes only):
+
+```bash
+pnpm --filter @agentlint/payments repair:settled-attachments
+```
+
+Repairs settled rows with `public_handle` + null `audit_id`, and clears stale `PAYMENT_SETTLEMENT_PENDING` on settled rows. Does not alter unsettled/failed/manual_review rows or invent settlement success from audit rows alone.
 
 ## Concurrency / fencing
 

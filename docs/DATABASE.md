@@ -21,24 +21,32 @@ Paid ASP audits (`POST /asp/v1/audit`) create a **`payment_intents`** row **befo
 Settlement unlocks audit creation; only then may `public_handle` (and optionally `audit_id`) be attached.
 `payment_events` remains the post-audit ledger when a real audit UUID is known.
 
-| Column                                     | Notes                                                              |
-| ------------------------------------------ | ------------------------------------------------------------------ |
-| `requirement_id`                           | Server-generated opaque id (**unique**)                            |
-| `amount_base_units`                        | Integer digit string CHECK `^[0-9]+$` (never float / JS number)    |
-| `authorization_fingerprint`                | **Unique** when set (replay guard)                                 |
-| `settlement_tx_hash`                       | **Unique** when set                                                |
-| `idempotency_key_hash`                     | **Unique** when set (one intent per paid-operation key)            |
-| `request_fingerprint`                      | Compared on all paid retries                                       |
-| `request_snapshot`                         | Safe targetUrl/name/description for recovery (no secrets)          |
-| `owner_token` / `owner_phase` / expires    | Fencing claim for multi-worker verify/settle/reconcile/recovery    |
-| `reconcile_attempts` / `last_reconcile_at` | Settlement reconciliation worker                                   |
-| `status`                                   | CHECK allow-list incl. `manual_review`; only **`settled`** unlocks |
-| `audit_id`                                 | FK → `audits` ON DELETE restrict                                   |
-| Raw signed payloads / facilitator secrets  | **Never stored**                                                   |
+| Column                                     | Notes                                                                    |
+| ------------------------------------------ | ------------------------------------------------------------------------ |
+| `requirement_id`                           | Server-generated opaque id (**unique**)                                  |
+| `amount_base_units`                        | Integer digit string CHECK `^[0-9]+$` (never float / JS number)          |
+| `authorization_fingerprint`                | **Unique** when set (replay guard)                                       |
+| `settlement_tx_hash`                       | **Unique** when set                                                      |
+| `idempotency_key_hash`                     | **Unique** when set (one intent per paid-operation key)                  |
+| `request_fingerprint`                      | Compared on all paid retries                                             |
+| `request_snapshot`                         | Safe targetUrl/name/description for recovery (no secrets)                |
+| `owner_token` / `owner_phase` / expires    | Fencing claim for multi-worker verify/settle/reconcile/recovery          |
+| `reconcile_attempts` / `last_reconcile_at` | Settlement reconciliation worker                                         |
+| `status`                                   | CHECK allow-list incl. `manual_review`; only **`settled`** unlocks       |
+| `audit_id`                                 | FK → `audits` ON DELETE restrict; set **with** `public_handle` on attach |
+| `public_handle`                            | Opaque audit handle attached after settled unlock                        |
+| `safe_error_code`                          | Safe code only; **cleared** on terminal `settled` success                |
+| Raw signed payloads / facilitator secrets  | **Never stored**                                                         |
 
 **DB-enforced:** unique requirement / auth fp / settlement tx / idempotency hash; amount digits; status allow-list; audit FK.
 
-**App-level (not full DB CHECK):** transition graph in `state-machine.ts`; public_handle ↔ audit consistency after attach; request fingerprint equality on retries (status set may evolve without destructive migration).
+**App-level (not full DB CHECK):** transition graph in `state-machine.ts`; `public_handle` ↔ `audit_id` same-audit consistency after attach (CAS/idempotent; different audit must not replace); request fingerprint equality on retries (status set may evolve without destructive migration).
+
+**Attachment consistency (Phase 7 restoration closure):**
+
+- Live ASP path passes internal `auditId` + `publicHandle` into `attachAudit` together (UUID never on public wire).
+- Recovery repairs: `settled` + handle + null `audit_id` by resolving audit by handle.
+- Bounded local repair CLI: `pnpm --filter @agentlint/payments repair:settled-attachments` (counts/prefixes only; no destructive migration).
 
 Latest migrations: `0004_payment_intents`, `0005_payment_security_closure`.
 

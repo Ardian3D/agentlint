@@ -68,6 +68,56 @@ export type PaidUnlockResult = {
   alreadySettled: boolean;
 };
 
+/** Safe public payment status DTO — no internal IDs, signatures, or raw facilitator data. */
+export type PublicPaymentStatusView = {
+  schemaVersion: "payment-status-v1";
+  requirementStatus: string;
+  paymentStatus: string;
+  testnet: true;
+  safeErrorCode: string | null;
+  settlementPending: boolean;
+  auditReady: boolean;
+  publicHandle: string | null;
+  statusUrl: string | null;
+  reportUrl: string | null;
+};
+
+/** Opaque requirement id shape: req_ + base64url-ish. */
+export function isValidRequirementId(requirementId: string): boolean {
+  return (
+    typeof requirementId === "string" &&
+    requirementId.length >= 8 &&
+    requirementId.length <= 128 &&
+    /^req_[A-Za-z0-9_-]+$/.test(requirementId)
+  );
+}
+
+function mapSafePaymentStatus(status: string): string {
+  switch (status) {
+    case "required":
+      return "required";
+    case "verification_pending":
+    case "verified":
+      return "verifying";
+    case "settlement_pending":
+      return "settlement_pending";
+    case "settled":
+      return "settled";
+    case "failed":
+      return "failed";
+    case "expired":
+      return "expired";
+    case "manual_review":
+      return "manual_review";
+    default:
+      return "unknown";
+  }
+}
+
+function mapSafeRequirementStatus(status: string): string {
+  return mapSafePaymentStatus(status);
+}
+
 function newRequirementId(): string {
   return `req_${randomBytes(16).toString("base64url")}`;
 }
@@ -677,6 +727,8 @@ export class PaymentApplicationService {
       toStatus: "settled",
       authorizationFingerprint: authFp,
       settlementTxHash: settleResult.txHash ?? `mock:${sha256Hex(authFp).slice(0, 32)}`,
+      // Terminal success clears transient settlement-pending error.
+      safeErrorCode: null,
       expectedOwnerToken: settleToken,
       clearOwner: true,
     });
@@ -713,6 +765,8 @@ export class PaymentApplicationService {
 
   /**
    * Link settled payment to created audit. Idempotent attach.
+   * Sets audit_id + public_handle together when possible.
+   * Same audit may re-attach; a different audit must not replace an existing attachment.
    */
   async attachAudit(params: {
     intentId: string;
@@ -724,25 +778,56 @@ export class PaymentApplicationService {
     if (current.status !== "settled") {
       return current;
     }
-    if (current.publicHandle && current.publicHandle === params.publicHandle) {
+
+    // Reject conflicting attachment (different handle or different audit UUID).
+    if (current.publicHandle && current.publicHandle !== params.publicHandle) {
+      this.deps.log?.("payment_attach_conflict_handle", {
+        requirementIdPrefix: current.requirementId.slice(0, 12),
+      });
+      return current;
+    }
+    if (current.auditId && params.auditId && current.auditId !== params.auditId) {
+      this.deps.log?.("payment_attach_conflict_audit", {
+        requirementIdPrefix: current.requirementId.slice(0, 12),
+      });
       return current;
     }
 
+    const nextAuditId = params.auditId ?? current.auditId;
+    const nextHandle = params.publicHandle;
+    const alreadyLinked =
+      current.publicHandle === nextHandle &&
+      (nextAuditId == null || current.auditId === nextAuditId) &&
+      // Still repair if auditId was missing and we now have it.
+      Boolean(current.auditId || !nextAuditId) &&
+      current.safeErrorCode !== "PAYMENT_SETTLEMENT_PENDING";
+
+    if (alreadyLinked && current.publicHandle === nextHandle && current.auditId) {
+      return current;
+    }
+
+    // CAS attach: same settled→settled, fill missing fields, clear stale pending error.
     const updated = await this.intents.casUpdateStatus({
       id: params.intentId,
       fromStatus: "settled",
       toStatus: "settled",
-      auditId: params.auditId ?? current.auditId,
-      publicHandle: params.publicHandle,
+      auditId: nextAuditId ?? undefined,
+      publicHandle: nextHandle,
+      safeErrorCode: null,
     });
 
     const row = updated ?? (await this.intents.findById(params.intentId));
     if (!row) return null;
 
-    if (params.auditId) {
+    // If CAS lost a race but another worker attached the same handle, accept.
+    if (row.publicHandle && row.publicHandle !== nextHandle) {
+      return row;
+    }
+
+    if (nextAuditId) {
       try {
         await this.paymentEvents.create({
-          auditId: params.auditId,
+          auditId: nextAuditId,
           provider: "x402-okx",
           network: row.network,
           asset: row.assetSymbol,
@@ -757,6 +842,43 @@ export class PaymentApplicationService {
     }
 
     return row;
+  }
+
+  /**
+   * Public, non-sensitive payment status for client restoration after settlement_pending.
+   * Never exposes internal intent UUID, audit UUID, signatures, or raw facilitator data.
+   */
+  async getPublicPaymentStatus(requirementId: string): Promise<PublicPaymentStatusView | null> {
+    if (!isValidRequirementId(requirementId)) {
+      return null;
+    }
+    const intent = await this.intents.findByRequirementId(requirementId);
+    if (!intent) return null;
+
+    const settlementPending = intent.status === "settlement_pending";
+    const settled = intent.status === "settled";
+    const auditReady = settled && Boolean(intent.publicHandle);
+
+    // Stale transient error must not surface on terminal settled success.
+    const safeErrorCode =
+      settled && intent.safeErrorCode === "PAYMENT_SETTLEMENT_PENDING"
+        ? null
+        : intent.safeErrorCode;
+
+    const publicHandle = auditReady ? intent.publicHandle : null;
+
+    return {
+      schemaVersion: "payment-status-v1",
+      requirementStatus: mapSafeRequirementStatus(intent.status),
+      paymentStatus: mapSafePaymentStatus(intent.status),
+      testnet: true,
+      safeErrorCode,
+      settlementPending,
+      auditReady,
+      publicHandle,
+      statusUrl: publicHandle ? `/audits/${publicHandle}` : null,
+      reportUrl: publicHandle ? `/reports/${publicHandle}` : null,
+    };
   }
 
   private toRequirements(intent: PaymentIntentRecord): PaymentRequirementAccept {

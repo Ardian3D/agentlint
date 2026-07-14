@@ -16,10 +16,12 @@ export function AuditModeSelector(props: {
 
   const segmentClass = (active: boolean) =>
     [
-      "min-h-[3.25rem] rounded-[var(--al-radius-lg)] px-4 py-3 text-left transition-colors",
+      "min-h-[3.25rem] rounded-[var(--al-radius-lg)] px-4 py-3 text-left",
+      // No transition on background — e2e and users need solid active fill immediately.
       "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--al-color-lime-dark)]",
       active
-        ? "bg-[var(--al-color-charcoal)] text-white shadow-[var(--al-shadow-sm)]"
+        ? // Explicit opaque charcoal (not translucent) so active is unambiguous.
+          "bg-[var(--al-color-charcoal)] text-white shadow-[var(--al-shadow-sm)] !bg-[var(--al-color-charcoal)]"
         : "bg-transparent text-[var(--al-color-charcoal)] hover:bg-[var(--al-color-surface-muted)]",
       disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer",
     ].join(" ");

@@ -598,3 +598,79 @@ No live payment submitted automatically.
 ### 40.9 Phase status
 
 Still **READY_FOR_MANUAL_TESTNET_REVIEW** — Phase 7 **NOT ACCEPTED**. Do not start Phase 8.
+
+## 41. Phase 7 Settled-State Restoration and Attachment Consistency Closure
+
+### 41.1 Context (diagnostic source of truth)
+
+Read-only diagnosis established:
+
+- No active `settlement_pending` intent.
+- Latest paid intent already **settled**; settlement tx hash present; matching audit **completed**.
+- `public_handle` populated; `payment_intents.audit_id` still **null** (partial attach).
+- `safe_error_code` still `PAYMENT_SETTLEMENT_PENDING` despite settled status.
+- Browser remained on historical 202 pending copy after backend had reconciled.
+
+**Root cause (client):** UI treated HTTP 202 `PAYMENT_SETTLEMENT_PENDING` as a terminal local state and never re-read server payment status, so it permanently showed “Payment is still being confirmed. Do not pay again.”
+
+**Root cause (attachment):** `attachAudit` early-returned when `public_handle` matched without backfilling `audit_id`; ASP path also attached handle only (no internal audit UUID). Recovery listed only settled rows with null `public_handle`, skipping handle-present / null-`audit_id` rows.
+
+**Root cause (safe_error_code):** settle / reconcile CAS to `settled` did not always clear transient `PAYMENT_SETTLEMENT_PENDING`.
+
+### 41.2 Fixes
+
+| Area        | Change                                                                                                |
+| ----------- | ----------------------------------------------------------------------------------------------------- |
+| Status API  | `GET /asp/v1/payments/:requirementId/status` — safe DTO, rate limit, no-store/noindex, safe 404       |
+| Client      | After pending: bounded poll; session restore of opaque requirementId only; navigate on settled+handle |
+| Attach      | `audit_id` + `public_handle` together; CAS/idempotent; conflict rejects different audit/handle        |
+| Recovery    | Repairs null `audit_id` when handle present (resolve by handle); returns `auditId` from create path   |
+| Stale error | `settled` clears `PAYMENT_SETTLEMENT_PENDING`; public status DTO suppresses stale pending code        |
+| Worker      | Starts with API when `X402_ENABLED=true`; graceful stop; `/ready` reports payment worker init         |
+| Repair CLI  | `pnpm --filter @agentlint/payments repair:settled-attachments` (counts/prefixes only)                 |
+| UI copy     | Pending = warning (not red failure); settled stages use “Payment confirmed…” copy                     |
+
+### 41.3 Safety
+
+- No second live payment performed.
+- No re-settle of already-settled rows.
+- No duplicate audit for stable `x402-audit:<requirementId>` binding.
+- No raw signature stored in restore metadata.
+- Manual product-owner live review remains **pending**.
+
+### 41.4 Validation
+
+| Command                   | Result          |
+| ------------------------- | --------------- |
+| `pnpm lint`               | PASS            |
+| `pnpm typecheck`          | PASS            |
+| `pnpm test:web`           | PASS (42 tests) |
+| `pnpm test:payments`      | PASS (61 tests) |
+| `pnpm test:api`           | PASS (85 tests) |
+| `pnpm test:integration`   | PASS            |
+| `pnpm test:e2e`           | PASS (39 tests) |
+| `pnpm test:accessibility` | PASS (5 tests)  |
+| `pnpm test:architecture`  | PASS            |
+| `pnpm test:public-copy`   | PASS            |
+| `pnpm format:check`       | PASS            |
+| `pnpm build`              | PASS            |
+
+No second live payment performed. Manual UI restoration review still **pending**.
+
+### 41.5 Existing row repair
+
+Local `pnpm --filter @agentlint/payments repair:settled-attachments` (counts/prefixes only):
+
+| Metric                      | Value |
+| --------------------------- | ----- |
+| examined                    | 2     |
+| attached_audit_id           | 2     |
+| cleared_stale_pending_error | 2     |
+| skipped                     | 0     |
+| errors                      | 0     |
+
+Prefixes only in CLI (`req_jVnea1C5…`, `req_BtTJaOlk…`). No full handles, tx hashes, or payloads printed. Unsettled rows not modified.
+
+### 41.6 Phase status
+
+Still **READY_FOR_MANUAL_TESTNET_REVIEW** — Phase 7 **NOT ACCEPTED**. Do not start Phase 8.

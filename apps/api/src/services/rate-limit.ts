@@ -35,6 +35,8 @@ export type RateLimitConstants = {
   auditCreatePerTarget: RateLimitConfig;
   reportRead: RateLimitConfig;
   statusPoll: RateLimitConfig;
+  /** Payment status restoration polls (GET /asp/v1/payments/:id/status). */
+  paymentStatusPoll?: RateLimitConfig;
 };
 
 /** Product defaults — overridable via env in future phases. */
@@ -56,6 +58,11 @@ export const DEFAULT_RATE_LIMITS: RateLimitConstants = {
   },
   statusPoll: {
     namespace: "rl:audit:status",
+    limit: 60,
+    windowSeconds: 60,
+  },
+  paymentStatusPoll: {
+    namespace: "rl:payment:status",
     limit: 60,
     windowSeconds: 60,
   },

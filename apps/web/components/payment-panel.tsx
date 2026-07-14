@@ -28,6 +28,7 @@ export type PaymentUiState =
   | "failed_before_submission"
   | "failed_after_submission"
   | "failed"
+  | "manual_review"
   // legacy aliases mapped from older flow states
   | "payment_required"
   | "wallet_unsupported"
@@ -69,11 +70,11 @@ const STATE_COPY: Record<string, string> = {
   verifying: "Verifying payment authorization…",
   settling: "Settling payment on X Layer testnet…",
   settlement_pending: "Payment is still being confirmed. Do not pay again.",
-  settled: "Payment settled. Starting exactly one audit…",
-  paid: "Payment settled. Starting exactly one audit…",
-  starting_audit: "Payment settled. Starting audit…",
-  audit_starting: "Payment settled. Starting audit…",
-  completed: "Paid audit started.",
+  settled: "Payment confirmed. Your audit is starting.",
+  paid: "Payment confirmed. Your audit is starting.",
+  starting_audit: "Payment confirmed. Your audit is starting.",
+  audit_starting: "Payment confirmed. Your audit is starting.",
+  completed: "Payment confirmed. Your report is ready.",
   expired: "Payment requirement expired. Request a new challenge.",
   facilitator_unavailable: "Payment facilitator is temporarily unavailable. Try again later.",
   failed_before_submission:
@@ -81,6 +82,7 @@ const STATE_COPY: Record<string, string> = {
   failed_after_submission: "We couldn’t complete payment. No audit was started.",
   failed: "We couldn’t complete payment. No audit was started.",
   payment_failed: "We couldn’t complete payment. No audit was started.",
+  manual_review: "Payment needs manual review. Do not pay again.",
 };
 
 const PROGRESS_STEPS = [
@@ -142,6 +144,8 @@ export function PaymentPanel(props: {
   state: PaymentUiState;
   challenge?: PaymentChallengeSummary | null;
   error?: string | null;
+  /** Override status copy (e.g. server-authoritative settled messages). */
+  statusMessage?: string | null;
   formReady?: boolean;
   busy?: boolean;
   onRequestChallenge?: () => void;
@@ -153,6 +157,7 @@ export function PaymentPanel(props: {
     state: rawState,
     challenge,
     error,
+    statusMessage,
     formReady = false,
     busy = false,
     onRequestChallenge,
@@ -163,7 +168,11 @@ export function PaymentPanel(props: {
 
   const state = normalizeState(rawState);
   const step = progressIndex(rawState);
-  const statusText = STATE_COPY[state] ?? STATE_COPY.idle;
+  const statusText = statusMessage?.trim() || STATE_COPY[state] || STATE_COPY.idle;
+
+  /** Pending confirmation is in-progress, not a destructive failure. */
+  const isPendingWarning = state === "settlement_pending";
+  const showErrorBox = Boolean(error) && !isPendingWarning;
 
   // Use includes() so TypeScript does not narrow `state` via boolean const (breaks later checks).
   const ASYNC_STATES: readonly PaymentUiState[] = [
@@ -341,7 +350,17 @@ export function PaymentPanel(props: {
         </dl>
       ) : null}
 
-      {error ? (
+      {isPendingWarning ? (
+        <p
+          className="mt-3 rounded-[var(--al-radius-md)] border border-[var(--al-color-warning-border,var(--al-color-border))] bg-[var(--al-color-warning-bg,var(--al-color-surface-muted))] px-3 py-2 text-sm text-[var(--al-color-charcoal)]"
+          role="status"
+          data-testid="payment-panel-pending"
+        >
+          {error || STATE_COPY.settlement_pending}
+        </p>
+      ) : null}
+
+      {showErrorBox ? (
         <p
           className="mt-3 rounded-[var(--al-radius-md)] border border-[var(--al-color-danger-border)] bg-[var(--al-color-danger-bg)] px-3 py-2 text-sm text-[var(--al-color-danger)]"
           role="alert"
