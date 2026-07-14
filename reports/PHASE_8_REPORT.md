@@ -6,7 +6,7 @@
 | ---------------- | ----------------------------------------------------------------------------------------- |
 | **Status**       | **Implemented — automated security closure complete** — Manual operational review pending |
 | **Starting SHA** | `4504816706aaeeb49d835e9622624f3e71ba8150`                                                |
-| **Ending SHA**   | `59c76d1c55b495a74a7a02429957cfc80b55bfd7`                                                |
+| **Ending SHA**   | `5c4f4b9daeffa790458cf40557ba85bc79c39ef5`                                                |
 | **Phase 7**      | **ACCEPTED** (2026-07-15)                                                                 |
 
 Do **not** mark Phase 8 ACCEPTED until product-owner operational + security review complete.  
@@ -18,7 +18,7 @@ Do **not** begin Phase 9 until Phase 8 is accepted.
 
 ## 3. Ending SHA
 
-`59c76d1c55b495a74a7a02429957cfc80b55bfd7` — `fix: close phase 8 operations security gaps`
+`5c4f4b9daeffa790458cf40557ba85bc79c39ef5` — `fix: close phase 8 operations security gaps`
 
 Prior feature commit: `e3b84eb77b5f22cc3b2e387aab5c1a7580abd9be` — `feat: implement phase 8 operations and abuse controls`
 
