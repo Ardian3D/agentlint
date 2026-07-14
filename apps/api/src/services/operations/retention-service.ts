@@ -1,23 +1,22 @@
 /**
- * Bounded retention dry-run / apply (Phase 8).
- * Never deletes active audits, non-terminal payments, or financial ledger casually.
- * Prefer soft boundaries; hard delete only disposable terminal data past retention.
+ * Bounded retention dry-run / apply (Phase 8 closure).
+ * Apply requires explicit confirmation; advisory lock; oldest-first; deadline.
  */
 
-import { and, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, sql, asc } from "drizzle-orm";
 import { audits, usageEvents, operatorEvents, type DatabaseClient } from "@agentlint/database";
 import type { Logger } from "../../logger.js";
 import type { OperationsService } from "./operations-service.js";
 
 export type RetentionPolicy = {
-  /** Terminal audit rows older than this many days may be candidates. Default 90. */
   auditTerminalDays: number;
-  /** Usage events older than this many days. Default 90. */
   usageEventDays: number;
-  /** Operator events older than this many days. Default 180. */
   operatorEventDays: number;
-  /** Max rows deleted per table per apply. Default 100. */
   batchLimit: number;
+  /** Hard max rows deleted per table per apply (cap). */
+  hardCap: number;
+  /** Max runtime ms for apply. */
+  maxRuntimeMs: number;
 };
 
 export type RetentionPlan = {
@@ -35,18 +34,29 @@ export type RetentionPlan = {
     operatorEvents: number;
   };
   notes: string[];
+  rejected?: string;
 };
+
+export const RETENTION_CONFIRM_TOKEN = "APPLY_RETENTION";
 
 const DEFAULT_POLICY: RetentionPolicy = {
   auditTerminalDays: 90,
   usageEventDays: 90,
   operatorEventDays: 180,
   batchLimit: 100,
+  hardCap: 500,
+  maxRuntimeMs: 30_000,
 };
 
 const TERMINAL_STATUSES = ["completed", "failed", "rejected", "timed_out"] as const;
 
+/** Postgres advisory lock key for retention apply (namespace). */
+const RETENTION_LOCK_KEY1 = 0x41_4c_52_54; // 'ALRT'
+const RETENTION_LOCK_KEY2 = 0x0000_0008;
+
 export class RetentionService {
+  private lastFailed = false;
+
   constructor(
     private readonly deps: {
       db: DatabaseClient;
@@ -55,6 +65,10 @@ export class RetentionService {
       policy?: Partial<RetentionPolicy>;
     },
   ) {}
+
+  lastRetentionFailed(): boolean {
+    return this.lastFailed;
+  }
 
   private policy(): RetentionPolicy {
     return { ...DEFAULT_POLICY, ...this.deps.policy };
@@ -73,19 +87,40 @@ export class RetentionService {
     return this.run(true);
   }
 
-  async apply(input: { operatorLabel: string; requestId?: string }): Promise<RetentionPlan> {
+  async apply(input: {
+    operatorLabel: string;
+    requestId?: string;
+    confirm?: string;
+  }): Promise<RetentionPlan> {
+    if (input.confirm !== RETENTION_CONFIRM_TOKEN) {
+      return {
+        dryRun: false,
+        generatedAt: new Date().toISOString(),
+        policy: this.policy(),
+        candidates: { terminalAudits: 0, usageEvents: 0, operatorEvents: 0 },
+        notes: ["Apply rejected: missing or invalid confirmation token."],
+        rejected: "CONFIRMATION_REQUIRED",
+      };
+    }
+
     const plan = await this.run(false);
-    await this.deps.operations.appendOperatorEvent({
-      eventType: "retention_applied",
-      operatorLabel: input.operatorLabel,
-      requestId: input.requestId,
-      objectType: "retention",
-      afterState: {
-        deleted: plan.deleted,
-        policy: plan.policy,
-      },
-      result: "ok",
-    });
+    if (!plan.rejected) {
+      await this.deps.operations.appendOperatorEvent({
+        eventType: "retention_applied",
+        operatorLabel: input.operatorLabel,
+        requestId: input.requestId,
+        objectType: "retention",
+        afterState: {
+          deleted: plan.deleted,
+          policy: {
+            batchLimit: plan.policy.batchLimit,
+            hardCap: plan.policy.hardCap,
+            auditTerminalDays: plan.policy.auditTerminalDays,
+          },
+        },
+        result: "ok",
+      });
+    }
     return plan;
   }
 
@@ -93,7 +128,15 @@ export class RetentionService {
     const p = this.policy();
     const cut = this.cutoffs(p);
     const db = this.deps.db.db;
-    const limit = Math.min(Math.max(p.batchLimit, 1), 500);
+    const limit = Math.min(Math.max(p.batchLimit, 1), p.hardCap);
+    const notes = [
+      "Active/non-terminal audits are never deleted.",
+      "Payment intents and payment_events are never hard-deleted by retention.",
+      "Payment-linked audits are never deleted.",
+      "Controls and denylist are never deleted.",
+      "batchLimit and hardCap bound rows per apply.",
+      "Apply requires confirm=APPLY_RETENTION and holds an advisory lock.",
+    ];
 
     const terminalAuditCount = await db
       .select({ count: sql<number>`count(*)::int` })
@@ -102,12 +145,8 @@ export class RetentionService {
         and(
           inArray(audits.status, [...TERMINAL_STATUSES]),
           lt(audits.createdAt, cut.audit),
-          // Never touch rows still linked as non-settled payment recovery targets
-          sql`NOT EXISTS (
-            SELECT 1 FROM payment_intents pi
-            WHERE pi.audit_id = ${audits.id}
-              AND pi.status IN ('required','verification_pending','verified','settlement_pending','manual_review')
-          )`,
+          sql`NOT EXISTS (SELECT 1 FROM payment_intents pi WHERE pi.audit_id = ${audits.id})`,
+          sql`NOT EXISTS (SELECT 1 FROM payment_events pe WHERE pe.audit_id = ${audits.id})`,
         ),
       );
 
@@ -127,21 +166,15 @@ export class RetentionService {
       operatorEvents: Number(opCount[0]?.count) || 0,
     };
 
-    const notes = [
-      "Active/non-terminal audits are never deleted.",
-      "Payment intents and payment_events are never hard-deleted by retention.",
-      "Reports cascade only when a terminal audit is deleted after payment linkage checks.",
-      "batchLimit caps rows per apply for safe bounded runs.",
-    ];
-
     if (dryRun) {
       await this.deps.operations.appendOperatorEvent({
         eventType: "retention_dry_run",
         operatorLabel: "system",
         objectType: "retention",
-        afterState: { candidates, policy: p },
+        afterState: { candidates, policy: { batchLimit: p.batchLimit } },
         result: "dry_run",
       });
+      this.lastFailed = false;
       return {
         dryRun: true,
         generatedAt: new Date().toISOString(),
@@ -151,80 +184,170 @@ export class RetentionService {
       };
     }
 
-    // Apply bounded deletes: usage + operator events first (low risk), then terminal audits
-    // that are not referenced by non-terminal payments.
+    const started = Date.now();
+    const pool = this.deps.db.pool;
+    let lockClient: import("pg").PoolClient | null = null;
+    try {
+      lockClient = await pool.connect();
+      const lockRes = await lockClient.query<{ locked: boolean }>(
+        "SELECT pg_try_advisory_lock($1, $2) AS locked",
+        [RETENTION_LOCK_KEY1, RETENTION_LOCK_KEY2],
+      );
+      const lockHeld = lockRes.rows[0]?.locked === true;
+      if (!lockHeld) {
+        lockClient.release();
+        lockClient = null;
+        return {
+          dryRun: false,
+          generatedAt: new Date().toISOString(),
+          policy: p,
+          candidates,
+          notes: [...notes, "Another retention apply holds the lock."],
+          rejected: "LOCK_HELD",
+        };
+      }
+    } catch {
+      if (lockClient) {
+        try {
+          lockClient.release();
+        } catch {
+          // ignore
+        }
+        lockClient = null;
+      }
+      this.lastFailed = true;
+      return {
+        dryRun: false,
+        generatedAt: new Date().toISOString(),
+        policy: p,
+        candidates,
+        notes: [...notes, "Could not acquire retention advisory lock."],
+        rejected: "LOCK_UNAVAILABLE",
+      };
+    }
+
     let deletedUsage = 0;
     let deletedOps = 0;
     let deletedAudits = 0;
 
-    const usageIds = await db
-      .select({ id: usageEvents.id })
-      .from(usageEvents)
-      .where(lt(usageEvents.createdAt, cut.usage))
-      .limit(limit);
-    if (usageIds.length > 0) {
-      const ids = usageIds.map((r) => r.id);
-      await db.delete(usageEvents).where(inArray(usageEvents.id, ids));
-      deletedUsage = ids.length;
-    }
+    try {
+      // Usage events — oldest first, transactional batch
+      if (Date.now() - started < p.maxRuntimeMs) {
+        await db.transaction(async (tx) => {
+          const usageIds = await tx
+            .select({ id: usageEvents.id })
+            .from(usageEvents)
+            .where(lt(usageEvents.createdAt, cut.usage))
+            .orderBy(asc(usageEvents.createdAt))
+            .limit(limit);
+          if (usageIds.length > 0) {
+            const ids = usageIds.map((r) => r.id);
+            await tx.delete(usageEvents).where(inArray(usageEvents.id, ids));
+            deletedUsage = ids.length;
+          }
+        });
+      }
 
-    const opIds = await db
-      .select({ id: operatorEvents.id })
-      .from(operatorEvents)
-      .where(lt(operatorEvents.createdAt, cut.operator))
-      .limit(limit);
-    if (opIds.length > 0) {
-      const ids = opIds.map((r) => r.id);
-      await db.delete(operatorEvents).where(inArray(operatorEvents.id, ids));
-      deletedOps = ids.length;
-    }
+      if (Date.now() - started < p.maxRuntimeMs) {
+        await db.transaction(async (tx) => {
+          const opIds = await tx
+            .select({ id: operatorEvents.id })
+            .from(operatorEvents)
+            .where(lt(operatorEvents.createdAt, cut.operator))
+            .orderBy(asc(operatorEvents.createdAt))
+            .limit(limit);
+          if (opIds.length > 0) {
+            const ids = opIds.map((r) => r.id);
+            await tx.delete(operatorEvents).where(inArray(operatorEvents.id, ids));
+            deletedOps = ids.length;
+          }
+        });
+      }
 
-    // Terminal audits: only if no payment_intents reference (RESTRICT on audit_id)
-    // and no payment_events RESTRICT — skip audits with any payment_intent or payment_event.
-    const auditCandidates = await db
-      .select({ id: audits.id })
-      .from(audits)
-      .where(
-        and(
-          inArray(audits.status, [...TERMINAL_STATUSES]),
-          lt(audits.createdAt, cut.audit),
-          sql`NOT EXISTS (SELECT 1 FROM payment_intents pi WHERE pi.audit_id = ${audits.id})`,
-          sql`NOT EXISTS (SELECT 1 FROM payment_events pe WHERE pe.audit_id = ${audits.id})`,
-        ),
-      )
-      .limit(limit);
+      if (Date.now() - started < p.maxRuntimeMs) {
+        const auditCandidates = await db
+          .select({ id: audits.id })
+          .from(audits)
+          .where(
+            and(
+              inArray(audits.status, [...TERMINAL_STATUSES]),
+              lt(audits.createdAt, cut.audit),
+              sql`NOT EXISTS (SELECT 1 FROM payment_intents pi WHERE pi.audit_id = ${audits.id})`,
+              sql`NOT EXISTS (SELECT 1 FROM payment_events pe WHERE pe.audit_id = ${audits.id})`,
+            ),
+          )
+          .orderBy(asc(audits.createdAt))
+          .limit(limit);
 
-    for (const row of auditCandidates) {
-      try {
-        // Cascade findings/runs/reports/ai via FK; payment rows blocked by NOT EXISTS.
-        await db.delete(audits).where(eq(audits.id, row.id));
-        deletedAudits += 1;
-      } catch {
-        // skip row on FK race
+        for (const row of auditCandidates) {
+          if (Date.now() - started >= p.maxRuntimeMs) break;
+          try {
+            await db.transaction(async (tx) => {
+              await tx.delete(audits).where(eq(audits.id, row.id));
+            });
+            deletedAudits += 1;
+          } catch {
+            // FK race — skip
+          }
+        }
+      }
+
+      this.lastFailed = false;
+      this.deps.logger.info(
+        {
+          event: "retention_applied",
+          deletedUsage,
+          deletedOps,
+          deletedAudits,
+        },
+        "Retention apply completed",
+      );
+
+      return {
+        dryRun: false,
+        generatedAt: new Date().toISOString(),
+        policy: p,
+        candidates,
+        deleted: {
+          terminalAudits: deletedAudits,
+          usageEvents: deletedUsage,
+          operatorEvents: deletedOps,
+        },
+        notes,
+      };
+    } catch (error) {
+      this.lastFailed = true;
+      this.deps.logger.warn(
+        {
+          event: "retention_apply_failed",
+          err: error instanceof Error ? error.name : "error",
+        },
+        "Retention apply failed",
+      );
+      return {
+        dryRun: false,
+        generatedAt: new Date().toISOString(),
+        policy: p,
+        candidates,
+        notes: [...notes, "Retention apply failed; partial progress may have committed."],
+        rejected: "APPLY_FAILED",
+      };
+    } finally {
+      if (lockClient) {
+        try {
+          await lockClient.query("SELECT pg_advisory_unlock($1, $2)", [
+            RETENTION_LOCK_KEY1,
+            RETENTION_LOCK_KEY2,
+          ]);
+        } catch {
+          // ignore
+        }
+        try {
+          lockClient.release();
+        } catch {
+          // ignore
+        }
       }
     }
-
-    this.deps.logger.info(
-      {
-        event: "retention_applied",
-        deletedUsage,
-        deletedOps,
-        deletedAudits,
-      },
-      "Retention apply completed",
-    );
-
-    return {
-      dryRun: false,
-      generatedAt: new Date().toISOString(),
-      policy: p,
-      candidates,
-      deleted: {
-        terminalAudits: deletedAudits,
-        usageEvents: deletedUsage,
-        operatorEvents: deletedOps,
-      },
-      notes,
-    };
   }
 }

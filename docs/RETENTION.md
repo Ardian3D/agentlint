@@ -2,33 +2,54 @@
 
 Bounded, operator-driven retention with dry-run first.
 
-## Defaults
+## Policy defaults
 
-| Data                  | Default window | Notes                                          |
-| --------------------- | -------------- | ---------------------------------------------- |
-| Terminal audits       | 90 days        | completed / failed / rejected / timed_out only |
-| Usage events          | 90 days        |                                                |
-| Operator events       | 180 days       |                                                |
-| Batch limit per apply | 100 rows/table | Hard cap 500                                   |
+| Data              | Default    |
+| ----------------- | ---------- |
+| Terminal audits   | 90 days    |
+| Usage events      | 90 days    |
+| Operator events   | 180 days   |
+| Batch limit       | 100        |
+| Hard cap          | 500        |
+| Max apply runtime | 30 seconds |
 
 ## Never deleted by retention job
 
-- Non-terminal audits
-- Payment intents / payment_events (financial history)
-- Audits still referenced by any payment_intent or payment_event
-- Active operator control singleton row
+- pending / running audits
+- payment-linked audits
+- payment intents
+- payment events
+- settled-unattached payment operations
+- operational_controls
+- target_denylist rules
+- data needed for active recovery beyond disposable terminal free audits
 
 ## API
 
-```http
+```
 POST /internal/v1/operations/retention/dry-run
 POST /internal/v1/operations/retention/apply
 ```
 
-Dry-run writes an operator event with `result=dry_run` and **deletes nothing**.
+### Apply confirmation
 
-Apply is bounded and logs `retention_applied` with counts only (no raw URLs).
+```json
+{ "confirm": "APPLY_RETENTION" }
+```
 
-## ADR
+Missing/invalid confirmation → **400** `CONFIRMATION_REQUIRED`.
+
+### Safety
+
+- Dry-run mutates no business rows (may append operator event)
+- Apply uses Postgres **advisory lock** (single-run authority)
+- Oldest eligible rows first
+- Transaction per table batch
+- Bounded batch + hard cap + max runtime
+- Operator event records **counts only** (no raw deleted records)
 
 Aligns with `docs/ADR-004-delete-and-retention-policy.md`. Payment ledger remains RESTRICT; retention skips audits with payment linkage.
+
+## Manual
+
+Only run apply against disposable/fixture data during validation. Never apply against production without backup + dry-run review.

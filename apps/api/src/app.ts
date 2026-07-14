@@ -25,6 +25,8 @@ import { OperationsService } from "./services/operations/operations-service.js";
 import { MetricsService } from "./services/operations/metrics-service.js";
 import { RetentionService } from "./services/operations/retention-service.js";
 import { DiagnosticsService } from "./services/operations/diagnostics-service.js";
+import { EconomicsService } from "./services/operations/economics-service.js";
+import { AlertEvaluator } from "./services/operations/alert-evaluator.js";
 import {
   ConcurrencyLeaseManager,
   DEFAULT_CONCURRENCY,
@@ -180,6 +182,18 @@ export function createApp(options: CreateAppOptions): AppWithServices {
     DEFAULT_CONCURRENCY.perHost.max;
   const workerInstanceId = randomBytes(8).toString("hex");
   const auditHeartbeat = new WorkerHeartbeat(redis, "audit_queue", workerInstanceId);
+  const orphanHeartbeat = new WorkerHeartbeat(redis, "audit_orphan_recovery", workerInstanceId);
+  const paymentReconcileHeartbeat = new WorkerHeartbeat(
+    redis,
+    "payment_reconciliation",
+    workerInstanceId,
+  );
+  const settledRecoveryHeartbeat = new WorkerHeartbeat(
+    redis,
+    "settled_audit_recovery",
+    workerInstanceId,
+  );
+  const alertHeartbeat = new WorkerHeartbeat(redis, "alert_evaluator", workerInstanceId);
 
   const jobQueue =
     options.jobQueue ??
@@ -241,7 +255,10 @@ export function createApp(options: CreateAppOptions): AppWithServices {
           },
         };
       },
-      onHeartbeat: () => auditHeartbeat.beat(),
+      onHeartbeat: async () => {
+        await auditHeartbeat.beat();
+        await orphanHeartbeat.beat();
+      },
     });
 
   if (startWorker && !options.jobQueue) {
@@ -333,11 +350,49 @@ export function createApp(options: CreateAppOptions): AppWithServices {
   const paymentWorkersInitialized = Boolean(startPaymentWorker && x402Config.enabled);
   if (paymentWorkersInitialized) {
     paymentWorker.start();
+    // Heartbeats for payment workers (distinct types; same process instance id).
+    const paymentBeatTimer = setInterval(() => {
+      void paymentReconcileHeartbeat.beat().catch(() => undefined);
+      void settledRecoveryHeartbeat.beat().catch(() => undefined);
+    }, 20_000);
+    if (typeof paymentBeatTimer === "object" && "unref" in paymentBeatTimer) {
+      paymentBeatTimer.unref();
+    }
+    void paymentReconcileHeartbeat.beat().catch(() => undefined);
+    void settledRecoveryHeartbeat.beat().catch(() => undefined);
   }
 
   const metricsService = new MetricsService({ db, redis, operations });
   const retentionService = new RetentionService({ db, logger, operations });
   const diagnosticsService = new DiagnosticsService(db);
+  const economicsService = new EconomicsService({
+    db,
+    hashSecret: env.PERSISTENCE_HASH_SECRET,
+  });
+  const alertEvaluator = new AlertEvaluator({
+    db,
+    redis,
+    logger,
+    operations,
+    lastRetentionFailed: () => retentionService.lastRetentionFailed(),
+  });
+
+  // Background alert evaluation loop (non-fatal; never blocks public requests)
+  if (startWorker) {
+    const alertTimer = setInterval(() => {
+      void (async () => {
+        try {
+          await alertHeartbeat.beat();
+          await alertEvaluator.evaluate();
+        } catch {
+          // never crash
+        }
+      })();
+    }, 60_000);
+    if (typeof alertTimer === "object" && "unref" in alertTimer) {
+      alertTimer.unref();
+    }
+  }
 
   const operatorToken = options.operatorToken ?? process.env.OPERATOR_TOKEN;
   const operatorLabel = options.operatorLabel ?? process.env.OPERATOR_LABEL ?? "operator";
@@ -351,6 +406,8 @@ export function createApp(options: CreateAppOptions): AppWithServices {
   app.locals.paymentWorkersInitialized = paymentWorkersInitialized;
   app.locals.x402Enabled = x402Config.enabled;
   app.locals.operatorSurfaceEnabled = operatorSurfaceEnabled;
+  app.locals.economics = economicsService;
+  app.locals.alerts = alertEvaluator;
 
   app.use(createHealthRouter(version));
   app.use(
@@ -361,6 +418,7 @@ export function createApp(options: CreateAppOptions): AppWithServices {
       x402Enabled: x402Config.enabled,
       paymentWorkersInitialized,
       operatorSurfaceEnabled,
+      operations,
     }),
   );
 
@@ -390,6 +448,8 @@ export function createApp(options: CreateAppOptions): AppWithServices {
       metrics: metricsService,
       retention: retentionService,
       diagnostics: diagnosticsService,
+      economics: economicsService,
+      alerts: alertEvaluator,
       operatorAuth: {
         token: operatorToken,
         operatorLabel,

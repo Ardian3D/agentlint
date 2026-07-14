@@ -2,6 +2,7 @@
  * Protected internal operator API (Phase 8).
  * Disabled when OPERATOR_TOKEN is missing/weak.
  * Anti-enumeration: unauthenticated → 404; never expose token.
+ * Rate-limit invalid attempts internally but keep external 404 for bad auth.
  */
 
 import { Router, type Request, type Response, type NextFunction } from "express";
@@ -17,7 +18,10 @@ import {
 import type { OperationsService } from "../services/operations/operations-service.js";
 import type { MetricsService } from "../services/operations/metrics-service.js";
 import type { RetentionService } from "../services/operations/retention-service.js";
+import { RETENTION_CONFIRM_TOKEN } from "../services/operations/retention-service.js";
 import type { DiagnosticsService } from "../services/operations/diagnostics-service.js";
+import type { EconomicsService } from "../services/operations/economics-service.js";
+import type { AlertEvaluator } from "../services/operations/alert-evaluator.js";
 import { RateLimiter, resolveClientIp, type RateLimitConfig } from "../services/rate-limit.js";
 import { WorkerHeartbeat } from "../services/operations/worker-heartbeat.js";
 import type { RedisClient } from "../redis.js";
@@ -49,11 +53,19 @@ const denylistCreateSchema = z
   })
   .strict();
 
+const retentionApplySchema = z
+  .object({
+    confirm: z.string().min(1).max(64),
+  })
+  .strict();
+
 export type InternalOperationsRouterDeps = {
   operations: OperationsService;
   metrics: MetricsService;
   retention: RetentionService;
   diagnostics: DiagnosticsService;
+  economics: EconomicsService;
+  alerts: AlertEvaluator;
   operatorAuth: OperatorAuthConfig;
   rateLimiter: RateLimiter;
   redis: RedisClient;
@@ -72,42 +84,47 @@ function setNoStore(res: Response): void {
 export function createInternalOperationsRouter(deps: InternalOperationsRouterDeps): Router {
   const router = Router();
 
-  // Never allow CORS credentials patterns on internal routes
   router.use((_req, res, next) => {
     setNoStore(res);
-    // Explicitly strip any Acces-Control that might be inherited
     res.removeHeader("Access-Control-Allow-Origin");
     next();
   });
 
   if (!deps.enabled || !isOperatorTokenConfigured(deps.operatorAuth.token)) {
-    // Surface disabled: all paths under this router → 404 (anti-enumeration)
     router.use((_req, _res, next) => {
       next(new HttpError(404, "NOT_FOUND", "Not found."));
     });
     return router;
   }
 
-  async function requireOperator(req: Request, res: Response, next: NextFunction): Promise<void> {
+  async function requireOperator(req: Request, _res: Response, next: NextFunction): Promise<void> {
     try {
-      const clientIp = resolveClientIp(req, { trustProxy: deps.trustProxy });
-      const limit = await deps.rateLimiter.check(OPERATOR_RATE_LIMIT, clientIp);
-      if (!limit.allowed) {
-        if (limit.retryAfterSeconds > 0) {
-          res.setHeader("Retry-After", String(limit.retryAfterSeconds));
-        }
-        // Still 404 for invalid auth; 429 only when authenticated path is rate limited
-        // Use 429 here only after we know surface is enabled — still no token leak.
-        next(new HttpError(429, "RATE_LIMITED", "Too many operator requests. Retry shortly."));
+      // Reject credentials in query string (anti-exfiltration)
+      if (
+        req.query &&
+        typeof req.query === "object" &&
+        ("token" in req.query ||
+          "access_token" in req.query ||
+          "operator_token" in req.query ||
+          "authorization" in req.query)
+      ) {
+        next(new HttpError(404, "NOT_FOUND", "Not found."));
         return;
       }
 
-      const auth = authenticateOperator(
-        deps.operatorAuth,
-        req.header("authorization") ?? undefined,
-      );
+      const clientIp = resolveClientIp(req, { trustProxy: deps.trustProxy });
+      // Always consume rate-limit budget (auth success or failure) so invalid
+      // clients cannot distinguish 429 vs 404 for route existence.
+      const limit = await deps.rateLimiter.check(OPERATOR_RATE_LIMIT, clientIp);
+      if (!limit.allowed) {
+        // Anti-enumeration: same external response as unauthenticated
+        next(new HttpError(404, "NOT_FOUND", "Not found."));
+        return;
+      }
+
+      const rawAuth = req.headers.authorization;
+      const auth = authenticateOperator(deps.operatorAuth, rawAuth);
       if (!auth.ok) {
-        // Anti-enumeration: treat missing/invalid as not found
         next(new HttpError(404, "NOT_FOUND", "Not found."));
         return;
       }
@@ -125,6 +142,13 @@ export function createInternalOperationsRouter(deps: InternalOperationsRouterDep
       try {
         const controls = await deps.operations.getControls({ bypassCache: true });
         const heartbeats = await WorkerHeartbeat.list(deps.redis);
+        let alertCounts: Record<string, number> = {};
+        try {
+          const evalResult = await deps.alerts.evaluate();
+          alertCounts = evalResult.activeCounts;
+        } catch {
+          alertCounts = {};
+        }
         res.status(200).json({
           data: {
             controls: {
@@ -141,8 +165,10 @@ export function createInternalOperationsRouter(deps: InternalOperationsRouterDep
             workers: heartbeats.map((h) => ({
               workerType: h.payload.workerType,
               at: h.payload.at,
-              // never instance secrets
+              stale: h.stale,
+              ageMs: h.ageMs,
             })),
+            alerts: { activeCounts: alertCounts },
           },
           meta: { requestId: (req as RequestWithId).requestId },
         });
@@ -194,8 +220,15 @@ export function createInternalOperationsRouter(deps: InternalOperationsRouterDep
       try {
         const format = typeof req.query.format === "string" ? req.query.format : "json";
         const metrics = await deps.metrics.collect();
-        // Guard: never include high-cardinality secrets in serialized form
-        const serialized = JSON.stringify(metrics);
+        let alertCounts: Record<string, number> = {};
+        try {
+          const evalResult = await deps.alerts.evaluate();
+          alertCounts = evalResult.activeCounts;
+        } catch {
+          // never break metrics
+        }
+        const payload = { ...metrics, alerts: { activeCounts: alertCounts } };
+        const serialized = JSON.stringify(payload);
         if (
           /postgresql:\/\//i.test(serialized) ||
           /PAYMENT-SIGNATURE/i.test(serialized) ||
@@ -213,7 +246,64 @@ export function createInternalOperationsRouter(deps: InternalOperationsRouterDep
           return;
         }
         res.status(200).json({
-          data: metrics,
+          data: payload,
+          meta: { requestId: (req as RequestWithId).requestId },
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.get(
+    "/economics",
+    requireOperator,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const aggregate = await deps.economics.collectAggregate();
+        const serialized = JSON.stringify(aggregate);
+        // Guard sensitive material only (not request meta)
+        if (
+          /postgresql:\/\//i.test(serialized) ||
+          /PAYMENT-SIGNATURE/i.test(serialized) ||
+          /0x[a-fA-F0-9]{40}/.test(serialized)
+        ) {
+          throw new HttpError(500, "INTERNAL_ERROR", "Economics unavailable.");
+        }
+        res.status(200).json({
+          data: aggregate,
+          meta: { requestId: (req as RequestWithId).requestId },
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.get(
+    "/audit-costs",
+    requireOperator,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const limitRaw = typeof req.query.limit === "string" ? Number(req.query.limit) : 50;
+        const rows = await deps.economics.listPerAudit(limitRaw);
+        const serialized = JSON.stringify(rows);
+        if (
+          /postgresql:\/\//i.test(serialized) ||
+          /PAYMENT-SIGNATURE/i.test(serialized) ||
+          /0x[a-fA-F0-9]{40}/.test(serialized) ||
+          /"publicHandle"/i.test(serialized)
+        ) {
+          throw new HttpError(500, "INTERNAL_ERROR", "Audit costs unavailable.");
+        }
+        res.status(200).json({
+          data: {
+            disclaimer: {
+              testnetPayments: "TESTNET ONLY — not fiat revenue; no real monetary-value claim",
+              aiCost: "estimated AI cost only when stored; null when unknown",
+            },
+            rows,
+          },
           meta: { requestId: (req as RequestWithId).requestId },
         });
       } catch (error) {
@@ -346,12 +436,28 @@ export function createInternalOperationsRouter(deps: InternalOperationsRouterDep
     requireOperator,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
+        const parsed = retentionApplySchema.safeParse(req.body ?? {});
+        if (!parsed.success || parsed.data.confirm !== RETENTION_CONFIRM_TOKEN) {
+          throw new HttpError(
+            400,
+            "CONFIRMATION_REQUIRED",
+            `Retention apply requires body { "confirm": "${RETENTION_CONFIRM_TOKEN}" }.`,
+          );
+        }
         const operatorLabel =
           (req as Request & { operatorLabel?: string }).operatorLabel ?? "operator";
         const plan = await deps.retention.apply({
           operatorLabel,
           requestId: (req as RequestWithId).requestId,
+          confirm: parsed.data.confirm,
         });
+        if (plan.rejected) {
+          throw new HttpError(
+            plan.rejected === "LOCK_HELD" ? 409 : 400,
+            plan.rejected,
+            plan.notes[plan.notes.length - 1] ?? "Retention apply rejected.",
+          );
+        }
         res.status(200).json({
           data: plan,
           meta: { requestId: (req as RequestWithId).requestId },
@@ -370,6 +476,22 @@ export function createInternalOperationsRouter(deps: InternalOperationsRouterDep
         const events = await deps.operations.listOperatorEvents(50);
         res.status(200).json({
           data: { events },
+          meta: { requestId: (req as RequestWithId).requestId },
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.post(
+    "/alerts/evaluate",
+    requireOperator,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const result = await deps.alerts.evaluate();
+        res.status(200).json({
+          data: result,
           meta: { requestId: (req as RequestWithId).requestId },
         });
       } catch (error) {

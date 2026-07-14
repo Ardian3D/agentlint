@@ -2,6 +2,7 @@ import { Router } from "express";
 import { getRequiredConfigStatus, type ApiEnv } from "@agentlint/config";
 import type { DatabaseClient } from "../db.js";
 import type { RedisClient } from "../redis.js";
+import type { OperationsService } from "../services/operations/operations-service.js";
 
 export type ReadyDeps = {
   env: ApiEnv;
@@ -12,7 +13,31 @@ export type ReadyDeps = {
   paymentWorkersInitialized?: boolean;
   /** Phase 8: whether protected operator surface is configured (token present). */
   operatorSurfaceEnabled?: boolean;
+  /** Phase 8: load authoritative operational controls for readiness. */
+  operations?: OperationsService;
 };
+
+export type OperationalMode = "normal" | "intake_paused" | "execution_paused" | "maintenance";
+
+function deriveOperationalMode(controls: {
+  acceptNewFreeAudits: boolean;
+  acceptNewPaidAudits: boolean;
+  paymentIntakeEnabled: boolean;
+  executeQueuedAudits: boolean;
+  maintenanceMessage: string | null;
+}): OperationalMode {
+  if (
+    !controls.acceptNewFreeAudits ||
+    !controls.acceptNewPaidAudits ||
+    !controls.paymentIntakeEnabled
+  ) {
+    if (controls.maintenanceMessage) return "maintenance";
+    return "intake_paused";
+  }
+  if (!controls.executeQueuedAudits) return "execution_paused";
+  if (controls.maintenanceMessage) return "maintenance";
+  return "normal";
+}
 
 export function createReadyRouter(deps: ReadyDeps): Router {
   const router = Router();
@@ -24,6 +49,27 @@ export function createReadyRouter(deps: ReadyDeps): Router {
     const x402Enabled = Boolean(deps.x402Enabled);
     const paymentWorkersInitialized = Boolean(deps.paymentWorkersInitialized);
     const operatorSurfaceEnabled = Boolean(deps.operatorSurfaceEnabled);
+
+    let controlsOk = true;
+    let controlsDetail = "not_checked";
+    let operationalMode: OperationalMode = "normal";
+
+    if (deps.operations) {
+      try {
+        const controls = await deps.operations.getControls({ bypassCache: true });
+        if (!controls || !Number.isInteger(controls.version) || controls.version < 1) {
+          controlsOk = false;
+          controlsDetail = "invalid_controls_row";
+        } else {
+          controlsOk = true;
+          controlsDetail = "loadable";
+          operationalMode = deriveOperationalMode(controls);
+        }
+      } catch {
+        controlsOk = false;
+        controlsDetail = "controls_load_failed";
+      }
+    }
 
     const checks = {
       config: {
@@ -38,8 +84,6 @@ export function createReadyRouter(deps: ReadyDeps): Router {
         ok: redis.ok,
         detail: redis.ok ? "reachable" : redis.error,
       },
-      // Informational only: a stopped API does not imply payment failure.
-      // When X402 is enabled, report whether reconciliation/recovery workers started.
       payments: {
         ok: true,
         x402Enabled,
@@ -50,20 +94,22 @@ export function createReadyRouter(deps: ReadyDeps): Router {
             : "paid mode enabled; payment workers not started in this process"
           : "paid mode disabled",
       },
-      // Informational: operator surface disabled is valid (default). Never include token.
       operations: {
-        ok: true,
+        ok: controlsOk,
         operatorSurfaceEnabled,
-        detail: operatorSurfaceEnabled
-          ? "operator surface enabled"
-          : "operator surface disabled (OPERATOR_TOKEN not configured)",
+        operationalMode,
+        detail: controlsOk
+          ? operatorSurfaceEnabled
+            ? `controls ${controlsDetail}; operator surface enabled; mode=${operationalMode}`
+            : `controls ${controlsDetail}; operator surface disabled (OPERATOR_TOKEN not configured); mode=${operationalMode}`
+          : `controls unavailable: ${controlsDetail}`,
       },
     };
 
-    // Core readiness remains config + postgres + redis.
-    // Payment worker init is reported for ops; it does not gate HTTP readiness alone
-    // (tests may inject startWorker=false with X402 on; production server starts workers).
-    const ready = checks.config.ok && checks.postgres.ok && checks.redis.ok;
+    // Core readiness: config + postgres + redis + operational controls loadable.
+    // Intentional intake/execution pause does NOT make the process unhealthy.
+    // Operator surface disabled remains valid when token intentionally unset.
+    const ready = checks.config.ok && checks.postgres.ok && checks.redis.ok && checks.operations.ok;
 
     res.status(ready ? 200 : 503).json({
       status: ready ? "ready" : "not_ready",

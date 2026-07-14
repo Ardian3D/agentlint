@@ -45,7 +45,17 @@ Checked:
 
 Public error: `TARGET_NOT_AVAILABLE` (no rule details).
 
-If blocked **after** payment settled: do not re-pay; audit marked `TARGET_NOT_AVAILABLE`; operator manual resolution / refund policy applies (not automated).
+If blocked **after** payment settled (denylist re-check at execution):
+
+1. Do **not** re-pay or re-settle.
+2. Do **not** call the target.
+3. Audit is marked terminal with safe code `TARGET_NOT_AVAILABLE` (no rule details).
+4. Settled payment intent is **preserved** (financial ledger intact).
+5. Operator must treat as **action required** (manual review / refund / goodwill per policy).
+6. Public UX must **not** instruct the user to pay again.
+7. Refund/manual resolution is **operator procedure**, not automated on-chain reverse.
+
+Residual risk: Unicode confusable hostnames are not fully folded; block both Unicode and punycode forms when required.
 
 ## Intake and execution switches
 

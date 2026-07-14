@@ -67,8 +67,37 @@ describe("denylist-match", () => {
     expect(matchDenylist("old.example", rules).blocked).toBe(false);
   });
 
-  it("normalizeOrigin strips default ports", () => {
+  it("normalizeOrigin strips default ports and keeps non-default", () => {
     expect(normalizeOriginForDenylist("https://a.example:443")).toBe("https://a.example");
     expect(normalizeOriginForDenylist("http://a.example:80")).toBe("http://a.example");
+    expect(normalizeOriginForDenylist("https://a.example:8443")).toBe("https://a.example:8443");
+  });
+
+  it("normalizes IDNA/punycode hostnames", () => {
+    // xn-- form should normalize consistently via URL
+    const puny = "xn--nxasmq6b.example";
+    expect(normalizeHostnameForDenylist(puny)).toBe(puny);
+    expect(normalizeHostnameForDenylist(puny.toUpperCase())).toBe(puny);
+  });
+
+  it("handles IPv4 origin", () => {
+    expect(normalizeOriginForDenylist("http://203.0.113.10:8080")).toBe("http://203.0.113.10:8080");
+  });
+
+  it("handles bracketed IPv6 hostnames", () => {
+    const h = normalizeHostnameForDenylist("[2001:db8::1]");
+    expect(h).toContain("2001:db8::1");
+  });
+
+  it("documents confusable residual: lookalike does not auto-match latin", () => {
+    // Cyrillic 'е' (U+0435) lookalike — residual risk; operators must add explicit rules
+    const latin = "evil.example";
+    const lookalike = "ev\u0435l.example";
+    const rules = [rule({ ruleType: "exact_hostname", normalizedValue: latin })];
+    expect(matchDenylist(latin, rules).blocked).toBe(true);
+    // May or may not equal after normalize; assert they are different labels if distinct
+    if (normalizeHostnameForDenylist(lookalike) !== normalizeHostnameForDenylist(latin)) {
+      expect(matchDenylist(lookalike, rules).blocked).toBe(false);
+    }
   });
 });

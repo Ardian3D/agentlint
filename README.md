@@ -88,26 +88,26 @@ Production should inject configuration via the host platform — do not rely on 
 
 Key variables (see `.env.example` for the full list):
 
-| Variable                  | Required for local API                                                    | Description                                                                            |
-| ------------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `DATABASE_URL`            | Yes                                                                       | PostgreSQL connection string                                                           |
-| `TEST_DATABASE_URL`       | For integration tests                                                     | Isolated test DB (name must include `test`)                                            |
-| `PERSISTENCE_HASH_SECRET` | Required in production and whenever sensitive persistence hashing is used | HMAC secret for token/idempotency hashes (min 32 chars in production; no placeholders) |
-| `REDIS_URL`               | Yes                                                                       | Redis connection string                                                                |
-| `PORT`                    | No (default 4000)                                                         | API listen port                                                                        |
-| `CORS_ORIGINS`            | No                                                                        | Comma-separated allowed origins                                                        |
-| `WEB_BASE_URL`            | No                                                                        | Public web base URL                                                                    |
-| `API_BASE_URL`            | No                                                                        | Public API base URL                                                                    |
-| `LOG_LEVEL`               | No                                                                        | Pino log level                                                                         |
-| `AI_ENRICHMENT_ENABLED`   | No (default **false**)                                                    | When true, live DeepSeek enrichment may run if `DEEPSEEK_API_KEY` is set               |
-| `DEEPSEEK_API_KEY`        | Only if AI enabled for live calls                                         | Server-only; never commit real keys; not required for `pnpm ai:fixture`                |
-| `DEEPSEEK_BASE_URL`       | No                                                                        | HTTPS only (default `https://api.deepseek.com`)                                        |
-| `OPERATOR_TOKEN`          | No (operator surface off if unset)                                        | Server-only bearer for `/internal/v1/operations/*`; min 32 chars; never in browser     |
-| `OPERATOR_LABEL`          | No (default `operator`)                                                   | Safe label stored on operator events (not a secret)                                    |
-| `DEEPSEEK_MODEL`          | No                                                                        | Default `deepseek-v4-flash`                                                            |
-| `AI_TIMEOUT_MS`           | No                                                                        | Provider timeout (default 8000)                                                        |
-| `AI_MAX_OUTPUT_TOKENS`    | No                                                                        | Output token ceiling (default 1800)                                                    |
-| `AI_MAX_RETRIES`          | No                                                                        | Bounded retries (default 1)                                                            |
+| Variable                  | Required for local API                                                    | Description                                                                                              |
+| ------------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`            | Yes                                                                       | PostgreSQL connection string                                                                             |
+| `TEST_DATABASE_URL`       | For integration tests                                                     | Isolated test DB (name must include `test`)                                                              |
+| `PERSISTENCE_HASH_SECRET` | Required in production and whenever sensitive persistence hashing is used | HMAC secret for token/idempotency hashes (min 32 chars in production; no placeholders)                   |
+| `REDIS_URL`               | Yes                                                                       | Redis connection string                                                                                  |
+| `PORT`                    | No (default 4000)                                                         | API listen port                                                                                          |
+| `CORS_ORIGINS`            | No                                                                        | Comma-separated allowed origins                                                                          |
+| `WEB_BASE_URL`            | No                                                                        | Public web base URL                                                                                      |
+| `API_BASE_URL`            | No                                                                        | Public API base URL                                                                                      |
+| `LOG_LEVEL`               | No                                                                        | Pino log level                                                                                           |
+| `AI_ENRICHMENT_ENABLED`   | No (default **false**)                                                    | When true, live DeepSeek enrichment may run if `DEEPSEEK_API_KEY` is set                                 |
+| `DEEPSEEK_API_KEY`        | Only if AI enabled for live calls                                         | Server-only; never commit real keys; not required for `pnpm ai:fixture`                                  |
+| `DEEPSEEK_BASE_URL`       | No                                                                        | HTTPS only (default `https://api.deepseek.com`)                                                          |
+| `OPERATOR_TOKEN`          | No (operator surface off if unset)                                        | Server-only bearer for `/internal/v1/operations/*`; 64 hex or ≥43 base64url (32 bytes); never in browser |
+| `OPERATOR_LABEL`          | No (default `operator`)                                                   | Safe label stored on operator events (not a secret)                                                      |
+| `DEEPSEEK_MODEL`          | No                                                                        | Default `deepseek-v4-flash`                                                                              |
+| `AI_TIMEOUT_MS`           | No                                                                        | Provider timeout (default 8000)                                                                          |
+| `AI_MAX_OUTPUT_TOKENS`    | No                                                                        | Output token ceiling (default 1800)                                                                      |
+| `AI_MAX_RETRIES`          | No                                                                        | Bounded retries (default 1)                                                                              |
 
 Server-only secrets must never be prefixed with `NEXT_PUBLIC_`.
 

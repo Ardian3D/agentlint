@@ -26,9 +26,16 @@ status, safe error code class, route class, audit category, payment state, worke
 
 target URLs, public handles, audit UUIDs, wallet addresses, transaction hashes, payment payloads, raw errors, hostname labels, requirementId, requestId as metric labels
 
-## AI cost
+## AI cost and cost per audit
 
-`estimated_cost_usd` is only summed when present and finite. Never fabricate cost when pricing env is unset.
+Protected:
+
+- `GET /internal/v1/operations/economics` — includes `estimatedCostUsdTotal` and **`estimatedCostUsdPerCompletedAudit`** when known (null when unknown)
+- `GET /internal/v1/operations/audit-costs` — bounded per-audit AI tokens + estimated cost (nullable) with hashed `operationRef`
+
+`estimated_cost_usd` is only summed when present and finite. Never fabricate cost when pricing env is unset. Never invent FX, profit, gas, or facilitator fees.
+
+Payment amount groups are labeled **TESTNET ONLY** — not fiat revenue.
 
 ## Reports / privacy
 

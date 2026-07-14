@@ -14,22 +14,37 @@ export type DenylistMatchResult =
       reasonCode: string;
     };
 
-/** Lowercase + IDNA (URL hostname already punycode when parsed via URL). */
+/**
+ * Lowercase + trailing-dot strip + IDNA/punycode via URL parser.
+ * Confusable homoglyphs are NOT fully folded — residual risk documented.
+ * Operators should block both Unicode and punycode forms when needed.
+ */
 export function normalizeHostnameForDenylist(hostname: string): string {
-  const trimmed = hostname.trim().toLowerCase().replace(/\.$/, "");
-  // Strip brackets from IPv6 literals if present (denylist prefers hostnames).
+  let trimmed = hostname.trim().toLowerCase().replace(/\.$/, "");
+  // Strip brackets from IPv6 literals if present.
   if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-    return trimmed.slice(1, -1);
+    trimmed = trimmed.slice(1, -1);
+  }
+  // Reject empty / credential-like fragments early
+  if (!trimmed || trimmed.includes("@") || trimmed.includes("/") || trimmed.includes("?")) {
+    return trimmed.replace(/[@/?#].*$/, "");
   }
   try {
     // URL parsing normalizes IDNA to ASCII (punycode).
-    const u = new URL(`https://${trimmed}`);
+    const u = new URL(
+      `https://${trimmed.includes(":") && !trimmed.includes(".") ? `[${trimmed}]` : trimmed}`,
+    );
     return u.hostname.toLowerCase().replace(/\.$/, "");
   } catch {
     return trimmed;
   }
 }
 
+/**
+ * Normalize origin for exact_origin rules:
+ * scheme://host[:non-default-port]
+ * Default ports 80/443 omitted. IPv6 hosts bracketed when needed.
+ */
 export function normalizeOriginForDenylist(origin: string): string {
   try {
     const u = new URL(origin);
@@ -37,10 +52,12 @@ export function normalizeOriginForDenylist(origin: string): string {
       return origin.trim().toLowerCase();
     }
     const host = normalizeHostnameForDenylist(u.hostname);
+    const isV6 = host.includes(":");
+    const hostPart = isV6 ? `[${host}]` : host;
     const port = u.port || (u.protocol === "https:" ? "443" : u.protocol === "http:" ? "80" : "");
     const defaultPort = u.protocol === "https:" ? "443" : "80";
     const portPart = port && port !== defaultPort ? `:${port}` : "";
-    return `${u.protocol}//${host}${portPart}`;
+    return `${u.protocol}//${hostPart}${portPart}`;
   } catch {
     return origin.trim().toLowerCase();
   }

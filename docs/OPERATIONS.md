@@ -2,11 +2,25 @@
 
 Server-authoritative operational controls for production-safe running of AgentLint.
 
+## Accepted product deviation (MVP)
+
+**Protected internal API + operator CLI** is the MVP operator surface instead of a browser
+operations dashboard / admin page. This avoids introducing a browser admin-auth/session system.
+This is an explicit deviation from PRD wording (“protected operations page”, “audit execution dashboard”)
+accepted by product-owner for Phase 8 MVP.
+
+- Routes: `/internal/v1/operations/*`
+- CLI: `pnpm ops:metrics`, `pnpm ops:economics`, `pnpm ops:fixture`
+- No public admin UI, no `NEXT_PUBLIC` operator secrets
+
 ## Principles
 
 - Controls are **database-backed** (singleton `operational_controls` row). Process restart does not silently clear a runtime pause.
 - Multiple API instances share the same control state.
 - Updates use **CAS / version** protection (`expectedVersion`).
+- **Security-critical gates always read authoritative DB state** (no process-local allow-cache):
+  free/paid intake, execution enablement, AI enrichment enablement, denylist enforcement.
+- Short in-process cache may still be used only for informational operator status/metrics reads.
 - Public clients cannot alter controls.
 - Operator bearer tokens are **never** stored in the control record or logs.
 - Payment reconciliation and settled-without-audit recovery continue when **intake** is paused.
@@ -51,62 +65,150 @@ Server-authoritative operational controls for production-safe running of AgentLi
 
 Routes under `/internal/v1/operations/*` (not a public admin dashboard):
 
-| Method | Path                         | Purpose                |
-| ------ | ---------------------------- | ---------------------- |
-| GET    | `/status`                    | Controls + heartbeats  |
-| PATCH  | `/controls`                  | CAS control update     |
-| GET    | `/metrics`                   | JSON aggregate metrics |
-| GET    | `/metrics?format=prometheus` | Prometheus text        |
-| GET    | `/diagnostics`               | Safe failure summaries |
-| GET    | `/denylist`                  | List rules             |
-| POST   | `/denylist`                  | Add rule               |
-| DELETE | `/denylist/:id`              | Disable rule           |
-| POST   | `/retention/dry-run`         | Plan only              |
-| POST   | `/retention/apply`           | Bounded delete         |
-| GET    | `/events`                    | Recent operator events |
+| Method | Path                         | Purpose                                        |
+| ------ | ---------------------------- | ---------------------------------------------- |
+| GET    | `/status`                    | Controls + heartbeats + active alert counts    |
+| PATCH  | `/controls`                  | CAS control update                             |
+| GET    | `/metrics`                   | JSON aggregate metrics                         |
+| GET    | `/metrics?format=prometheus` | Prometheus text                                |
+| GET    | `/economics`                 | Aggregate economics + cost per completed audit |
+| GET    | `/audit-costs`               | Bounded per-audit economics (hashed refs)      |
+| GET    | `/diagnostics`               | Safe failure summaries                         |
+| GET    | `/denylist`                  | List rules                                     |
+| POST   | `/denylist`                  | Add rule                                       |
+| DELETE | `/denylist/:id`              | Disable rule                                   |
+| POST   | `/retention/dry-run`         | Plan only                                      |
+| POST   | `/retention/apply`           | Bounded delete (`confirm: APPLY_RETENTION`)    |
+| GET    | `/events`                    | Recent operator events                         |
+| POST   | `/alerts/evaluate`           | Run alert evaluator once                       |
 
 ### Authentication
 
 - `Authorization: Bearer <OPERATOR_TOKEN>`
-- Token from server environment only; min length **32**
+- Token from server environment only
+- **Secure format:** 64 hex chars (32 bytes) **or** ≥43 char base64url of 32 random bytes
+- Weak/repeated/placeholder tokens rejected
 - Constant-time comparison (SHA-256 digests)
 - Missing/weak token → surface disabled (**404** for all internal ops paths)
-- Invalid/missing auth → **404** (anti-enumeration)
-- Rate limited; `Cache-Control: no-store`; `X-Robots-Tag: noindex, nofollow`
-- No credentials in query strings; no permissive CORS on these routes
+- Invalid/missing/malformed/duplicate auth → **404** (anti-enumeration)
+- Query credentials rejected (**404**)
+- Rate limited (invalid and valid share budget); external response remains **404** when limited (no 429 enumeration)
+- `Cache-Control: no-store`; `X-Robots-Tag: noindex, nofollow`
 - Production: add reverse-proxy / network restrictions
+
+Generate (do not print into shared logs):
+
+```bash
+openssl rand -hex 32
+# or
+openssl rand -base64 32 | tr '+/' '-_' | tr -d '='
+```
 
 ### Example
 
 ```bash
-# Status
 curl -sS -H "Authorization: Bearer $OPERATOR_TOKEN" \
   http://127.0.0.1:4000/internal/v1/operations/status
 
-# Pause free intake
 curl -sS -X PATCH -H "Authorization: Bearer $OPERATOR_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"expectedVersion":1,"acceptNewFreeAudits":false,"maintenanceMessage":"Temporarily unavailable"}' \
   http://127.0.0.1:4000/internal/v1/operations/controls
+
+# Economics / cost per audit
+curl -sS -H "Authorization: Bearer $OPERATOR_TOKEN" \
+  http://127.0.0.1:4000/internal/v1/operations/economics
+```
+
+CLI (token from env only):
+
+```bash
+pnpm ops:metrics
+pnpm ops:economics
 ```
 
 Never commit real `OPERATOR_TOKEN` values. Never put the token in `NEXT_PUBLIC_*`.
 
+## Economics and cost per audit
+
+- `GET /internal/v1/operations/economics` — aggregates including **AI estimated cost per completed audit** when known (null when unknown)
+- `GET /internal/v1/operations/audit-costs` — bounded rows with HMAC `operationRef` (not UUID/handle)
+- Payment amounts are **TESTNET ONLY**, not fiat revenue; no exchange rates/profit/gas invented
+
+## Alerts
+
+Vendor-neutral evaluator:
+
+- Thresholds validated at startup
+- Redis-backed cooldown/dedup across API instances
+- Safe codes only; no target URLs, wallets, handles, tx hashes, request IDs
+- Failure of evaluator must not crash public request processing
+- Active counts exposed on `/status` and `/metrics`
+
 ## Health and readiness
 
-- `GET /health` — process liveness (unchanged)
-- `GET /ready` — postgres + redis + config; reports `operations.operatorSurfaceEnabled` informationally (does not require operator token)
+- `GET /health` — process liveness
+- `GET /ready` — config + postgres + redis + **authoritative controls loadable**
+  - Intentional intake/execution pause → still ready; `operationalMode` reports `intake_paused` / `execution_paused` / `maintenance` / `normal`
+  - Controls load failure → **not ready**
+  - Operator surface disabled (no token) remains valid for public app readiness when controls load
 
 ## Worker heartbeats
 
-Audit queue workers write Redis keys `agentlint:worker:heartbeat:audit_queue:<instance>` (TTL 60s). Visible via operator status.
+Redis keys `agentlint:worker:heartbeat:<workerType>:<instance>` (TTL 60s):
 
-## Backup and recovery (guidance)
+| workerType               | Coverage                         |
+| ------------------------ | -------------------------------- |
+| `audit_queue`            | Audit job worker loop            |
+| `audit_orphan_recovery`  | Orphan recovery path (same loop) |
+| `payment_reconciliation` | Payment reconcile worker         |
+| `settled_audit_recovery` | Settled-without-audit recovery   |
+| `alert_evaluator`        | Alert evaluation loop            |
+| `retention_run`          | Optional while retention active  |
 
-1. Take PostgreSQL logical/physical backups on a schedule; include `operational_controls`, `target_denylist`, `operator_events`, payment tables.
-2. Redis is durable for queues but not the system of record for audits/payments — Postgres is.
-3. After restore: verify `/ready`, re-read controls, confirm payment reconciliation worker is running if x402 enabled.
-4. Do not restore production secrets into non-production.
+Visible via operator `/status` with `stale` / `ageMs`.
+
+## Backup and recovery runbook
+
+**Distinction:** application recovery is implemented; scheduled backups are **deployment guidance** unless your host configures them. This project does **not** claim managed backup is preconfigured.
+
+### PostgreSQL (system of record)
+
+1. **Backup procedure (guidance):** use managed provider snapshots and/or `pg_dump` logical backups on a schedule; encrypt at rest in object storage; restrict access.
+2. Include: audits, payments, `operational_controls`, `target_denylist`, `operator_events`, AI enrichment, usage events.
+3. **Restore-test procedure:** restore to isolated DB; run migrations if needed; point staging `DATABASE_URL`; verify `/ready`; smoke free create (if intake open); verify a known settled payment row; re-check denylist/controls version.
+4. **Restore verification checklist:** `/health` ok; `/ready` ready; controls load; sample report read; no secrets from prod in non-prod.
+5. **Migrations:** forward-only; on failure, fix forward (do not invent destructive down migrations in production).
+6. **Migration failure recovery:** restore from pre-migration backup if unrecoverable; re-apply known-good migration set.
+
+### Redis
+
+1. **Total Redis loss:** Postgres remains authority for audits/payments/controls/denylist.
+2. **Queue/outbox reconstruction:** audit orphan recovery re-enqueues pending DB audits after grace; outbox drain path recovers failed enqueues.
+3. Worker heartbeats reset naturally (new TTLs after restart).
+4. Rate-limit counters reset (brief allowance window — acceptable; create still fails closed if Redis down).
+
+### Payments (implemented application recovery)
+
+1. Settlement reconciliation worker continues while **intake** paused.
+2. Settled-without-audit recovery attaches audit once (`skipFreeIntakeGate`).
+3. Never double-settle; never re-charge.
+
+### Operational controls / denylist
+
+1. After DB restore, controls and denylist rows restore with data.
+2. If missing singleton controls row, `ensureDefault` recreates open defaults — **verify** after restore that pause state matches intent.
+
+### Secret rotation (manual operator procedure)
+
+| Secret                    | Procedure                                                                                       |
+| ------------------------- | ----------------------------------------------------------------------------------------------- |
+| `OPERATOR_TOKEN`          | Generate new strong token; set env; rolling restart; old token invalid immediately; no DB store |
+| OKX credentials           | Rotate in OKX console; update env; restart payment-enabled processes; x402 remains testnet      |
+| DeepSeek key              | Rotate provider key; update env; restart; AI disabled if missing when required                  |
+| DB credentials            | Rotate at provider; update `DATABASE_URL`; restart; verify `/ready`                             |
+| Redis credentials         | Rotate; update `REDIS_URL`; restart; expect queue/rate-limit cold start                         |
+| `PERSISTENCE_HASH_SECRET` | **High impact** — changes hashes; only with planned migration; prefer not rotating casually     |
 
 ## Related docs
 

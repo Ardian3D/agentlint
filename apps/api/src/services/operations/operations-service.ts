@@ -56,6 +56,7 @@ export class OperationsService {
   private readonly denylist: TargetDenylistRepository;
   private readonly events: OperatorEventRepository;
   private cache: { value: ControlsView; expiresAt: number } | null = null;
+  /** Informational denylist cache only (security checks always re-load from DB). */
   private denylistCache: { value: TargetDenylistRecord[]; expiresAt: number } | null = null;
   private readonly cacheTtlMs: number;
 
@@ -190,10 +191,15 @@ export class OperationsService {
     return { ok: true, controls: updated };
   }
 
+  /**
+   * Security-critical free intake gate.
+   * Always reads authoritative DB state (bypass process cache) so multi-instance
+   * pause is immediately effective after PATCH success.
+   */
   async assertFreeIntakeAllowed(): Promise<
     { allowed: true } | { allowed: false; retryAfterSeconds: number; message: string }
   > {
-    const c = await this.getControls();
+    const c = await this.getControls({ bypassCache: true });
     if (!c.acceptNewFreeAudits) {
       return {
         allowed: false,
@@ -204,10 +210,13 @@ export class OperationsService {
     return { allowed: true };
   }
 
+  /**
+   * Security-critical paid challenge / payment intake gate (authoritative DB).
+   */
   async assertPaidIntakeAllowed(): Promise<
     { allowed: true } | { allowed: false; retryAfterSeconds: number; message: string }
   > {
-    const c = await this.getControls();
+    const c = await this.getControls({ bypassCache: true });
     if (!c.acceptNewPaidAudits || !c.paymentIntakeEnabled) {
       return {
         allowed: false,
@@ -218,21 +227,25 @@ export class OperationsService {
     return { allowed: true };
   }
 
+  /** Security-critical execution gate (authoritative DB). */
   async isExecutionEnabled(): Promise<boolean> {
-    const c = await this.getControls();
+    const c = await this.getControls({ bypassCache: true });
     return c.executeQueuedAudits;
   }
 
+  /** Security-critical AI enrichment gate (authoritative DB). */
   async isAiEnrichmentEnabled(): Promise<boolean> {
-    const c = await this.getControls();
+    const c = await this.getControls({ bypassCache: true });
     return c.aiEnrichmentEnabled;
   }
 
-  private async loadDenylistRules(): Promise<TargetDenylistRecord[]> {
-    if (this.denylistCache && this.denylistCache.expiresAt > Date.now()) {
-      return this.denylistCache.value;
-    }
+  /**
+   * Load denylist for security decisions.
+   * Security-critical: always authoritative (no process-local denylist cache).
+   */
+  private async loadDenylistRulesAuthoritative(): Promise<TargetDenylistRecord[]> {
     const rules = await this.denylist.listEnabled();
+    // Refresh informational cache for operator list UIs only.
     this.denylistCache = { value: rules, expiresAt: Date.now() + this.cacheTtlMs };
     return rules;
   }
@@ -241,7 +254,7 @@ export class OperationsService {
     hostname: string;
     origin?: string | null;
   }): Promise<DenylistMatchResult> {
-    const rules = await this.loadDenylistRules();
+    const rules = await this.loadDenylistRulesAuthoritative();
     return matchDenylist(input.hostname, rules, input.origin);
   }
 
@@ -322,7 +335,13 @@ export class OperationsService {
   }
 
   async listDenylist(limit = 100): Promise<TargetDenylistRecord[]> {
-    return this.denylist.listAll(limit);
+    // Prefer short cache for operator list UI only
+    if (this.denylistCache && this.denylistCache.expiresAt > Date.now()) {
+      return this.denylistCache.value.slice(0, limit);
+    }
+    const rules = await this.denylist.listAll(limit);
+    this.denylistCache = { value: rules, expiresAt: Date.now() + this.cacheTtlMs };
+    return rules;
   }
 
   async appendOperatorEvent(

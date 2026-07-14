@@ -12,7 +12,8 @@ import { createLogger } from "./logger.js";
 import { createRedisClient } from "./redis.js";
 import { OperationsService } from "./services/operations/operations-service.js";
 
-const OPERATOR_TOKEN = "phase8-test-operator-token-32b!!";
+/** 64-hex strong operator token (32 bytes) for tests */
+const OPERATOR_TOKEN = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
 
 const env = loadApiEnv({
   ...process.env,
@@ -262,5 +263,51 @@ describe("Phase 8 public surfaces unchanged", () => {
     expect((await request(app).get("/admin")).status).toBe(404);
     expect((await request(app).get("/metrics")).status).toBe(404);
     expect((await request(app).get("/api/v1/metrics")).status).toBe(404);
+  });
+});
+
+describe("Phase 8 economics and retention confirmation", () => {
+  it("economics exposes cost-per-completed-audit fields without identities", async () => {
+    const res = await request(app)
+      .get("/internal/v1/operations/economics")
+      .set("Authorization", `Bearer ${OPERATOR_TOKEN}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data.disclaimer.testnetPayments).toMatch(/TESTNET ONLY/i);
+    expect(res.body.data.ai).toHaveProperty("estimatedCostUsdPerCompletedAudit");
+    const raw = JSON.stringify(res.body);
+    expect(raw).not.toMatch(/0x[a-fA-F0-9]{40}/);
+    expect(raw).not.toMatch(/https?:\/\/[a-z0-9.-]+\//i);
+  });
+
+  it("audit-costs rows use operationRef not UUID/handle", async () => {
+    const res = await request(app)
+      .get("/internal/v1/operations/audit-costs")
+      .set("Authorization", `Bearer ${OPERATOR_TOKEN}`);
+    expect(res.status).toBe(200);
+    const rowsRaw = JSON.stringify(res.body.data.rows);
+    expect(rowsRaw).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+    expect(rowsRaw).not.toMatch(/publicHandle/i);
+    expect(res.body.data.disclaimer.testnetPayments).toMatch(/TESTNET ONLY/i);
+  });
+
+  it("retention apply without confirmation is rejected", async () => {
+    const res = await request(app)
+      .post("/internal/v1/operations/retention/apply")
+      .set("Authorization", `Bearer ${OPERATOR_TOKEN}`)
+      .send({});
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("CONFIRMATION_REQUIRED");
+  });
+
+  it("ready reports operational mode and controls loadable", async () => {
+    const ready = await request(app).get("/ready");
+    expect([200, 503]).toContain(ready.status);
+    expect(ready.body.checks.operations.ok).toBe(true);
+    expect(ready.body.checks.operations.operationalMode).toBeDefined();
+  });
+
+  it("rejects query token on operator routes", async () => {
+    const res = await request(app).get(`/internal/v1/operations/status?token=${OPERATOR_TOKEN}`);
+    expect(res.status).toBe(404);
   });
 });

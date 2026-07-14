@@ -35,6 +35,8 @@
     "x402:smoke": "pnpm --filter @agentlint/payments x402:smoke",
     "audit:fixture": "pnpm --filter @agentlint/audit-engine audit:fixture",
     "ops:fixture": "pnpm --filter @agentlint/api ops:fixture",
+    "ops:metrics": "pnpm --filter @agentlint/api ops:metrics",
+    "ops:economics": "pnpm --filter @agentlint/api ops:economics",
     "build": "turbo run build",
     "format": "prettier --write \"**/*.{ts,tsx,js,mjs,cjs,json,md,yml,yaml,css}\" --ignore-path .gitignore",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,cjs,json,md,yml,yaml,css}\" --ignore-path .gitignore",
