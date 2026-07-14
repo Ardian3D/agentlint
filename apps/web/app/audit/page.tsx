@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { PageShell } from "../../components/page-shell";
 import { Badge } from "../../components/ui/badge";
 import { AuditWorkspace } from "../../components/audit-workspace";
+import { parseAuditModeParam } from "../../lib/audit-mode";
 
 export const metadata: Metadata = {
   title: "Run an audit",
@@ -9,7 +10,16 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
 };
 
-export default function AuditPage() {
+type AuditPageProps = {
+  searchParams?:
+    | Promise<Record<string, string | string[] | undefined>>
+    | Record<string, string | string[] | undefined>;
+};
+
+export default async function AuditPage({ searchParams }: AuditPageProps) {
+  const params = searchParams instanceof Promise ? await searchParams : searchParams;
+  const initialMode = parseAuditModeParam(params?.mode);
+
   return (
     <PageShell>
       <div className="al-container py-10 sm:py-14">
@@ -23,11 +33,12 @@ export default function AuditPage() {
           </h1>
           <p className="text-base leading-7 text-[var(--al-color-charcoal-muted)] sm:text-lg">
             Choose free preview or paid audit on X Layer testnet. One target URL, one form — free
-            path starts immediately; paid path requests an x402 challenge before the ASP audit.
+            path starts immediately; paid path connects a wallet, pays on testnet, then starts the
+            ASP audit.
           </p>
         </div>
 
-        <AuditWorkspace />
+        <AuditWorkspace initialMode={initialMode} />
       </div>
     </PageShell>
   );

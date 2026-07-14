@@ -36,15 +36,34 @@ test.describe("audit workspace UX", () => {
     await expect(page.getByTestId("shared-service-name")).toHaveValue("My Service");
   });
 
-  test("paid controls disabled without consent / invalid form", async ({ page }) => {
-    await page.goto("/audit");
-    await page.getByTestId("audit-mode-paid").click();
-    const challengeBtn = page.getByTestId("paid-request-challenge");
-    await expect(challengeBtn).toBeDisabled();
+  test("paid single primary CTA is state-aware (no Request paid challenge)", async ({ page }) => {
+    await page.goto("/audit?mode=paid");
+    await expect(page.getByTestId("audit-mode-paid")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("paid-request-challenge")).toHaveCount(0);
+    // Disconnected (or pre-hydration shell): Connect wallet primary.
+    const connect = page.getByTestId("paid-connect-wallet");
+    await expect(connect).toBeVisible();
     await page.getByTestId("shared-target-url").fill("https://example.com/agent");
-    await expect(challengeBtn).toBeDisabled();
     await page.getByTestId("shared-consent").check();
-    await expect(challengeBtn).toBeEnabled();
+    // Still connect when wallet not connected — pay is not the primary until connected.
+    await expect(page.getByTestId("paid-connect-wallet")).toBeVisible();
+    await expect(page.getByText("Request paid challenge")).toHaveCount(0);
+  });
+
+  test("URL mode=paid is SSR-selected without hydration mode flip", async ({ page }) => {
+    await page.goto("/audit?mode=paid");
+    await expect(page.getByTestId("audit-mode-paid")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("audit-mode-free")).toHaveAttribute("aria-selected", "false");
+    await expect(page.getByTestId("payment-panel")).toBeVisible();
+    await expect(page.getByTestId("shared-audit-form")).toHaveAttribute("data-mode", "paid");
+  });
+
+  test("URL mode free default and mode=free stay free", async ({ page }) => {
+    await page.goto("/audit");
+    await expect(page.getByTestId("audit-mode-free")).toHaveAttribute("aria-selected", "true");
+    await page.goto("/audit?mode=free");
+    await expect(page.getByTestId("audit-mode-free")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("payment-panel")).toHaveCount(0);
   });
 
   test("payment error appears inside payment panel not as duplicate form field", async ({

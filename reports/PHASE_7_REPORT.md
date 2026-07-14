@@ -674,3 +674,102 @@ Prefixes only in CLI (`req_jVnea1C5…`, `req_BtTJaOlk…`). No full handles, tx
 ### 41.6 Phase status
 
 Still **READY_FOR_MANUAL_TESTNET_REVIEW** — Phase 7 **NOT ACCEPTED**. Do not start Phase 8.
+
+## 42. Phase 7 Wallet Infrastructure, Paid UX, and Hydration Navigation Closure
+
+### 42.1 Why custom EIP-1193 wallet state was replaced
+
+The prior browser path used a hand-rolled `wallet-adapter` (`window.ethereum`, `eth_requestAccounts`, `wallet_switchEthereumChain`) plus a two-step **Request paid challenge** → **Connect wallet & pay** UX. That duplicated connection/network state, produced brittle hydration (sessionStorage mode on first paint), and exposed a protocol detail (challenge) as a user task. Phase 7 now uses industry-standard wallet UI while keeping official ExactEvmScheme as the only authorization builder.
+
+### 42.2 Installed versions (apps/web)
+
+| Package                  | Version   |
+| ------------------------ | --------- |
+| `wagmi`                  | `2.19.5`  |
+| `viem`                   | `2.55.2`  |
+| `@rainbow-me/rainbowkit` | `2.2.11`  |
+| `@tanstack/react-query`  | `5.101.2` |
+
+Compatible with Next.js 16 / React 19 in this monorepo. Lockfile updated.
+
+### 42.3 Why Privy was not added
+
+AgentLint needs external wallet connection for x402 testnet payment only — not social login, embedded wallets, or user identity/accounts. Privy would add unnecessary auth surface and dependency risk.
+
+### 42.4 X Layer testnet chain (viem)
+
+`apps/web/lib/xlayer-chain.ts` defines `xLayerTestnet` via `defineChain`:
+
+- chain id **1952**, hex **0x7a0**, CAIP-2 **eip155:1952**
+- native token **OKB**, `testnet: true`
+- RPC `https://testrpc.xlayer.tech/terigon`
+- Explorer `https://www.okx.com/web3/explorer/xlayer-test`
+
+No X Layer mainnet. Server challenge remains authority for amount/asset/recipient/resource/expiry/requirement id.
+
+### 42.5 Contextual navbar
+
+- Free / landing: **Audit an API**
+- Paid disconnected: **Connect wallet**
+- Paid wrong network: **Switch to X Layer**
+- Paid correct network: shortened account (RainbowKit account modal)
+- First paint always product CTA; paid wallet chrome after hydration (no SSR mismatch)
+
+### 42.6 Removal of user-facing “Request paid challenge”
+
+Payment panel exposes a **single** primary action. Challenge creation is internal on **Pay** click only.
+
+### 42.7 Internal challenge creation
+
+On Pay: validate form + consent + wallet + chain → `requestPaymentChallenge` with stable Idempotency-Key → ExactEvmScheme authorize → sign → verify → settle → audit. Locked against double-click; no silent re-challenge after signature begins.
+
+### 42.8 ExactEvmScheme integration
+
+`buildOfficialPaymentAuthorization` from `@agentlint/payments/browser`. Signer: `createWalletClientBuyerSigner` wraps wagmi `WalletClient.request` into `createEip1193BuyerSigner` (BigInt-safe typed data). Official facilitator client remains server-only.
+
+### 42.9 SSR-safe provider initialization
+
+`Web3Providers`: `WagmiProvider` + `QueryClientProvider` + `RainbowKitProvider`. `getDefaultConfig({ ssr: true, chains: [xLayerTestnet], ... })`. No `window.ethereum` on render; no modal/signature on load; silent reconnect after hydration only.
+
+### 42.10 URL-derived audit mode
+
+`/audit?mode=free|paid` — server `searchParams` → `initialMode`. Invalid/absent → free. Selector uses `router.replace`. SessionStorage never overrides first render mode.
+
+### 42.11 Post-hydration wallet/payment restoration
+
+Payment restore metadata (opaque `requirementId` only) read in `useEffect` after mount → poll status → navigate. Wallet connection state not applied until RainbowKit `mounted`.
+
+### 42.12 Immediate report navigation
+
+On settled + `publicHandle` + completed → `/reports/{handle}`; settled + audit ready → `/audits/{handle}`. Immediate accept after pay also `router.push` to audit handle. No manual refresh required.
+
+### 42.13 Test results (this closure)
+
+| Command                              | Result                               |
+| ------------------------------------ | ------------------------------------ |
+| `pnpm lint`                          | PASS                                 |
+| `pnpm typecheck`                     | PASS                                 |
+| `pnpm test:web`                      | PASS (61)                            |
+| `pnpm test:payments`                 | PASS (61)                            |
+| `pnpm test:api`                      | PASS (85) after orphan isolation fix |
+| `pnpm test:architecture`             | PASS                                 |
+| `pnpm test:public-copy`              | PASS                                 |
+| `pnpm test:accessibility`            | PASS (5)                             |
+| `pnpm format:check`                  | PASS                                 |
+| `pnpm --filter @agentlint/web build` | PASS (Next.js 16)                    |
+| `pnpm test:e2e`                      | PASS (41)                            |
+
+**Orphan recovery isolation (test-only):** shared Redis/DB pollution left recovery/dedup keys and oldest-first batch starvation. Test helpers now chunk-delete all `agentlint:audit:job:*` keys and pin orphan `created_at` near epoch so the row always wins the recovery scan. **No production recovery protocol change.**
+
+**No new live payment. No automated wallet signature. No Phase 8.**
+
+### 42.14 Safety / non-goals
+
+- No new live payment in this closure.
+- No automated wallet signature.
+- No Phase 8.
+- Protocol, pricing, recipient, asset, network, verify/settle order, recovery, schema unchanged.
+
+### 42.15 Phase status
+
+Still **READY_FOR_MANUAL_TESTNET_REVIEW** — Phase 7 **NOT ACCEPTED**. Manual product-owner review remains pending. Do not start Phase 8.

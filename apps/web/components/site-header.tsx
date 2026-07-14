@@ -2,13 +2,76 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useId, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useId, useState, useSyncExternalStore } from "react";
+import { ContextualWalletControl } from "./contextual-wallet-control";
+import { parseAuditModeParam } from "../lib/audit-mode";
 
 const NAV_LINKS = [
   { href: "/#how-it-works", label: "How it works" },
   { href: "/#what-we-check", label: "What we check" },
   { href: "/#safety", label: "Safety" },
 ] as const;
+
+function useHydrated(): boolean {
+  return useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+}
+
+function ProductAuditCta({
+  fullWidth = false,
+  onClick,
+}: {
+  fullWidth?: boolean;
+  onClick?: () => void;
+}) {
+  return (
+    <Link
+      href="/audit?mode=free"
+      className={`al-btn al-btn-primary ${fullWidth ? "al-btn-full mt-2" : "ml-2"}`.trim()}
+      onClick={onClick}
+      data-testid="navbar-audit-cta"
+    >
+      Audit an API
+    </Link>
+  );
+}
+
+/**
+ * Wallet-aware CTA. First paint is always the product CTA (SSR-safe).
+ * After hydration, paid mode on /audit swaps to Connect / Switch / account.
+ */
+function HeaderCtaRegion({
+  fullWidth = false,
+  onInteract,
+}: {
+  fullWidth?: boolean;
+  onInteract?: () => void;
+}) {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const hydrated = useHydrated();
+  const onAudit = pathname === "/audit" || Boolean(pathname?.startsWith("/audit/"));
+  const mode = parseAuditModeParam(searchParams.get("mode"));
+  // Derive paid mode without useEffect setState — only after hydration so SSR matches.
+  const paidModeActive = hydrated && onAudit && mode === "paid";
+
+  return (
+    <ContextualWalletControl
+      paidMode={paidModeActive}
+      fullWidth={fullWidth}
+      onInteract={onInteract}
+      productCta={<ProductAuditCta fullWidth={fullWidth} onClick={onInteract} />}
+    />
+  );
+}
+
+function HeaderCtaFallback({ fullWidth = false }: { fullWidth?: boolean }) {
+  return <ProductAuditCta fullWidth={fullWidth} />;
+}
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
@@ -61,9 +124,9 @@ export function SiteHeader() {
               {link.label}
             </Link>
           ))}
-          <Link href="/audit" className="al-btn al-btn-primary ml-2">
-            Audit an API
-          </Link>
+          <Suspense fallback={<HeaderCtaFallback />}>
+            <HeaderCtaRegion />
+          </Suspense>
         </nav>
 
         <button
@@ -112,13 +175,9 @@ export function SiteHeader() {
                 {link.label}
               </Link>
             ))}
-            <Link
-              href="/audit"
-              className="al-btn al-btn-primary al-btn-full mt-2"
-              onClick={() => setOpen(false)}
-            >
-              Audit an API
-            </Link>
+            <Suspense fallback={<HeaderCtaFallback fullWidth />}>
+              <HeaderCtaRegion fullWidth onInteract={() => setOpen(false)} />
+            </Suspense>
           </nav>
         </div>
       ) : null}

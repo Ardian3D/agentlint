@@ -6,8 +6,17 @@ onlyBuiltDependencies:
   - esbuild
   - sharp
   - unrs-resolver
+  - bufferutil
+  - keccak
+  - utf-8-validate
+
+minimumReleaseAgeExclude:
+  - viem@2.55.2
 
 allowBuilds:
+  bufferutil: true
   esbuild: true
+  keccak: true
   sharp: true
   unrs-resolver: true
+  utf-8-validate: true

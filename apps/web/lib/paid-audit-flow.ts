@@ -1,21 +1,10 @@
 /**
  * Browser paid ASP flow helpers — no credentials, no raw signature logging.
- * Uses @agentlint/payments buyer builder (official ExactEvmScheme under the hood).
+ * Wallet connect/switch: wagmi + RainbowKit.
+ * Authorization: official ExactEvmScheme via @agentlint/payments/browser.
  */
 
-import {
-  buildOfficialPaymentAuthorization,
-  createEip1193BuyerSigner,
-  type PaymentRequirementAccept,
-} from "@agentlint/payments/browser";
-import {
-  detectEip1193Provider,
-  getChainId,
-  isXLayerTestnet,
-  requestAccounts,
-  switchToXLayerTestnet,
-  type Eip1193Provider,
-} from "./wallet-adapter";
+import { buildOfficialPaymentAuthorization, type BuyerSigner } from "@agentlint/payments/browser";
 import {
   ApiClientError,
   createPaidAudit,
@@ -23,6 +12,7 @@ import {
   type CreateAuditResponse,
   type PaymentChallengeDetails,
 } from "./api-client";
+import { isXLayerTestnet } from "./xlayer-chain";
 
 export type PaidFlowState =
   | "idle"
@@ -70,7 +60,9 @@ function challengeFromError(err: ApiClientError): PaymentChallengeDetails | null
       recipientSummary: d.recipientSummary,
       expiresAt: d.expiresAt,
       requirementId: d.requirementId,
-      accepts: Array.isArray(d.accepts) ? (d.accepts as PaymentRequirementAccept[]) : undefined,
+      accepts: Array.isArray(d.accepts)
+        ? (d.accepts as PaymentChallengeDetails["accepts"])
+        : undefined,
       resource: typeof d.resource === "string" ? d.resource : "/asp/v1/audit",
     };
   }
@@ -146,7 +138,10 @@ export function mapPaidError(err: unknown): PaidFlowResult {
   };
 }
 
-/** Request unpaid challenge (402). */
+/**
+ * Internal challenge request (402). Not a user-facing step —
+ * called only after explicit Pay click when form/wallet/chain are ready.
+ */
 export async function requestPaymentChallenge(
   body: CreateAuditRequest,
   idempotencyKey: string,
@@ -159,44 +154,16 @@ export async function requestPaymentChallenge(
   }
 }
 
-export async function connectWalletOnClick(): Promise<{
-  provider: Eip1193Provider;
-  address: `0x${string}`;
-  chainId: number;
-}> {
-  const provider = detectEip1193Provider();
-  if (!provider) {
-    throw new Error("WALLET_UNSUPPORTED");
-  }
-  const accounts = await requestAccounts(provider);
-  const address = accounts[0];
-  if (!address) throw new Error("WALLET_UNSUPPORTED");
-  const chainId = await getChainId(provider);
-  return { provider, address: address as `0x${string}`, chainId };
-}
-
-export async function ensureXLayerTestnet(provider: Eip1193Provider): Promise<number> {
-  let chainId = await getChainId(provider);
-  if (!isXLayerTestnet(chainId)) {
-    await switchToXLayerTestnet(provider);
-    chainId = await getChainId(provider);
-  }
-  if (!isXLayerTestnet(chainId)) {
-    throw new Error("WRONG_CHAIN");
-  }
-  return chainId;
-}
-
 /**
  * Build official authorization + submit PAYMENT-SIGNATURE.
  * Never logs signature or raw payload.
+ * Signer comes from wagmi WalletClient adapter (not custom EIP-1193 discovery).
  */
 export async function signAndSubmitPaidAudit(params: {
   body: CreateAuditRequest;
   idempotencyKey: string;
   challenge: PaymentChallengeDetails;
-  provider: Eip1193Provider;
-  address: `0x${string}`;
+  signer: BuyerSigner;
 }): Promise<PaidFlowResult> {
   const accepts = params.challenge.accepts?.[0];
   if (!accepts) {
@@ -207,18 +174,15 @@ export async function signAndSubmitPaidAudit(params: {
     };
   }
 
-  const signer = createEip1193BuyerSigner(params.provider, params.address);
   let paymentSignatureHeader: string;
   try {
-    // Build + encode PAYMENT-SIGNATURE (browser-safe base64url). Never log result.
     const built = await buildOfficialPaymentAuthorization({
       accepts,
       resource: params.challenge.resource ?? "/asp/v1/audit",
-      signer,
+      signer: params.signer,
     });
     paymentSignatureHeader = built.paymentSignatureHeader;
   } catch (err) {
-    // Pre-submission: encoding/sign failures must not look like post-submit failures.
     const mapped = mapPaidError(err);
     if (mapped.kind === "error" && mapped.state === "failed_after_submission") {
       return {
@@ -242,6 +206,46 @@ export async function signAndSubmitPaidAudit(params: {
   }
 }
 
-export function isXLayerChain(chainId: number): boolean {
+export function isXLayerChain(chainId: number | undefined | null): boolean {
   return isXLayerTestnet(chainId);
+}
+
+/**
+ * Primary paid CTA state for a single-action flow.
+ * One primary action at a time — never "Request paid challenge" as user CTA.
+ */
+export type PaidPrimaryAction =
+  | { kind: "connect"; label: string; enabled: boolean }
+  | { kind: "switch"; label: string; enabled: boolean }
+  | { kind: "pay"; label: string; enabled: boolean; disabledReason?: string }
+  | { kind: "busy"; label: string }
+  | { kind: "hidden" };
+
+export function resolvePaidPrimaryAction(input: {
+  formReady: boolean;
+  isConnected: boolean;
+  chainId: number | undefined | null;
+  busy: boolean;
+  pollActive: boolean;
+  amountLabel: string;
+  flowLocked: boolean;
+}): PaidPrimaryAction {
+  if (input.busy || input.pollActive || input.flowLocked) {
+    return { kind: "busy", label: "Working…" };
+  }
+  if (!input.isConnected) {
+    return { kind: "connect", label: "Connect wallet", enabled: true };
+  }
+  if (!isXLayerTestnet(input.chainId)) {
+    return { kind: "switch", label: "Switch to X Layer testnet", enabled: true };
+  }
+  if (!input.formReady) {
+    return {
+      kind: "pay",
+      label: input.amountLabel,
+      enabled: false,
+      disabledReason: "Enter a valid public target URL and confirm consent to enable payment.",
+    };
+  }
+  return { kind: "pay", label: input.amountLabel, enabled: true };
 }

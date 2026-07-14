@@ -101,23 +101,25 @@ Horizontal padding: `clamp(1.25rem, 4vw, 2rem)`.
 
 Reusable blocks under `apps/web/components/` (only where reused):
 
-| Component                                                                       | Path                      | Role                                              |
-| ------------------------------------------------------------------------------- | ------------------------- | ------------------------------------------------- |
-| `PageShell`                                                                     | `page-shell.tsx`          | Header + main + footer                            |
-| `SiteHeader`                                                                    | `site-header.tsx`         | Compact nav; desktop links; mobile hamburger only |
-| `SiteFooter`                                                                    | `site-footer.tsx`         | Compact product footer                            |
-| `SectionHeading`                                                                | `ui/section-heading.tsx`  | Label + title + lead                              |
-| `PrimaryButton` / `SecondaryButton` / `ButtonLink`                              | `ui/buttons.tsx`          | Actions                                           |
-| `Badge`                                                                         | `ui/badge.tsx`            | Status / labels                                   |
-| `ScoreRing`                                                                     | `ui/score-ring.tsx`       | Deterministic score + grade as text               |
-| `CategoryBar`                                                                   | `ui/category-bar.tsx`     | Category breakdown bars                           |
-| `ReportPreview`                                                                 | `ui/report-preview.tsx`   | Landing / example report preview                  |
-| `ProgressStepper`                                                               | `ui/progress-stepper.tsx` | Processing steps (no fake %)                      |
-| `StatusBadge`                                                                   | `ui/status-badge.tsx`     | Audit lifecycle                                   |
-| `EmptyState` / `ErrorState` / `LoadingState` / `RejectedState` / `TimeoutState` | `ui/empty-state.tsx`      | Terminal UX states                                |
-| `AuditForm`                                                                     | `audit-form.tsx`          | Create audit                                      |
-| `StatusPoller`                                                                  | `status-poller.tsx`       | Processing + terminal routing                     |
-| `ReportView`                                                                    | `report-view.tsx`         | Score, findings, AI, share                        |
+| Component                                                                       | Path                            | Role                                                                                      |
+| ------------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------- |
+| `PageShell`                                                                     | `page-shell.tsx`                | Header + main + footer                                                                    |
+| `SiteHeader`                                                                    | `site-header.tsx`               | Compact nav; desktop links; mobile hamburger; contextual wallet CTA on paid `/audit` only |
+| `ContextualWalletControl`                                                       | `contextual-wallet-control.tsx` | RainbowKit connect / switch / account for paid mode navbar                                |
+| `Web3Providers`                                                                 | `web3-providers.tsx`            | wagmi + RainbowKit + react-query boundary (SSR-safe)                                      |
+| `SiteFooter`                                                                    | `site-footer.tsx`               | Compact product footer                                                                    |
+| `SectionHeading`                                                                | `ui/section-heading.tsx`        | Label + title + lead                                                                      |
+| `PrimaryButton` / `SecondaryButton` / `ButtonLink`                              | `ui/buttons.tsx`                | Actions                                                                                   |
+| `Badge`                                                                         | `ui/badge.tsx`                  | Status / labels                                                                           |
+| `ScoreRing`                                                                     | `ui/score-ring.tsx`             | Deterministic score + grade as text                                                       |
+| `CategoryBar`                                                                   | `ui/category-bar.tsx`           | Category breakdown bars                                                                   |
+| `ReportPreview`                                                                 | `ui/report-preview.tsx`         | Landing / example report preview                                                          |
+| `ProgressStepper`                                                               | `ui/progress-stepper.tsx`       | Processing steps (no fake %)                                                              |
+| `StatusBadge`                                                                   | `ui/status-badge.tsx`           | Audit lifecycle                                                                           |
+| `EmptyState` / `ErrorState` / `LoadingState` / `RejectedState` / `TimeoutState` | `ui/empty-state.tsx`            | Terminal UX states                                                                        |
+| `AuditForm`                                                                     | `audit-form.tsx`                | Create audit                                                                              |
+| `StatusPoller`                                                                  | `status-poller.tsx`             | Processing + terminal routing                                                             |
+| `ReportView`                                                                    | `report-view.tsx`               | Score, findings, AI, share                                                                |
 
 Utility classes: `apps/web/app/globals.css` (`.al-btn*`, `.al-card*`, `.al-input*`, `.al-badge*`).
 

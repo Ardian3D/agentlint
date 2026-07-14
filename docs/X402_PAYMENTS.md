@@ -83,7 +83,21 @@ After a historical HTTP **202** `PAYMENT_SETTLEMENT_PENDING`, the browser must n
 2. Client polls with bounded backoff after `settlement_pending`; stops on unmount or terminal status.
 3. Polling **never** pays again, never calls settle, never creates a challenge, never asks the wallet to sign.
 4. When server reports `settled` + `publicHandle`: UI shows payment confirmed; navigates to `/audits/{handle}` (processing) or `/reports/{handle}` (completed).
-5. Refresh restore: `sessionStorage` keeps only opaque `requirementId` + non-secret UI mode/target display — **never** signatures or payment payloads. On load, re-read server status.
+5. Refresh restore: `sessionStorage` keeps only opaque `requirementId` + non-secret target display — **never** signatures or payment payloads. Restore runs **after hydration** only (mode first paint comes from `?mode=` URL, not sessionStorage). On restore, re-read server status and navigate immediately when settled + handle is ready.
+6. No second payment, no re-sign, no re-settle on restore.
+
+## Wallet stack (browser)
+
+| Layer                      | Package                                        | Role                                                                   |
+| -------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------- |
+| Connect modal / account UI | `@rainbow-me/rainbowkit`                       | Wallet selection + account presentation                                |
+| Account / chain / switch   | `wagmi` (`ssr: true`)                          | Connection state, reconnect, network switch                            |
+| Chain primitives           | `viem`                                         | X Layer testnet (`defineChain` id **1952**, OKB, testnet RPC/explorer) |
+| x402 authorization         | `@agentlint/payments/browser` + ExactEvmScheme | Official payment payload / PAYMENT-SIGNATURE only                      |
+
+**Not used:** Privy, SIWE/SIWX, embedded wallets, custom competing EIP-1193 connection state.
+
+**Paid UX (single primary action):** Connect wallet → Switch to X Layer testnet (if needed) → **Pay** (internal challenge on click → sign → verify → settle → audit). Challenge creation is not a user-facing step.
 
 ## Local data repair
 
@@ -114,9 +128,10 @@ Repairs settled rows with `public_handle` + null `audit_id`, and clears stale `P
 
 ## Wallet E2E (browser)
 
-- Free path remains on audit page.
-- Paid path: challenge → connect **on click** → chain check / switch to X Layer testnet → official ExactEvmScheme authorization → `PAYMENT-SIGNATURE`.
+- Free path remains on audit page without wallet requirement.
+- Paid path: connect **on click** → chain check / switch to X Layer testnet → **Pay** (internal challenge) → official ExactEvmScheme authorization → `PAYMENT-SIGNATURE` → verify → settle → navigate to audit/report.
 - Handles verifying, settlement pending, settled, failed, expired, facilitator unavailable.
+- Hydration: `/audit?mode=paid` server HTML and first client paint agree on mode; wallet/account chrome appears after mount only.
 - Never: seed phrase, auto-connect, log signed payload, render raw authorization, send OKX credentials to browser, accept tx hash as sole proof.
 - Automated tests use mock EIP-1193 + official builder offline.
 - **Live facilitator acceptance NOT CLAIMED** until manual smoke.

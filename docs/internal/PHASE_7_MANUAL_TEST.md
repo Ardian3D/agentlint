@@ -12,7 +12,7 @@ For **Phase 7 acceptance**, the following is **REQUIRED** (not optional):
 
 1. **One live testnet paid audit end-to-end** against the real hosted OKX facilitator on X Layer testnet.
 2. Evidence may come from either:
-   - Browser paid flow on `/audit` → mode **Paid audit** → shared form → Request paid challenge → Connect wallet & pay → official ExactEvmScheme authorization → `PAYMENT-SIGNATURE` → settled → exactly one audit, and/or
+   - Browser paid flow on `/audit?mode=paid` → shared form → **Connect wallet** → **Switch to X Layer** if needed → **Pay** (internal challenge) → official ExactEvmScheme authorization → `PAYMENT-SIGNATURE` → settled → exactly one audit, and/or
    - `X402_SMOKE_CONFIRM=YES pnpm x402:smoke` (script path)
 3. The result must show a **real facilitator** verify/settle path — offline fixtures and mock transports alone are **not** sufficient for Phase 7 ACCEPTED.
 4. Still forbidden: mainnet, real-value funds, funded production wallets committed to repo, automated CI live smoke claims.
@@ -22,24 +22,28 @@ For **Phase 7 acceptance**, the following is **REQUIRED** (not optional):
 Before signing a real payment, confirm:
 
 1. `/audit` has **one** Target URL field (mode selector Free / Paid).
-2. Mode selector **active** segment is dark charcoal with white text (inactive stays light).
-3. Mode switch preserves form values.
-4. Paid panel shows TESTNET / network / amount / recipient; errors appear **inside** the payment panel.
-5. After challenge: primary CTA is **Connect wallet & pay** (not a second “Request paid challenge” label).
-6. Click **Connect wallet & pay** does **not** show `Do not know how to serialize a BigInt` or `Unknown encoding: base64url`.
-7. Stop before approving a real payment unless intentionally completing the live E2E.
+2. `/audit?mode=paid` selects paid mode with **no hydration mismatch** (console free of React hydration errors on mode/aria/tabIndex).
+3. Mode selector **active** segment is dark charcoal with white text (inactive stays light).
+4. Mode switch preserves form values and updates URL (`?mode=paid` / `?mode=free`) without full reload.
+5. Paid panel shows TESTNET / network / amount; recipient/expiry after challenge; errors appear **inside** the payment panel.
+6. Primary CTA is state-aware: **Connect wallet** → **Switch to X Layer testnet** → **Pay 0.01 USD₮0**. No user-facing **Request paid challenge**.
+7. Navbar on paid mode mirrors wallet state after hydration; free mode keeps **Audit an API**.
+8. No wallet modal / signature on page load.
+9. Click **Pay** (when ready) does **not** show `Do not know how to serialize a BigInt` or `Unknown encoding: base64url`.
+10. Stop before approving a real payment unless intentionally completing the live E2E.
 
 ### Settled-state restoration (existing settled payment only — do not pay again)
 
 Using an **already settled** test payment / requirement id:
 
 1. Start API + web (`X402_ENABLED=true` so payment workers start with the API).
-2. Open `/audit` paid mode; ensure safe restore metadata has the opaque `requirementId` (sessionStorage key `agentlint.payment.restore.v1`) **or** trigger a historical 202 path in a prior session.
-3. Confirm UI polls `GET /asp/v1/payments/:requirementId/status` and shows **settled** from the server.
-4. Confirm it does **not** request a wallet signature, does **not** create a new challenge, does **not** call settle.
-5. Confirm redirect to existing `/audits/{publicHandle}` (processing) or `/reports/{publicHandle}` (completed).
-6. Confirm DB intent has **both** `audit_id` and `public_handle`; `safe_error_code` is **null**.
-7. Optional local repair: `pnpm --filter @agentlint/payments repair:settled-attachments` (counts/prefixes only).
+2. Open `/audit?mode=paid`; ensure safe restore metadata has the opaque `requirementId` (sessionStorage key `agentlint.payment.restore.v1`) **or** trigger a historical 202 path in a prior session.
+3. Confirm first paint has no hydration mismatch; restore/poll starts **after** hydration.
+4. Confirm UI polls `GET /asp/v1/payments/:requirementId/status` and shows **settled** from the server.
+5. Confirm it does **not** request a wallet signature, does **not** create a new challenge, does **not** call settle, does **not** open a wallet popup on load.
+6. Confirm **automatic** redirect to existing `/audits/{publicHandle}` (processing) or `/reports/{publicHandle}` (completed) — no manual refresh.
+7. Confirm DB intent has **both** `audit_id` and `public_handle`; `safe_error_code` is **null**.
+8. Optional local repair: `pnpm --filter @agentlint/payments repair:settled-attachments` (counts/prefixes only).
 
 ## Prerequisites (automated already green)
 

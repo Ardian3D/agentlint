@@ -46,11 +46,13 @@ test.describe("landing page", () => {
 
   test("hero CTA navigates to audit form", async ({ page }) => {
     await page.goto("/");
-    await page
+    // Prefer the hero CTA inside main (not footer) so click is unambiguous.
+    const heroCta = page
+      .getByRole("main")
       .getByRole("link", { name: /Audit an API/i })
-      .first()
-      .click();
-    await expect(page).toHaveURL(/\/audit/);
+      .first();
+    await expect(heroCta).toBeVisible();
+    await Promise.all([page.waitForURL(/\/audit/), heroCta.click()]);
     await expect(page.getByLabel(/Public agent or API URL/i)).toBeVisible();
   });
 

@@ -1,13 +1,14 @@
 "use client";
 
 /**
- * Paid audit payment panel — status + challenge summary + actions.
- * Errors render inside this panel (no standalone persistent failure card).
+ * Paid audit payment panel — status + summary + single primary action.
+ * Challenge creation is internal (on Pay click), never a user-facing step.
  * Never renders signed payloads or raw authorization.
  */
 
 import { Badge } from "./ui/badge";
 import { PrimaryButton, SecondaryButton } from "./ui/buttons";
+import { SAFE_PAYMENT_DISPLAY, payButtonLabelFromChallenge } from "../lib/safe-payment-display";
 
 export type PaymentUiState =
   | "idle"
@@ -54,12 +55,14 @@ export type PaymentChallengeSummary = {
   protectedOperation?: string;
 };
 
+export type PaidCtaKind = "connect" | "switch" | "pay" | "busy" | "hidden";
+
 const STATE_COPY: Record<string, string> = {
-  idle: "Request a paid challenge after the form is valid and consent is checked.",
-  preparing_challenge: "Preparing payment challenge…",
-  preparing: "Preparing payment challenge…",
-  challenge_ready: "Review the payment summary, then connect your wallet to pay.",
-  payment_required: "Review the payment summary, then connect your wallet to pay.",
+  idle: "Connect your wallet, switch to X Layer testnet if needed, then pay to start the audit.",
+  preparing_challenge: "Preparing payment…",
+  preparing: "Preparing payment…",
+  challenge_ready: "Review the payment summary, then confirm in your wallet.",
+  payment_required: "Review the payment summary, then confirm in your wallet.",
   connecting_wallet: "Connecting wallet…",
   wrong_network: "Switch to X Layer testnet (chain 1952) to continue.",
   wallet_unsupported: "No compatible browser wallet was detected.",
@@ -75,7 +78,7 @@ const STATE_COPY: Record<string, string> = {
   starting_audit: "Payment confirmed. Your audit is starting.",
   audit_starting: "Payment confirmed. Your audit is starting.",
   completed: "Payment confirmed. Your report is ready.",
-  expired: "Payment requirement expired. Request a new challenge.",
+  expired: "Payment session expired. Try payment again.",
   facilitator_unavailable: "Payment facilitator is temporarily unavailable. Try again later.",
   failed_before_submission:
     "We couldn’t prepare the payment authorization. No payment was submitted.",
@@ -86,7 +89,7 @@ const STATE_COPY: Record<string, string> = {
 };
 
 const PROGRESS_STEPS = [
-  { id: "challenge", label: "Preparing payment challenge" },
+  { id: "prepare", label: "Preparing payment" },
   { id: "wallet", label: "Awaiting wallet approval" },
   { id: "authorization", label: "Preparing payment authorization" },
   { id: "verify", label: "Verifying payment" },
@@ -143,38 +146,47 @@ function normalizeState(state: PaymentUiState): PaymentUiState {
 export function PaymentPanel(props: {
   state: PaymentUiState;
   challenge?: PaymentChallengeSummary | null;
+  /** Pre-challenge safe summary fields (network/asset/amount display). */
+  preview?: {
+    targetDisplay?: string;
+    amountDisplay?: string;
+    assetSymbol?: string;
+    networkLabel?: string;
+  } | null;
   error?: string | null;
   /** Override status copy (e.g. server-authoritative settled messages). */
   statusMessage?: string | null;
   formReady?: boolean;
   busy?: boolean;
-  onRequestChallenge?: () => void;
-  onConnectAndPay?: () => void;
-  onSwitchNetwork?: () => void;
-  onRetryChallenge?: () => void;
+  /** Single primary CTA kind. */
+  primaryKind: PaidCtaKind;
+  primaryLabel: string;
+  primaryEnabled: boolean;
+  onPrimaryAction?: () => void;
+  onRetry?: () => void;
 }) {
   const {
     state: rawState,
     challenge,
+    preview,
     error,
     statusMessage,
     formReady = false,
     busy = false,
-    onRequestChallenge,
-    onConnectAndPay,
-    onSwitchNetwork,
-    onRetryChallenge,
+    primaryKind,
+    primaryLabel,
+    primaryEnabled,
+    onPrimaryAction,
+    onRetry,
   } = props;
 
   const state = normalizeState(rawState);
   const step = progressIndex(rawState);
   const statusText = statusMessage?.trim() || STATE_COPY[state] || STATE_COPY.idle;
 
-  /** Pending confirmation is in-progress, not a destructive failure. */
   const isPendingWarning = state === "settlement_pending";
   const showErrorBox = Boolean(error) && !isPendingWarning;
 
-  // Use includes() so TypeScript does not narrow `state` via boolean const (breaks later checks).
   const ASYNC_STATES: readonly PaymentUiState[] = [
     "preparing_challenge",
     "preparing",
@@ -189,50 +201,27 @@ export function PaymentPanel(props: {
   ];
   const terminalBusy = busy || ASYNC_STATES.includes(state);
 
-  /** Before challenge: primary is Request paid challenge. After ready: Connect wallet & pay. */
-  const showPrimaryRequest =
-    !challenge &&
-    state !== "starting_audit" &&
-    state !== "completed" &&
-    state !== "settled" &&
-    state !== "failed_after_submission";
-
-  const showConnectAndPay =
-    Boolean(challenge) &&
-    (state === "challenge_ready" ||
-      state === "wrong_network" ||
-      state === "connecting_wallet" ||
-      state === "awaiting_signature" ||
-      state === "preparing_authorization" ||
-      state === "failed_before_submission" ||
-      state === "user_rejected");
-
-  /** Secondary "Request new…" only when recovering — never both primary request labels for same ready state. */
-  const showRequestNew =
-    Boolean(challenge) &&
+  const showRetry =
+    !terminalBusy &&
     (state === "expired" ||
       state === "failed_after_submission" ||
       state === "failed_before_submission" ||
       state === "user_rejected" ||
-      state === "facilitator_unavailable" ||
-      state === "challenge_ready");
-
-  const canRequest =
-    formReady &&
-    !terminalBusy &&
-    (state === "idle" ||
-      state === "failed_after_submission" ||
-      state === "failed_before_submission" ||
-      state === "expired" ||
-      state === "user_rejected" ||
       state === "facilitator_unavailable");
 
-  const canPay =
-    Boolean(challenge) &&
-    formReady &&
-    !terminalBusy &&
-    state !== "completed" &&
-    state !== "settled";
+  const summaryAmount =
+    challenge?.amountDisplay ?? preview?.amountDisplay ?? SAFE_PAYMENT_DISPLAY.amountDisplay;
+  const summaryAsset =
+    challenge?.assetSymbol ?? preview?.assetSymbol ?? SAFE_PAYMENT_DISPLAY.assetSymbol;
+  const summaryNetwork =
+    challenge?.networkLabel ?? preview?.networkLabel ?? SAFE_PAYMENT_DISPLAY.networkLabel;
+  const summaryTarget = challenge?.targetDisplay ?? preview?.targetDisplay;
+  const showSummary = true;
+
+  const resolvedPrimaryLabel =
+    primaryKind === "pay"
+      ? primaryLabel || payButtonLabelFromChallenge(challenge?.amountDisplay ?? summaryAmount)
+      : primaryLabel;
 
   return (
     <section
@@ -305,47 +294,55 @@ export function PaymentPanel(props: {
         </ol>
       ) : null}
 
-      {challenge ? (
+      {showSummary ? (
         <dl
           className="mt-4 grid grid-cols-1 gap-x-4 gap-y-2 text-sm sm:grid-cols-[minmax(6rem,auto)_1fr]"
           data-testid="payment-challenge-summary"
         >
           <dt className="text-[var(--al-color-charcoal-muted)]">Network</dt>
           <dd className="m-0 min-w-0 break-words font-medium text-[var(--al-color-charcoal)]">
-            {challenge.networkLabel}
-            {challenge.networkCaip2 ? (
+            {summaryNetwork}
+            {challenge?.networkCaip2 ? (
               <span className="mt-0.5 block text-xs font-normal text-[var(--al-color-charcoal-muted)]">
                 {challenge.networkCaip2}
               </span>
-            ) : null}
+            ) : (
+              <span className="mt-0.5 block text-xs font-normal text-[var(--al-color-charcoal-muted)]">
+                {SAFE_PAYMENT_DISPLAY.networkCaip2}
+              </span>
+            )}
           </dd>
           <dt className="text-[var(--al-color-charcoal-muted)]">Asset</dt>
-          <dd className="m-0 font-medium text-[var(--al-color-charcoal)]">
-            {challenge.assetSymbol}
-          </dd>
+          <dd className="m-0 font-medium text-[var(--al-color-charcoal)]">{summaryAsset}</dd>
           <dt className="text-[var(--al-color-charcoal-muted)]">Amount</dt>
-          <dd className="m-0 font-medium text-[var(--al-color-charcoal)]">
-            {challenge.amountDisplay}
-          </dd>
-          <dt className="text-[var(--al-color-charcoal-muted)]">Recipient</dt>
-          <dd className="m-0 min-w-0 break-all font-medium text-[var(--al-color-charcoal)]">
-            {challenge.recipientSummary}
-          </dd>
-          {challenge.targetDisplay ? (
+          <dd className="m-0 font-medium text-[var(--al-color-charcoal)]">{summaryAmount}</dd>
+          {challenge?.recipientSummary ? (
             <>
-              <dt className="text-[var(--al-color-charcoal-muted)]">Target</dt>
+              <dt className="text-[var(--al-color-charcoal-muted)]">Recipient</dt>
               <dd className="m-0 min-w-0 break-all font-medium text-[var(--al-color-charcoal)]">
-                {challenge.targetDisplay}
+                {challenge.recipientSummary}
               </dd>
             </>
           ) : null}
-          <dt className="text-[var(--al-color-charcoal-muted)]">Expires</dt>
-          <dd className="m-0 font-medium text-[var(--al-color-charcoal)]">
-            {new Date(challenge.expiresAt).toLocaleString()}
-          </dd>
+          {summaryTarget ? (
+            <>
+              <dt className="text-[var(--al-color-charcoal-muted)]">Target</dt>
+              <dd className="m-0 min-w-0 break-all font-medium text-[var(--al-color-charcoal)]">
+                {summaryTarget}
+              </dd>
+            </>
+          ) : null}
+          {challenge?.expiresAt ? (
+            <>
+              <dt className="text-[var(--al-color-charcoal-muted)]">Expires</dt>
+              <dd className="m-0 font-medium text-[var(--al-color-charcoal)]">
+                {new Date(challenge.expiresAt).toLocaleString()}
+              </dd>
+            </>
+          ) : null}
           <dt className="text-[var(--al-color-charcoal-muted)]">Operation</dt>
           <dd className="m-0 break-all font-medium text-[var(--al-color-charcoal)]">
-            {challenge.protectedOperation ?? "POST /asp/v1/audit"}
+            {challenge?.protectedOperation ?? SAFE_PAYMENT_DISPLAY.protectedOperation}
           </dd>
         </dl>
       ) : null}
@@ -370,61 +367,45 @@ export function PaymentPanel(props: {
         </p>
       ) : null}
 
-      {!formReady ? (
+      {!formReady && primaryKind === "pay" ? (
         <p
           className="mt-3 text-xs leading-5 text-[var(--al-color-charcoal-muted)]"
           data-testid="payment-form-gate"
         >
-          Enter a valid public target URL and confirm consent to enable paid actions.
+          Enter a valid public target URL and confirm consent to enable payment.
         </p>
       ) : null}
 
       <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        {showPrimaryRequest ? (
+        {primaryKind !== "hidden" ? (
           <PrimaryButton
             type="button"
-            onClick={onRequestChallenge}
-            disabled={!canRequest}
-            data-testid="paid-request-challenge"
+            onClick={onPrimaryAction}
+            disabled={!primaryEnabled || terminalBusy}
+            data-testid={
+              primaryKind === "connect"
+                ? "paid-connect-wallet"
+                : primaryKind === "switch"
+                  ? "paid-switch-network"
+                  : primaryKind === "busy"
+                    ? "paid-primary-busy"
+                    : "paid-primary-pay"
+            }
             className="w-full sm:w-auto"
           >
-            Request paid challenge
+            {resolvedPrimaryLabel}
           </PrimaryButton>
         ) : null}
 
-        {showConnectAndPay ? (
-          <PrimaryButton
-            type="button"
-            onClick={onConnectAndPay}
-            disabled={!canPay}
-            data-testid="paid-connect-and-pay"
-            className="w-full sm:w-auto"
-          >
-            Connect wallet &amp; pay
-          </PrimaryButton>
-        ) : null}
-
-        {(state === "wrong_network" || state === "challenge_ready") && challenge ? (
+        {showRetry ? (
           <SecondaryButton
             type="button"
-            onClick={onSwitchNetwork}
+            onClick={onRetry}
             disabled={terminalBusy}
-            data-testid="paid-switch-network"
+            data-testid="paid-retry-payment"
             className="w-full sm:w-auto"
           >
-            Switch to X Layer testnet
-          </SecondaryButton>
-        ) : null}
-
-        {showRequestNew && !showPrimaryRequest ? (
-          <SecondaryButton
-            type="button"
-            onClick={onRetryChallenge}
-            disabled={terminalBusy}
-            data-testid="paid-retry-challenge"
-            className="w-full sm:w-auto"
-          >
-            Request new payment challenge
+            Try payment again
           </SecondaryButton>
         ) : null}
       </div>

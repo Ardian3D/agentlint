@@ -73,15 +73,23 @@ describe("AuditJobQueue + audit state integration", () => {
     await redis.close();
   });
 
-  beforeEach(async () => {
+  async function wipeAllAuditJobRedisKeys(): Promise<void> {
     await redis.client.del(
       AUDIT_JOB_PENDING_KEY,
       AUDIT_JOB_PROCESSING_KEY,
       AUDIT_JOB_OUTBOX_KEY,
       AUDIT_JOB_DEAD_KEY,
     );
+    // Chunk DEL — spreading hundreds of keys can hit call-arg limits and leave recovery/dedup pollution.
     const keys = await redis.client.keys("agentlint:audit:job:*");
-    if (keys.length) await redis.client.del(...keys);
+    for (let i = 0; i < keys.length; i += 100) {
+      const chunk = keys.slice(i, i + 100);
+      if (chunk.length) await redis.client.del(...chunk);
+    }
+  }
+
+  beforeEach(async () => {
+    await wipeAllAuditJobRedisKeys();
   });
 
   async function createPendingAudit(pathSuffix: string) {
@@ -109,9 +117,11 @@ describe("AuditJobQueue + audit state integration", () => {
   }
 
   async function ageAuditCreatedAt(auditId: string, ageMs: number) {
-    // Use a far-past timestamp so this row is oldest-first in recovery batch scans
-    // even when the shared test DB has leftover pending rows from other suites.
-    const past = new Date(Date.now() - ageMs);
+    // Shared test DB accumulates pending rows. Recovery lists oldest-first with a
+    // hard batch cap — pin this row near the epoch so it always wins the scan.
+    // ageMs is retained for call-site clarity; grace is relative to wall-clock now.
+    void ageMs;
+    const past = new Date(1 + (Date.now() % 1_000_000));
     await db.pool.query("UPDATE audits SET created_at = $1 WHERE id = $2", [past, auditId]);
   }
 
@@ -463,14 +473,7 @@ describe("AuditJobQueue + audit state integration", () => {
     }
 
     async function wipeQueueMarkers(): Promise<void> {
-      await redis.client.del(
-        AUDIT_JOB_PENDING_KEY,
-        AUDIT_JOB_PROCESSING_KEY,
-        AUDIT_JOB_OUTBOX_KEY,
-        AUDIT_JOB_DEAD_KEY,
-      );
-      const keys = await redis.client.keys("agentlint:audit:job:*");
-      if (keys.length) await redis.client.del(...keys);
+      await wipeAllAuditJobRedisKeys();
     }
 
     it("full Redis queue/outbox loss + pending DB audit → recovery enqueues once", async () => {
