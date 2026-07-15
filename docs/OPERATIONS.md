@@ -4,7 +4,9 @@ Server-authoritative operational controls for production-safe running of AgentLi
 
 **Phase 8 status:** **ACCEPTED** (product-owner + security manual review, 2026-07-15).  
 Final accepted source SHA: `dfd0894334282e2f21109ee77000c87f270144a8`.  
-Manual checklist: `docs/internal/PHASE_8_MANUAL_TEST.md`. Phase 9 was not started in acceptance.
+Manual checklist: `docs/internal/PHASE_8_MANUAL_TEST.md`.
+
+**Phase 9:** planning in progress (`docs/internal/PHASE_9_PLAN.md`, `docs/DEPLOYMENT.md`) — production deploy not started; Phase 9 not ACCEPTED.
 
 ## Accepted product deviation (MVP)
 

@@ -2,16 +2,16 @@
 
 ## 1. Phase Status
 
-| Field                          | Value                                                                                          |
-| ------------------------------ | ---------------------------------------------------------------------------------------------- |
-| **Status**                     | **ACCEPTED** — product-owner operational + security review complete (2026-07-15)               |
-| **Starting SHA**               | `4504816706aaeeb49d835e9622624f3e71ba8150`                                                     |
-| **Implementation ending SHA**  | `5c4f4b9daeffa790458cf40557ba85bc79c39ef5`                                                     |
-| **Final accepted source SHA**  | `dfd0894334282e2f21109ee77000c87f270144a8`                                                     |
-| **Product-owner acceptance**   | 2026-07-15                                                                                     |
-| **Security acceptance**        | 2026-07-15                                                                                     |
-| **Phase 7**                    | **ACCEPTED** (2026-07-15)                                                                      |
-| **Phase 9**                    | **Not started** in this acceptance work                                                        |
+| Field                         | Value                                                                            |
+| ----------------------------- | -------------------------------------------------------------------------------- |
+| **Status**                    | **ACCEPTED** — product-owner operational + security review complete (2026-07-15) |
+| **Starting SHA**              | `4504816706aaeeb49d835e9622624f3e71ba8150`                                       |
+| **Implementation ending SHA** | `5c4f4b9daeffa790458cf40557ba85bc79c39ef5`                                       |
+| **Final accepted source SHA** | `dfd0894334282e2f21109ee77000c87f270144a8`                                       |
+| **Product-owner acceptance**  | 2026-07-15                                                                       |
+| **Security acceptance**       | 2026-07-15                                                                       |
+| **Phase 7**                   | **ACCEPTED** (2026-07-15)                                                        |
+| **Phase 9**                   | **Not started** in this acceptance work                                          |
 
 Manual checklist: `docs/internal/PHASE_8_MANUAL_TEST.md` (items 1–52 **PASS**).
 
@@ -435,18 +435,18 @@ Manual checklist items 42–52 verified **PASS** on 2026-07-15 (fixtures + live 
 
 ## Final manual product-owner and security acceptance (2026-07-15)
 
-| Area | Result |
-| ---- | ------ |
-| Pre-flight (branch master, clean tree at source HEAD, API/web/pg/redis/workers) | PASS |
-| Operator auth (missing/wrong/malformed/valid; public isolation; no token leak) | PASS |
-| Controls CAS + free/paid/exec/AI gates + restore | PASS |
-| Quotas, denylist, SSRF | PASS |
-| Heartbeats, readiness, alerts (dedupe, no secrets) | PASS |
-| Economics / diagnostics privacy | PASS |
-| Retention dry-run + confirm required; no destructive apply on shared data | PASS |
-| Public product + report hero + AI pending/completed UX | PASS |
-| Security regression (bundle/DTO/logs/SSRF/internal routes) | PASS |
-| Restoration | PASS — controls open, denylist empty, no payment, no push, Phase 9 not started |
+| Area                                                                            | Result                                                                         |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Pre-flight (branch master, clean tree at source HEAD, API/web/pg/redis/workers) | PASS                                                                           |
+| Operator auth (missing/wrong/malformed/valid; public isolation; no token leak)  | PASS                                                                           |
+| Controls CAS + free/paid/exec/AI gates + restore                                | PASS                                                                           |
+| Quotas, denylist, SSRF                                                          | PASS                                                                           |
+| Heartbeats, readiness, alerts (dedupe, no secrets)                              | PASS                                                                           |
+| Economics / diagnostics privacy                                                 | PASS                                                                           |
+| Retention dry-run + confirm required; no destructive apply on shared data       | PASS                                                                           |
+| Public product + report hero + AI pending/completed UX                          | PASS                                                                           |
+| Security regression (bundle/DTO/logs/SSRF/internal routes)                      | PASS                                                                           |
+| Restoration                                                                     | PASS — controls open, denylist empty, no payment, no push, Phase 9 not started |
 
 **Final accepted source SHA:** `dfd0894334282e2f21109ee77000c87f270144a8`  
 **Evidence:** `docs/internal/PHASE_8_MANUAL_TEST.md`; harness 32/32; `ops:fixture` 40; `test:operations` 47; security 87; public-copy; web 112; e2e report-fixture + visual-review 19.

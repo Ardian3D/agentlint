@@ -19,17 +19,17 @@
 
 ## Evidence sources used
 
-| Source | Result |
-| ------ | ------ |
-| Ephemeral operator harness (isolated app + strong token; not committed) | **32/32 PASS** |
-| `pnpm ops:fixture` | **40/40 PASS** |
-| `pnpm test:operations` | **47 PASS** |
-| `pnpm test:security` | **87 PASS** |
-| `pnpm test:public-copy` | **PASS** |
-| `pnpm --filter @agentlint/web test:web` | **112 PASS** |
-| Playwright `e2e/report-fixture.spec.ts` + `e2e/visual-review.spec.ts` | **19 PASS** |
-| Live `/health`, `/ready`, public report DTO + report page | healthy / ready; completed AI; NOT READY hero |
-| Prior approved live DeepSeek completion + AI pending loader UX | accepted in earlier Phase 8 sessions |
+| Source                                                                  | Result                                        |
+| ----------------------------------------------------------------------- | --------------------------------------------- |
+| Ephemeral operator harness (isolated app + strong token; not committed) | **32/32 PASS**                                |
+| `pnpm ops:fixture`                                                      | **40/40 PASS**                                |
+| `pnpm test:operations`                                                  | **47 PASS**                                   |
+| `pnpm test:security`                                                    | **87 PASS**                                   |
+| `pnpm test:public-copy`                                                 | **PASS**                                      |
+| `pnpm --filter @agentlint/web test:web`                                 | **112 PASS**                                  |
+| Playwright `e2e/report-fixture.spec.ts` + `e2e/visual-review.spec.ts`   | **19 PASS**                                   |
+| Live `/health`, `/ready`, public report DTO + report page               | healthy / ready; completed AI; NOT READY hero |
+| Prior approved live DeepSeek completion + AI pending loader UX          | accepted in earlier Phase 8 sessions          |
 
 ---
 
@@ -114,39 +114,39 @@
 
 ### Additional security / AI items verified in this acceptance
 
-| Item | Result | Evidence |
-| ---- | ------ | -------- |
-| SSRF localhost / metadata blocked | PASS | harness + live POST audits → 403 public-safe codes |
-| Token never in response bodies | PASS | harness tokenAbsent; live report DTO scrubbed |
-| No secret in browser report page | PASS | no `OPERATOR_TOKEN` / `DEEPSEEK_API_KEY` / `sk-` shapes |
-| Completed AI advisory displays | PASS | live report `ai.status=completed`; e2e completed report |
-| Pending AI loader / polling UX | PASS | e2e visual-review AI pending; web unit polling tests; commit `dfd0894` |
-| Polling does not call DeepSeek | PASS | client polls GET report only (`ai-advisory-polling` tests) |
-| Public-copy no hackathon wording | PASS | `pnpm test:public-copy` |
-| Controls restored open after tests | PASS | DB all flags true; denylist empty; harness `final-controls-open` |
-| `report_json` / score immutable through AI workflows | PASS | prior live AI session + polling immutability tests |
+| Item                                                 | Result | Evidence                                                               |
+| ---------------------------------------------------- | ------ | ---------------------------------------------------------------------- |
+| SSRF localhost / metadata blocked                    | PASS   | harness + live POST audits → 403 public-safe codes                     |
+| Token never in response bodies                       | PASS   | harness tokenAbsent; live report DTO scrubbed                          |
+| No secret in browser report page                     | PASS   | no `OPERATOR_TOKEN` / `DEEPSEEK_API_KEY` / `sk-` shapes                |
+| Completed AI advisory displays                       | PASS   | live report `ai.status=completed`; e2e completed report                |
+| Pending AI loader / polling UX                       | PASS   | e2e visual-review AI pending; web unit polling tests; commit `dfd0894` |
+| Polling does not call DeepSeek                       | PASS   | client polls GET report only (`ai-advisory-polling` tests)             |
+| Public-copy no hackathon wording                     | PASS   | `pnpm test:public-copy`                                                |
+| Controls restored open after tests                   | PASS   | DB all flags true; denylist empty; harness `final-controls-open`       |
+| `report_json` / score immutable through AI workflows | PASS   | prior live AI session + polling immutability tests                     |
 
 ---
 
 ## Restoration confirmation (end of review)
 
-| Check | Status |
-| ----- | ------ |
+| Check                                                        | Status                                                                          |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------- |
 | Operational controls open (free/paid/exec/AI/payment intake) | **Restored** — all `t`, maintenance null, `updated_by=system` / harness restore |
-| Disposable denylist rules | **None remaining** (0 rows) |
-| Destructive retention | **Not run** on normal development dataset |
-| Live payment / wallet signature | **None** |
-| New live DeepSeek provider call in this acceptance | **None** (used already-completed AI report + fixtures) |
-| Temp acceptance harness | **Removed** (not committed) |
-| Source tree | **Clean** before docs commit |
-| Phase 9 | **Not started** |
-| Push | **Not performed** |
+| Disposable denylist rules                                    | **None remaining** (0 rows)                                                     |
+| Destructive retention                                        | **Not run** on normal development dataset                                       |
+| Live payment / wallet signature                              | **None**                                                                        |
+| New live DeepSeek provider call in this acceptance           | **None** (used already-completed AI report + fixtures)                          |
+| Temp acceptance harness                                      | **Removed** (not committed)                                                     |
+| Source tree                                                  | **Clean** before docs commit                                                    |
+| Phase 9                                                      | **Not started**                                                                 |
+| Push                                                         | **Not performed**                                                               |
 
 ## Sign-off
 
-| Role            | Name                         | Date       | Result     |
-| --------------- | ---------------------------- | ---------- | ---------- |
-| Product owner   | Phase 8 manual acceptance    | 2026-07-15 | **PASS / ACCEPTED** |
-| Security review | Phase 8 manual acceptance    | 2026-07-15 | **PASS / ACCEPTED** |
+| Role            | Name                      | Date       | Result              |
+| --------------- | ------------------------- | ---------- | ------------------- |
+| Product owner   | Phase 8 manual acceptance | 2026-07-15 | **PASS / ACCEPTED** |
+| Security review | Phase 8 manual acceptance | 2026-07-15 | **PASS / ACCEPTED** |
 
 **Phase 8 is ACCEPTED.** Phase 9 was not started in this work.

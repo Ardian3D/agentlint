@@ -1,7 +1,7 @@
-﻿# AgentLint Risk Register
+# AgentLint Risk Register
 
-- **Version:** 1.13 (Endpoint readiness vs response hygiene product correctness)
-- **Date:** 2026-07-15
+- **Version:** 1.14 (Phase 9 production launch planning)
+- **Date:** 2026-07-16
 - **Source:** PRD v1.1 §39 expanded for Phase 0 operations
 - **Owner model:** Component-level until a named operator is assigned
 
@@ -401,4 +401,40 @@ Probability and impact use: **Low | Medium | High | Critical**.
 | **Mitigation**  | Separate deterministic `endpointOutcome` + `readinessVerdict`; primary hero shows verdict; score labeled **Response hygiene** when not ready; status-specific finding copy; share/status/DTO use same fields; AI forbidden from setting outcome/verdict; legacy derive at read time without score rewrite. **score-v1.1 numeric model unchanged.** |
 | **Detection**   | Unit/fixture tests for 404/500 → `not_ready`; public-copy / share summary tests reject “Grade A readiness”; report hero presentation tests.                                                                                                                                                                                                        |
 | **Owner**       | `@agentlint/shared` endpoint-outcome + web report hero + public DTO                                                                                                                                                                                                                                                                                |
-| **Status**      | Mitigated in code; Phase 8 product-owner report-hero re-review **PASS** (2026-07-15); Phase 8 **ACCEPTED**.                                                                                                                                                                                                                                         |
+| **Status**      | Mitigated in code; Phase 8 product-owner report-hero re-review **PASS** (2026-07-15); Phase 8 **ACCEPTED**.                                                                                                                                                                                                                                        |
+
+## R-033 API worker co-location capacity and restart risk
+
+| Field           | Detail                                                                                                                                                                                        |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | MVP runs audit and payment workers inside the API process. Rolling restarts or memory pressure can pause outbound audits and reconciliation until the new process claims leases.              |
+| **Probability** | Medium                                                                                                                                                                                        |
+| **Impact**      | Medium                                                                                                                                                                                        |
+| **Mitigation**  | Redis job leases + orphan recovery; payment recovery workers; graceful SIGTERM shutdown; document scale-out to dedicated worker process; readiness does not hide intentional execution pause. |
+| **Detection**   | Stale worker heartbeats; queue depth alerts; settled-without-audit counts.                                                                                                                    |
+| **Owner**       | `apps/api` + Phase 9 ops                                                                                                                                                                      |
+| **Phase 9**     | Accepted residual for MVP architecture; revisit if SLOs require split workers.                                                                                                                |
+
+## R-034 Missing production packaging artifacts
+
+| Field           | Detail                                                                                                                                                      |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Repository lacks Dockerfiles/host manifests at Phase 9 planning start, increasing risk of ad-hoc production images or secret leakage in hand-built deploys. |
+| **Probability** | Medium                                                                                                                                                      |
+| **Impact**      | High if secrets baked into images or wrong start commands omit workers.                                                                                     |
+| **Mitigation**  | Phase 9 packaging work: multi-stage Dockerfiles, frozen lockfile installs, documented start commands, secret injection only at runtime.                     |
+| **Detection**   | Deploy checklist; image scan; no `.env` in image layers.                                                                                                    |
+| **Owner**       | Phase 9 deployment                                                                                                                                          |
+| **Status**      | Open — planned P9-B.                                                                                                                                        |
+
+## R-035 Production configuration drift (CORS, CSP, proxy, origins)
+
+| Field           | Detail                                                                                                                                                                            |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Staging/production mis-set `CORS_ORIGINS`, `TRUST_PROXY`, or CSP `connect-src` can break clients or allow IP spoofing for rate limits; localhost-only CSP blocked real API calls. |
+| **Probability** | Medium                                                                                                                                                                            |
+| **Impact**      | High (availability / abuse accounting)                                                                                                                                            |
+| **Mitigation**  | `docs/ENV_PRODUCTION.md` + `.env.production.example`; CSP builds connect-src from `NEXT_PUBLIC_API_BASE_URL`; smoke checklist verifies CORS and trusted proxy assumptions.        |
+| **Detection**   | Post-deploy smoke; browser console CSP reports; rate-limit anomaly review.                                                                                                        |
+| **Owner**       | web + api deploy config                                                                                                                                                           |
+| **Status**      | Partially mitigated (CSP fix in Phase 9 planning); full closure after staging smoke.                                                                                              |

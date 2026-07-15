@@ -19,7 +19,7 @@ Planned product capabilities:
 - Marketplace listing clarity feedback
 - Shareable report and badge
 
-**Current technical status:** Phases 1–8 are implemented. Phase 8 (operations, analytics, and abuse controls) is **ACCEPTED** (product-owner + security manual review, 2026-07-15; final accepted source `dfd0894334282e2f21109ee77000c87f270144a8`). Phase 4 deterministic audit engine (`@agentlint/audit-engine`), Phase 5 constrained DeepSeek enrichment (`@agentlint/ai-enrichment`, disabled by default), Phase 6 public web product + public/unlisted report APIs (`apps/web`, `apps/api`), Phase 7 **testnet-only** x402 V2 payment gating (`@agentlint/payments`, `POST /asp/v1/audit`), and Phase 8 DB-backed kill switches, denylist, quotas, protected internal operator API, retention dry-run/apply are available. **x402 is disabled by default** (`X402_ENABLED=false`). Operator surface is **disabled** unless a strong server-side `OPERATOR_TOKEN` is set. Phase 9 has not started. Ownership verification and public admin dashboards are not available.
+**Current technical status:** Phases 1–8 are implemented. Phase 8 (operations, analytics, and abuse controls) is **ACCEPTED** (product-owner + security manual review, 2026-07-15; final accepted source `dfd0894334282e2f21109ee77000c87f270144a8`). Phase 9 (hardening and production deployment) is **in planning** — architecture, env inventory, and runbooks exist; production deploy has not started and Phase 9 is not accepted. Phase 4 deterministic audit engine (`@agentlint/audit-engine`), Phase 5 constrained DeepSeek enrichment (`@agentlint/ai-enrichment`, disabled by default), Phase 6 public web product + public/unlisted report APIs (`apps/web`, `apps/api`), Phase 7 **testnet-only** x402 V2 payment gating (`@agentlint/payments`, `POST /asp/v1/audit`), and Phase 8 DB-backed kill switches, denylist, quotas, protected internal operator API, retention dry-run/apply are available. **x402 is disabled by default** (`X402_ENABLED=false`). Operator surface is **disabled** unless a strong server-side `OPERATOR_TOKEN` is set. Ownership verification and public admin dashboards are not available.
 
 ## Monorepo structure
 
@@ -50,6 +50,11 @@ docs/
   ABUSE_CONTROLS.md    Rate limits, denylist, concurrency (Phase 8)
   ANALYTICS.md         Protected operational metrics (Phase 8)
   RETENTION.md         Bounded retention policy (Phase 8)
+  PRODUCTION_ARCHITECTURE.md  Service boundaries (Phase 9 planning)
+  ENV_PRODUCTION.md    Production env/secret inventory (Phase 9)
+  DEPLOYMENT.md        Deploy runbook (Phase 9 planning)
+  ROLLBACK.md          Rollback runbook (Phase 9 planning)
+  BACKUP_RESTORE.md    Backup/restore (Phase 9 planning)
 scripts/public-copy/   Public identity language scanner
 tests/                 Cross-cutting test notes
 ```

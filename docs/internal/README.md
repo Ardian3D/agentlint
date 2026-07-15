@@ -18,6 +18,10 @@ docs/internal/
 ├── README.md
 ├── IMPLEMENTATION_PLAN.md
 ├── DESIGN_DIRECTION.md
+├── PHASE_8_MANUAL_TEST.md
+├── PHASE_9_PLAN.md
+├── PHASE_9_SMOKE_TEST.md
+├── PHASE_9_LAUNCH_CHECKLIST.md
 ├── CAMPAIGN_STRATEGY.md      (later)
 ├── SUBMISSION_CHECKLIST.md   (later)
 ├── AWARD_ANALYSIS.md         (later)

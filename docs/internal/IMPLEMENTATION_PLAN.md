@@ -26,18 +26,18 @@ Phase 0 established ADRs, risk register, env template, public/internal docs boun
 
 ## 2. Phase order (1–10)
 
-| Phase | Title                                 | Difficulty    | Depends on                                     |
-| ----: | ------------------------------------- | ------------- | ---------------------------------------------- |
-|     1 | Monorepo and core infrastructure      | Sedang        | Phase 0 complete; pnpm available               |
-|     2 | Database, domain types, persistence   | Sedang–Tinggi | Phase 1                                        |
-|     3 | Target safety guard                   | Tinggi        | Phase 1 (package shell); ideally Phase 2 types |
-|     4 | Deterministic audit engine            | Tinggi        | Phase 3 (release-blocking)                     |
-|     5 | DeepSeek enrichment                   | Sedang        | Phase 4                                        |
-|     6 | Web product and public reports        | Tinggi        | Phase 2 + 4; AI optional via fallback          |
-|     7 | OKX x402 and A2MCP                    | Sangat tinggi | Phase 4 + API shell; credentials               |
-|     8 | Operations, analytics, abuse controls | Sedang        | Phases 2, 4, 7                                 |
-|     9 | Hardening and production deployment   | Tinggi        | All prior gates                                |
-|    10 | Listing, demo, public launch          | Sedang–Tinggi | Phase 9 + stable paid path                     |
+| Phase | Title                                 | Difficulty    | Depends on                                                       |
+| ----: | ------------------------------------- | ------------- | ---------------------------------------------------------------- |
+|     1 | Monorepo and core infrastructure      | Sedang        | Phase 0 complete; pnpm available                                 |
+|     2 | Database, domain types, persistence   | Sedang–Tinggi | Phase 1                                                          |
+|     3 | Target safety guard                   | Tinggi        | Phase 1 (package shell); ideally Phase 2 types                   |
+|     4 | Deterministic audit engine            | Tinggi        | Phase 3 (release-blocking)                                       |
+|     5 | DeepSeek enrichment                   | Sedang        | Phase 4                                                          |
+|     6 | Web product and public reports        | Tinggi        | Phase 2 + 4; AI optional via fallback                            |
+|     7 | OKX x402 and A2MCP                    | Sangat tinggi | Phase 4 + API shell; credentials                                 |
+|     8 | Operations, analytics, abuse controls | Sedang        | Phases 2, 4, 7                                                   |
+|     9 | Hardening and production deployment   | Tinggi        | All prior gates — **planning started 2026-07-16** (not ACCEPTED) |
+|    10 | Listing, demo, public launch          | Sedang–Tinggi | Phase 9 + stable paid path                                       |
 
 **Recommended critical path:**
 
