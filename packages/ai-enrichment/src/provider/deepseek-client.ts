@@ -1,6 +1,6 @@
 import { AI_LIMITS } from "../contracts/limits.js";
 import { AiErrorCode } from "../contracts/error-codes.js";
-import { readBoundedResponseText } from "./bounded-stream-reader.js";
+import { readBoundedResponseTextWithTiming } from "./bounded-stream-reader.js";
 import {
   AiProviderError,
   mapHttpStatusToProviderError,
@@ -15,6 +15,7 @@ import {
   sortedObjectKeys,
   type SafeProviderShapeDiagnostics,
 } from "./safe-diagnostics.js";
+import { elapsedMs, emptyTiming, type ProviderRequestTiming } from "./timing.js";
 import type { AiProvider, ProviderCompleteRequest, ProviderCompletionResult } from "./types.js";
 
 /** Production-facing config — no fetch injection. */
@@ -95,6 +96,7 @@ function createDeepSeekClientInternal(config: DeepSeekClientInternalOptions): Ai
   return {
     name: "deepseek",
     async complete(request: ProviderCompleteRequest): Promise<ProviderCompletionResult> {
+      const { startedAtMs, timing } = emptyTiming();
       const endpoint = new URL("/chat/completions", base);
       if (endpoint.hostname !== base.hostname || endpoint.protocol !== base.protocol) {
         throw new AiProviderError(
@@ -102,6 +104,7 @@ function createDeepSeekClientInternal(config: DeepSeekClientInternalOptions): Ai
           "Provider endpoint host mismatch",
           {
             retryable: false,
+            timing: finalizeTiming(timing, startedAtMs, "connection"),
           },
         );
       }
@@ -109,6 +112,7 @@ function createDeepSeekClientInternal(config: DeepSeekClientInternalOptions): Ai
       if (request.timeoutMs <= 0) {
         throw new AiProviderError(AiErrorCode.AI_TIMEOUT, "Provider request timed out", {
           retryable: true,
+          timing: finalizeTiming(timing, startedAtMs, "connection"),
         });
       }
 
@@ -120,23 +124,36 @@ function createDeepSeekClientInternal(config: DeepSeekClientInternalOptions): Ai
       try {
         // Non-streaming request only. Body is read once below — never reused on retry
         // (each complete() call issues a fresh fetch).
-        const response = await fetchImpl(endpoint.toString(), {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            authorization: `Bearer ${config.apiKey}`,
-          },
-          body: JSON.stringify({
-            model,
-            messages: request.messages,
-            max_tokens: request.maxOutputTokens,
-            temperature: 0,
-            stream: false,
-            response_format: { type: "json_object" },
-          }),
-          signal: controller.signal,
-          redirect: "error",
-        });
+        let response: Response;
+        try {
+          response = await fetchImpl(endpoint.toString(), {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              authorization: `Bearer ${config.apiKey}`,
+            },
+            body: JSON.stringify({
+              model,
+              messages: request.messages,
+              max_tokens: request.maxOutputTokens,
+              temperature: 0,
+              stream: false,
+              response_format: { type: "json_object" },
+            }),
+            signal: controller.signal,
+            redirect: "error",
+          });
+        } catch (error) {
+          if (error instanceof Error && error.name === "AbortError") {
+            throw new AiProviderError(AiErrorCode.AI_TIMEOUT, "Provider request timed out", {
+              retryable: true,
+              timing: finalizeTiming(timing, startedAtMs, "headers"),
+            });
+          }
+          throw error;
+        }
+
+        timing.headersReceivedMs = elapsedMs(startedAtMs);
 
         const baseDiag = emptyDiagnostics({
           stage: "http_received",
@@ -147,17 +164,32 @@ function createDeepSeekClientInternal(config: DeepSeekClientInternalOptions): Ai
 
         // Stream-bound for both success and non-2xx — never buffer oversized bodies.
         // Body is read exactly once; retries issue a fresh fetch (never reuse this stream).
-        const rawText = await readBoundedResponseText(response, maxResponseBytes, {
-          signal: controller.signal,
-        });
+        let rawText: string;
+        try {
+          const bodyRead = await readBoundedResponseTextWithTiming(response, maxResponseBytes, {
+            signal: controller.signal,
+            startedAtMs,
+          });
+          rawText = bodyRead.text;
+          timing.firstBodyChunkMs = bodyRead.firstBodyChunkMs;
+          timing.bodyCompleteMs = bodyRead.bodyCompleteMs ?? elapsedMs(startedAtMs);
+        } catch (error) {
+          if (error instanceof AiProviderError) {
+            throw withTiming(error, finalizeTiming(timing, startedAtMs, classifyBodyStage(error)));
+          }
+          throw error;
+        }
+
         baseDiag.responseByteLength = Buffer.byteLength(rawText, "utf8");
 
         if (!response.ok) {
-          throw mapHttpStatusToProviderError(response.status, rawText);
+          throw withTiming(
+            mapHttpStatusToProviderError(response.status, rawText),
+            finalizeTiming(timing, startedAtMs, "headers"),
+          );
         }
 
-        // Empty 200 body is not a valid OpenAI-compatible envelope (and must not be
-        // collapsed into content-level malformed JSON after a silent abort race).
+        // Empty 200 body is not a valid OpenAI-compatible envelope.
         if (!rawText.trim()) {
           throw new AiProviderError(
             AiErrorCode.AI_PROVIDER_NON_JSON_ENVELOPE,
@@ -171,23 +203,55 @@ function createDeepSeekClientInternal(config: DeepSeekClientInternalOptions): Ai
                 envelopeJsonOk: false,
                 responseByteLength: 0,
               },
+              timing: finalizeTiming(timing, startedAtMs, "body_read"),
             },
           );
         }
 
-        return parseOpenAiCompatibleEnvelope(rawText, model, baseDiag);
+        const parseStarted = Date.now();
+        try {
+          const result = parseOpenAiCompatibleEnvelope(rawText, model, baseDiag);
+          timing.parseDurationMs = Math.max(0, Date.now() - parseStarted);
+          return {
+            ...result,
+            timing: finalizeTiming(timing, startedAtMs, null),
+          };
+        } catch (error) {
+          timing.parseDurationMs = Math.max(0, Date.now() - parseStarted);
+          if (error instanceof AiProviderError) {
+            const stage =
+              error.diagnostics?.stage?.includes("envelope") ||
+              error.code === AiErrorCode.AI_PROVIDER_NON_JSON_ENVELOPE ||
+              error.code === AiErrorCode.AI_PROVIDER_ENVELOPE_INVALID
+                ? "envelope_parse"
+                : error.code === AiErrorCode.AI_CONTENT_TRUNCATED
+                  ? "truncation"
+                  : "content_parse";
+            throw withTiming(error, finalizeTiming(timing, startedAtMs, stage));
+          }
+          throw error;
+        }
       } catch (error) {
-        if (error instanceof AiProviderError) throw error;
+        if (error instanceof AiProviderError) {
+          if (!error.timing) {
+            throw withTiming(error, finalizeTiming(timing, startedAtMs, null));
+          }
+          throw error;
+        }
         if (error instanceof Error && error.name === "AbortError") {
           throw new AiProviderError(AiErrorCode.AI_TIMEOUT, "Provider request timed out", {
             retryable: true,
+            timing: finalizeTiming(timing, startedAtMs, "body_wait"),
           });
         }
         const msg = error instanceof Error ? error.message : "Provider request failed";
         throw new AiProviderError(
           AiErrorCode.AI_PROVIDER_UNAVAILABLE,
           sanitizeProviderErrorMessage(msg),
-          { retryable: true },
+          {
+            retryable: true,
+            timing: finalizeTiming(timing, startedAtMs, "connection"),
+          },
         );
       } finally {
         clearTimeout(timeout);
@@ -195,6 +259,37 @@ function createDeepSeekClientInternal(config: DeepSeekClientInternalOptions): Ai
       }
     },
   };
+}
+
+function finalizeTiming(
+  timing: ProviderRequestTiming,
+  startedAtMs: number,
+  failureStage: string | null,
+): ProviderRequestTiming {
+  return {
+    ...timing,
+    totalDurationMs: elapsedMs(startedAtMs),
+    failureStage,
+  };
+}
+
+function withTiming(error: AiProviderError, timing: ProviderRequestTiming): AiProviderError {
+  if (error.timing) return error;
+  return new AiProviderError(error.code, error.message, {
+    retryable: error.retryable,
+    httpStatus: error.httpStatus,
+    diagnostics: error.diagnostics,
+    timing,
+  });
+}
+
+function classifyBodyStage(error: AiProviderError): string {
+  if (error.code === AiErrorCode.AI_TIMEOUT) {
+    // Headers may already be in; treat as body wait/read.
+    return "body_wait";
+  }
+  if (error.code === AiErrorCode.AI_OVERSIZED_OUTPUT) return "body_read";
+  return "body_read";
 }
 
 /**
@@ -379,13 +474,6 @@ export function parseOpenAiCompatibleEnvelope(
 
   diagAfterMessage.contentCharLength = content.length;
   diagAfterMessage.contentStartsWithFence = /^```/.test(content.trim());
-
-  if (isLikelyTruncatedFinishReason(finishReason)) {
-    // Still return content for validation path if complete; otherwise flag truncation.
-    // Incomplete braces handled later in extractJsonObjectText.
-    // If finish_reason is length, prefer truncated classification when content is incomplete.
-    // Defer to content parser — but mark retryable truncation if braces incomplete.
-  }
 
   const usageObj =
     envelope.usage && typeof envelope.usage === "object" && !Array.isArray(envelope.usage)

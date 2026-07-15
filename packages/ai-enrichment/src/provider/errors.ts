@@ -1,5 +1,6 @@
 import { AiErrorCode } from "../contracts/error-codes.js";
 import type { SafeProviderShapeDiagnostics } from "./safe-diagnostics.js";
+import type { ProviderRequestTiming } from "./timing.js";
 
 export class AiProviderError extends Error {
   readonly code: AiErrorCode;
@@ -7,6 +8,8 @@ export class AiProviderError extends Error {
   readonly httpStatus: number | null;
   /** Safe shape diagnostics only — never raw bodies/prompts/keys. */
   readonly diagnostics: SafeProviderShapeDiagnostics | null;
+  /** Safe timing stages when available. */
+  readonly timing: ProviderRequestTiming | null;
 
   constructor(
     code: AiErrorCode,
@@ -15,6 +18,7 @@ export class AiProviderError extends Error {
       retryable?: boolean;
       httpStatus?: number | null;
       diagnostics?: SafeProviderShapeDiagnostics | null;
+      timing?: ProviderRequestTiming | null;
     } = {},
   ) {
     super(message);
@@ -23,6 +27,7 @@ export class AiProviderError extends Error {
     this.retryable = options.retryable ?? false;
     this.httpStatus = options.httpStatus ?? null;
     this.diagnostics = options.diagnostics ?? null;
+    this.timing = options.timing ?? null;
   }
 }
 

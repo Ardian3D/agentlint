@@ -8,7 +8,9 @@ describe("loadAiEnrichmentConfig", () => {
     expect(config.enabled).toBe(false);
     expect(config.model).toBe("deepseek-v4-flash");
     expect(config.maxRetries).toBe(1);
-    expect(config.totalDeadlineMs).toBe(20_000);
+    expect(config.timeoutMs).toBe(30_000);
+    expect(config.totalDeadlineMs).toBe(40_000);
+    expect(config.maxOutputTokens).toBe(1800);
   });
 
   it("parses enabled true with key", () => {

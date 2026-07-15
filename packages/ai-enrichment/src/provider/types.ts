@@ -1,5 +1,6 @@
 import type { AiEnrichmentInput } from "../contracts/schemas.js";
 import type { SafeProviderShapeDiagnostics } from "./safe-diagnostics.js";
+import type { ProviderRequestTiming } from "./timing.js";
 
 export type ProviderChatMessage = {
   role: "system" | "user";
@@ -21,6 +22,8 @@ export type ProviderCompletionResult = {
   finishReason?: string | null;
   /** Safe shape diagnostics from the successful parse path (no raw body). */
   diagnostics?: SafeProviderShapeDiagnostics | null;
+  /** Safe request timing stages (no raw body/prompt). */
+  timing?: ProviderRequestTiming | null;
 };
 
 export type ProviderCompleteRequest = {
@@ -36,3 +39,5 @@ export type AiProvider = {
   readonly name: string;
   complete(request: ProviderCompleteRequest): Promise<ProviderCompletionResult>;
 };
+
+export type { ProviderRequestTiming };

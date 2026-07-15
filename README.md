@@ -105,7 +105,7 @@ Key variables (see `.env.example` for the full list):
 | `OPERATOR_TOKEN`          | No (operator surface off if unset)                                        | Server-only bearer for `/internal/v1/operations/*`; 64 hex or ≥43 base64url (32 bytes); never in browser |
 | `OPERATOR_LABEL`          | No (default `operator`)                                                   | Safe label stored on operator events (not a secret)                                                      |
 | `DEEPSEEK_MODEL`          | No                                                                        | Default `deepseek-v4-flash`                                                                              |
-| `AI_TIMEOUT_MS`           | No                                                                        | Provider timeout (default 8000)                                                                          |
+| `AI_TIMEOUT_MS`           | No                                                                        | Provider timeout (default 30000)                                                                         |
 | `AI_MAX_OUTPUT_TOKENS`    | No                                                                        | Output token ceiling (default 1800)                                                                      |
 | `AI_MAX_RETRIES`          | No                                                                        | Bounded retries (default 1)                                                                              |
 

@@ -92,6 +92,21 @@ describe("enrichInMemory", () => {
     expect(r.errorCode).toBe(AiErrorCode.AI_TIMEOUT);
   });
 
+  it("maxRetries 0 performs exactly one provider attempt", async () => {
+    const provider = createMockProvider({ behavior: { kind: "timeout" } });
+    const r = await enrichInMemory({
+      report: PHASE4_FIXTURE_REPORTS.healthy_json,
+      provider,
+      maxRetries: 0,
+      retryDelayMs: 0,
+      timeoutMs: 50,
+      totalDeadlineMs: 5_000,
+    });
+    expect(r.status).toBe("failed");
+    expect(provider.callCount).toBe(1);
+    expect(r.errorCode).toBe(AiErrorCode.AI_TIMEOUT);
+  });
+
   it("does not change report score/grade object", async () => {
     const report = PHASE4_FIXTURE_REPORTS.secret_leak;
     const score = report.overallScore;

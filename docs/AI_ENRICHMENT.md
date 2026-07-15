@@ -242,28 +242,33 @@ attempt; retries issue a fresh fetch and never reuse a consumed stream.
 
 Environment (see `.env.example`):
 
-| Variable                | Notes                                                 |
-| ----------------------- | ----------------------------------------------------- |
-| `AI_ENRICHMENT_ENABLED` | **Default false**                                     |
-| `DEEPSEEK_API_KEY`      | Required only when enabled for live calls             |
-| `DEEPSEEK_BASE_URL`     | Default `https://api.deepseek.com`                    |
-| `DEEPSEEK_MODEL`        | Default `deepseek-v4-flash`                           |
-| `AI_TIMEOUT_MS`         | Default 8000 (per attempt; capped by remaining total) |
-| `AI_TOTAL_DEADLINE_MS`  | Default 20000 absolute enrichment budget              |
-| `AI_MAX_INPUT_BYTES`    | Default 24000                                         |
-| `AI_MAX_OUTPUT_TOKENS`  | Default 1800                                          |
-| `AI_MAX_RETRIES`        | Default 1                                             |
+| Variable                | Notes                                                  |
+| ----------------------- | ------------------------------------------------------ |
+| `AI_ENRICHMENT_ENABLED` | **Default false**                                      |
+| `DEEPSEEK_API_KEY`      | Required only when enabled for live calls              |
+| `DEEPSEEK_BASE_URL`     | Default `https://api.deepseek.com`                     |
+| `DEEPSEEK_MODEL`        | Default `deepseek-v4-flash`                            |
+| `AI_TIMEOUT_MS`         | Default 30000 (per attempt; capped by remaining total) |
+| `AI_TOTAL_DEADLINE_MS`  | Default 40000 absolute enrichment budget               |
+| `AI_MAX_INPUT_BYTES`    | Default 24000                                          |
+| `AI_MAX_OUTPUT_TOKENS`  | Default 1800 (compact live measurement may use ~900)   |
+| `AI_MAX_RETRIES`        | Default 1 (retry only retryable codes within deadline) |
 
 ---
 
 ## 9. Retry and timeout
 
 - Default **max 1 retry** (max 2 provider attempts).
-- Retry only when `retryable` (network, 429, selected 5xx, timeout, truncated content).
+- Retry only when `retryable` (network, 429, selected 5xx, truncated content).
 - Never retry auth failures, schema/forbidden-field, or prompt-injection style validation failures.
 - Injected delay for tests (`retryDelayMs`); no flaky random jitter in unit tests.
 - Hard timeout per attempt via AbortController; absolute `AI_TOTAL_DEADLINE_MS` is not reset on retry.
-- Do not raise timeouts until a successful or provider-completed live request is measured.
+- **Live latency measurement (2026-07-15, deepseek-v4-flash, max_tokens=900):** headers
+  ~325ms, first body chunk / body complete ~9.7s, parse ~1ms. Provider completed but
+  `finish_reason=length` → `AI_CONTENT_TRUNCATED` (900 completion tokens exhausted).
+  Defaults set to 30s/40s based on that completed-request measurement; do not raise further
+  without a new measurement. Full advisory success still needs non-truncated content
+  (higher max_tokens or tighter generation), not more wall-clock alone.
 
 ---
 

@@ -72,6 +72,8 @@ export type EnrichmentResult = {
   lastFinishReason?: string | null;
   /** Number of provider.complete invocations in this call. */
   providerAttempts?: number;
+  /** Safe request timing from last provider attempt (not persisted). */
+  lastTiming?: import("../provider/timing.js").ProviderRequestTiming | null;
 };
 
 /** Process-local coalesce only — not the concurrency authority (DB claim is). */
@@ -290,6 +292,7 @@ export class AiEnrichmentService {
     let lastDiagnostics:
       import("../provider/safe-diagnostics.js").SafeProviderShapeDiagnostics | null = null;
     let lastFinishReason: string | null = null;
+    let lastTiming: import("../provider/timing.js").ProviderRequestTiming | null = null;
     let usage = { inputTokens: null as number | null, outputTokens: null as number | null };
     let modelUsed = this.config.model;
     let providerName = provider.name;
@@ -329,12 +332,53 @@ export class AiEnrichmentService {
         if (completion.diagnostics) {
           lastDiagnostics = completion.diagnostics;
         }
+        if (completion.timing) {
+          lastTiming = completion.timing;
+        }
 
         deadline.assertNotExpired("Enrichment total deadline exceeded before validation");
-        const validated = validateEnrichmentOutput(completion.content, knownFindingKeys, {
-          diagnostics: completion.diagnostics ?? undefined,
-          finishReason: completion.finishReason ?? null,
-        });
+        const validationStarted = Date.now();
+        let validated;
+        try {
+          validated = validateEnrichmentOutput(completion.content, knownFindingKeys, {
+            diagnostics: completion.diagnostics ?? undefined,
+            finishReason: completion.finishReason ?? null,
+          });
+        } catch (validationError) {
+          const validationDurationMs = Math.max(0, Date.now() - validationStarted);
+          const stage = classifyValidationFailureStage(validationError);
+          if (lastTiming) {
+            lastTiming = {
+              ...lastTiming,
+              validationDurationMs,
+              failureStage: stage,
+            };
+          }
+          if (validationError instanceof AiProviderError) {
+            throw new AiProviderError(validationError.code, validationError.message, {
+              retryable: validationError.retryable,
+              httpStatus: validationError.httpStatus,
+              diagnostics: validationError.diagnostics,
+              timing: lastTiming,
+            });
+          }
+          throw validationError;
+        }
+        const validationDurationMs = Math.max(0, Date.now() - validationStarted);
+        if (lastTiming) {
+          lastTiming = { ...lastTiming, validationDurationMs, failureStage: null };
+        } else {
+          lastTiming = {
+            requestStartedAt: new Date().toISOString(),
+            headersReceivedMs: null,
+            firstBodyChunkMs: null,
+            bodyCompleteMs: null,
+            parseDurationMs: null,
+            validationDurationMs,
+            totalDurationMs: null,
+            failureStage: null,
+          };
+        }
         const completed = await this.persistCompleted({
           auditId,
           validated,
@@ -350,6 +394,7 @@ export class AiEnrichmentService {
           lastDiagnostics,
           lastFinishReason,
           providerAttempts,
+          lastTiming,
         };
       } catch (error) {
         lastError =
@@ -360,6 +405,9 @@ export class AiEnrichmentService {
               });
         if (lastError.diagnostics) {
           lastDiagnostics = lastError.diagnostics;
+        }
+        if (lastError.timing) {
+          lastTiming = lastError.timing;
         }
         // Total deadline exhaustion is never retried with a fresh full timeout.
         if (lastError.code === AiErrorCode.AI_TIMEOUT && !lastError.retryable) {
@@ -396,6 +444,7 @@ export class AiEnrichmentService {
       lastDiagnostics,
       lastFinishReason,
       providerAttempts,
+      lastTiming,
     };
   }
 
@@ -426,6 +475,28 @@ export class AiEnrichmentService {
       }
       throw error;
     }
+  }
+}
+
+function classifyValidationFailureStage(error: unknown): string {
+  if (!(error instanceof AiProviderError)) return "schema";
+  switch (error.code) {
+    case AiErrorCode.AI_CONTENT_TRUNCATED:
+      return "truncation";
+    case AiErrorCode.AI_CONTENT_JSON_INVALID:
+    case AiErrorCode.AI_CONTENT_MISSING:
+    case AiErrorCode.AI_CONTENT_NOT_STRING_OR_OBJECT:
+      return "content_parse";
+    case AiErrorCode.AI_FORBIDDEN_FIELD:
+      return "forbidden_field";
+    case AiErrorCode.AI_UNKNOWN_FINDING_KEY:
+      return "unknown_finding_key";
+    case AiErrorCode.AI_SCHEMA_INVALID:
+    case AiErrorCode.AI_EMPTY_OUTPUT:
+    case AiErrorCode.AI_OVERSIZED_OUTPUT:
+      return "schema";
+    default:
+      return "schema";
   }
 }
 

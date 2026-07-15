@@ -10,11 +10,39 @@ import { AiProviderError } from "./errors.js";
  * which must not be treated as a successful empty/partial body (that previously
  * collapsed into malformed-JSON failures).
  */
+
+export type BoundedReadResult = {
+  text: string;
+  /** Elapsed ms from request start to first non-empty body chunk, when known. */
+  firstBodyChunkMs: number | null;
+  /** Elapsed ms from request start to body complete. */
+  bodyCompleteMs: number | null;
+};
+
 export async function readBoundedResponseText(
   response: Response,
   maxBytes: number,
-  options: { signal?: AbortSignal } = {},
+  options: {
+    signal?: AbortSignal;
+    /** Wall-clock origin for first-chunk / complete timing (Date.now() at request start). */
+    startedAtMs?: number;
+  } = {},
 ): Promise<string> {
+  const result = await readBoundedResponseTextWithTiming(response, maxBytes, options);
+  return result.text;
+}
+
+/**
+ * Stream-read with optional first-chunk timing. Prefer this when measuring latency.
+ */
+export async function readBoundedResponseTextWithTiming(
+  response: Response,
+  maxBytes: number,
+  options: {
+    signal?: AbortSignal;
+    startedAtMs?: number;
+  } = {},
+): Promise<BoundedReadResult> {
   if (!Number.isFinite(maxBytes) || maxBytes <= 0) {
     throw new AiProviderError(AiErrorCode.AI_CONFIG_INVALID, "maxBytes must be positive", {
       retryable: false,
@@ -27,10 +55,15 @@ export async function readBoundedResponseText(
     });
   }
 
+  const origin = options.startedAtMs;
+  const elapsed = (): number | null =>
+    origin != null && Number.isFinite(origin) ? Math.max(0, Date.now() - origin) : null;
+
   // Prefer streaming reader when available.
   const body = response.body;
   if (!body || typeof body.getReader !== "function") {
     // Fallback for environments without streams (still bound length after full read).
+    // firstBodyChunk is not separately observable — set equal to body complete.
     try {
       const buf = await response.arrayBuffer();
       if (options.signal?.aborted) {
@@ -45,7 +78,12 @@ export async function readBoundedResponseText(
           { retryable: false },
         );
       }
-      return new TextDecoder("utf-8").decode(buf);
+      const completeMs = elapsed();
+      return {
+        text: new TextDecoder("utf-8").decode(buf),
+        firstBodyChunkMs: completeMs,
+        bodyCompleteMs: completeMs,
+      };
     } catch (error) {
       if (error instanceof AiProviderError) throw error;
       if (options.signal?.aborted || (error instanceof Error && error.name === "AbortError")) {
@@ -61,6 +99,7 @@ export async function readBoundedResponseText(
   const chunks: Uint8Array[] = [];
   let total = 0;
   let aborted = false;
+  let firstBodyChunkMs: number | null = null;
   const decoder = new TextDecoder("utf-8");
 
   const onAbort = () => {
@@ -106,6 +145,10 @@ export async function readBoundedResponseText(
       if (done) break;
       if (!value || value.byteLength === 0) continue;
 
+      if (firstBodyChunkMs == null) {
+        firstBodyChunkMs = elapsed();
+      }
+
       total += value.byteLength;
       if (total > maxBytes) {
         await reader.cancel().catch(() => undefined);
@@ -124,8 +167,17 @@ export async function readBoundedResponseText(
       });
     }
 
-    if (chunks.length === 0) return "";
-    if (chunks.length === 1) return decoder.decode(chunks[0]);
+    const bodyCompleteMs = elapsed();
+    if (chunks.length === 0) {
+      return { text: "", firstBodyChunkMs, bodyCompleteMs };
+    }
+    if (chunks.length === 1) {
+      return {
+        text: decoder.decode(chunks[0]),
+        firstBodyChunkMs,
+        bodyCompleteMs,
+      };
+    }
 
     const merged = new Uint8Array(total);
     let offset = 0;
@@ -133,7 +185,11 @@ export async function readBoundedResponseText(
       merged.set(c, offset);
       offset += c.byteLength;
     }
-    return decoder.decode(merged);
+    return {
+      text: decoder.decode(merged),
+      firstBodyChunkMs,
+      bodyCompleteMs,
+    };
   } finally {
     options.signal?.removeEventListener("abort", onAbort);
     try {
