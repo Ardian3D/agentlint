@@ -1,0 +1,7 @@
+﻿[ERR_SQLITE_ERROR] disk I/O error
+
+pnpm: disk I/O error
+    at file:///C:/Users/AimTzy/AppData/Roaming/npm/node_modules/pnpm/dist/pnpm.mjs:56780:19
+    at sqliteRetry (file:///C:/Users/AimTzy/AppData/Roaming/npm/node_modules/pnpm/dist/pnpm.mjs:56690:14)
+    at StoreIndex.openDatabase (file:///C:/Users/AimTzy/AppData/Roaming/npm/node_modules/pnpm/dist/pnpm.mjs:56779:9)
+    at new StoreIndex (file:///C:/Users/AimTzy/AppData/Roaming/npm/node_modules/pnpm/dist/pnpm.mjs:56764:14)

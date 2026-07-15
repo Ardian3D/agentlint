@@ -2,160 +2,165 @@
 
 ## 1. Phase Status
 
-| Field                       | Value                                                                     |
-| --------------------------- | ------------------------------------------------------------------------- |
-| **Status**                  | **Phase 9-B packaging complete (local)** — not complete, **not ACCEPTED** |
-| **Started**                 | 2026-07-16                                                                |
-| **Phase 8 baseline source** | `dfd0894334282e2f21109ee77000c87f270144a8`                                |
-| **Phase 8 docs sign-off**   | `b1f392a871ccfdb0bc584b1486bf7bdc69bfd163`                                |
-| **Phase 9 planning**        | `c341e9acd384d9c5082051f36a8839c30315b3fb`                                |
-| **Deployment**              | **Not performed**                                                         |
-| **Push / remote**           | **None**                                                                  |
-| **Live payment**            | **None**                                                                  |
-| **Live provider call**      | **None**                                                                  |
+| Field                       | Value                                                                    |
+| --------------------------- | ------------------------------------------------------------------------ |
+| **Status**                  | **Phase 9-C dependency audit BLOCKED** — **Phase 9 not ACCEPTED**        |
+| **Started**                 | 2026-07-16                                                               |
+| **Phase 8 baseline source** | `dfd0894334282e2f21109ee77000c87f270144a8`                               |
+| **Phase 8 docs sign-off**   | `b1f392a871ccfdb0bc584b1486bf7bdc69bfd163`                               |
+| **Phase 9 planning**        | `c341e9acd384d9c5082051f36a8839c30315b3fb`                               |
+| **Phase 9-B packaging**     | `799b0944ab698392e888c211b024f4bb0596e1af`                               |
+| **Phase 9-C hardening**     | Commit message `chore: harden production dependencies` (this workstream) |
+| **Deployment**              | **Not performed**                                                        |
+| **Push / remote**           | **None**                                                                 |
+| **Live payment**            | **None**                                                                 |
+| **Live provider call**      | **None**                                                                 |
 
 Do not mark Phase 9 ACCEPTED until PRD acceptance criteria and launch checklist complete.
 
-## 2. Phase 9-B status (Production Packaging and Runtime Hardening)
+## 2. Phase 9-C status (Dependency and Supply-Chain Security Audit)
 
-| Item                          | Status                                                              |
-| ----------------------------- | ------------------------------------------------------------------- |
-| Runtime entrypoints inventory | Done — see `docs/PRODUCTION_ARCHITECTURE.md`                        |
-| Worker topology               | **Option B:** co-located workers; **API replica count = 1** for MVP |
-| Dockerfiles                   | `docker/Dockerfile.{api,web,migrate}`                               |
-| dockerignore                  | Root `.dockerignore` hardened                                       |
-| Graceful shutdown             | `ProcessLifecycle` + SIGTERM drain; readiness 503 during drain      |
-| Health / readiness            | Web `/api/health`; API `/health` + `/ready` (deps + drain)          |
-| Migration packaging           | `pnpm db:migrate:production` / migrate image — not on API start     |
-| Prod-like compose             | `docker/packaging/docker-compose.yml` (local verify only)           |
-| Packaging validation          | `pnpm packaging:validate`, `packaging:build`, `packaging:inspect`   |
-| Phase 9 ACCEPTED              | **No**                                                              |
+| Item                     | Status                                                                                         |
+| ------------------------ | ---------------------------------------------------------------------------------------------- |
+| Dependency inventory     | **PASS** — `docs/internal/DEPENDENCY_AUDIT.md`                                                 |
+| `pnpm audit`             | **PASS** — 0 critical / 0 high after remediation; 3 moderate residual documented               |
+| Runtime image Trivy scan | **BLOCKED** — Docker Desktop engine HTTP 500; final three-image clearance not completed        |
+| Base image review        | **PASS** (policy) — Node 22.17.1 bookworm-slim; apt upgrade + npm stripped from runtime        |
+| Lockfile integrity       | **PASS** — frozen lockfile install; integrity hashes present; no git/file URL deps             |
+| License review           | **PASS** (documented) — inventory + `THIRD_PARTY_NOTICES.md` (AGPL/unknown for PO/legal)       |
+| SBOM (dep trees)         | **PASS** — `reports/sbom/*-deps.cdx.json` via `pnpm supply-chain:sbom`                         |
+| SBOM (images)            | **BLOCKED** until Docker + Trivy rescan                                                        |
+| Secret scan              | **PASS** — 0 review/true-positive committed secrets (`pnpm supply-chain:secret-scan`)          |
+| Regression suite         | **Partial** — lint/typecheck/security/architecture/public-copy PASS; full test/ops/build below |
+| Packaging validate       | **BLOCKED** — requires healthy Docker for `docker.available` + image rebuild                   |
+| Phase 9 ACCEPTED         | **No**                                                                                         |
 
-## 3. Exact PRD scope
+### Phase 9-C verdict
 
-From `PRD_AGENTLINT.md` — **Phase 9: Hardening and Production Deployment**:
+**BLOCKED** (not PASS, not FAIL on product code alone).
 
-- **Objective:** Deploy a stable release and remove release blockers.
-- **Tasks:** complete test suite; dependency audit; env review; production DB/Redis; deploy web/API; domains/HTTPS; CORS; observability; smoke tests; security matrix; rollback verify; freeze MVP.
-- **Deliverables:** production URLs; deployment guide; smoke-test log; release tag; this report.
-- **Acceptance:** CI green; health/ready; public report; A2MCP paid call; no unmitigated high/critical dependency vulns; rollback documented; SSRF production fixtures rejected.
+App-layer high/critical npm advisories closed; inventory, licenses, dep-tree SBOMs, and secret scan complete. Final runtime image CRITICAL/HIGH clearance and image SBOMs for API/web/migrate **cannot** be completed while Docker Desktop returns engine 500. Per Phase 9-C rules, unavailable scanner path is **BLOCKED**, not PASS.
 
-## 4. Planning deliverables (9-A)
+## 3. Remediation applied in 9-C
 
-| Deliverable             | Path                                        |
-| ----------------------- | ------------------------------------------- |
-| Implementation plan     | `docs/internal/PHASE_9_PLAN.md`             |
-| Production architecture | `docs/PRODUCTION_ARCHITECTURE.md`           |
-| Env / secret inventory  | `docs/ENV_PRODUCTION.md`                    |
-| Production env template | `.env.production.example`                   |
-| Deployment runbook      | `docs/DEPLOYMENT.md`                        |
-| Rollback runbook        | `docs/ROLLBACK.md`                          |
-| Backup/restore runbook  | `docs/BACKUP_RESTORE.md`                    |
-| Smoke-test checklist    | `docs/internal/PHASE_9_SMOKE_TEST.md`       |
-| Launch checklist        | `docs/internal/PHASE_9_LAUNCH_CHECKLIST.md` |
-| Risk register updates   | `docs/RISK_REGISTER.md`                     |
+| Change         | Detail                                                                                                       |
+| -------------- | ------------------------------------------------------------------------------------------------------------ |
+| `drizzle-orm`  | Direct deps upgraded `^0.44.2` → `^0.45.2` (API, database, ai-enrichment) — closes GHSA-gpj5-g38j-94v9       |
+| `ws`           | Workspace override in `pnpm-workspace.yaml`: `ws@>=8.0.0 <8.21.0` → `8.21.1` — closes high DoS advisory path |
+| Docker runtime | `apt-get upgrade` + remove global npm/corepack from API/web/migrate runtime stages                           |
+| Scripts        | `scripts/supply-chain/{generate-sbom,scan-images,secret-scan}.mjs` + package scripts                         |
+| Docs           | DEPENDENCY_AUDIT, SBOM, THIRD_PARTY_NOTICES, risk R-036/R-037, PHASE_9 plan/report                           |
 
-## 5. Packaging deliverables (9-B)
+## 4. Findings summary
 
-| Deliverable                | Path / command                                                    |
-| -------------------------- | ----------------------------------------------------------------- |
-| API image                  | `docker/Dockerfile.api` → `agentlint-api:packaging`               |
-| Web image                  | `docker/Dockerfile.web` → `agentlint-web:packaging`               |
-| Migrate image              | `docker/Dockerfile.migrate` → `agentlint-migrate:packaging`       |
-| Prod-like compose          | `docker/packaging/docker-compose.yml`                             |
-| Packaging env example      | `docker/packaging/.env.example`                                   |
-| Build / inspect / validate | `pnpm packaging:build`, `packaging:inspect`, `packaging:validate` |
-| Lifecycle                  | `apps/api/src/lifecycle.ts`                                       |
-| Production migrate         | `pnpm db:migrate:production`                                      |
+### Critical
 
-### Worker topology decision
+- **npm advisories:** none open after remediation.
+- **Image OS:** residual Debian base CVEs possible; mitigated via `apt-get upgrade` in Dockerfiles; **final counts require Trivy rescan** when Docker is healthy.
 
-- **Keep workers co-located** with API (`START_WORKERS=true`).
-- **Enforce API replica count = 1** for MVP production (document + host config; no horizontal autoscale).
-- Leases make multi-replica claim-safe, but MVP still restricts scale for capacity/restart blast radius (R-033 partially mitigated, **not closed**).
-- No dedicated worker image yet; flag ready for future split (`START_WORKERS=false`).
+### High (remediated at source)
 
-### Migration startup policy
+| Finding                                            | Reachability                                    | Status                                                                                |
+| -------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------- |
+| drizzle-orm SQLi identifiers (GHSA-gpj5-g38j-94v9) | Runtime API/migrate if dynamic identifiers used | **Upgraded** to 0.45.2; AgentLint does not call `sql.identifier` with untrusted input |
+| ws memory DoS (GHSA-96hv-2xvq-fx4p)                | Web wallet / viem path                          | **Override** to 8.21.1                                                                |
+| npm nested tar/glob/sigstore                       | Only under `/usr/local/lib/node_modules/npm`    | **Removed** from runtime images                                                       |
 
-- Migrations run **separately** before app rollout.
-- Only **one** migrate process; failure blocks deploy.
-- API/web containers **do not** migrate at startup.
-- Forward-only; backup first.
+### Moderate residual (accepted temporarily with rationale)
 
-## 6. Blockers closed (9-B)
+| Package            | Path                         | Decision                                                                                            |
+| ------------------ | ---------------------------- | --------------------------------------------------------------------------------------------------- |
+| esbuild ≤0.24.2    | dev drizzle-kit              | Accept temporary — **dev-only**, not in runtime images. Owner: eng. Expire: next dep refresh.       |
+| postcss &lt;8.5.10 | next → postcss 8.4.31        | Mitigate/configure — blocked on Next pin; monitor Next 16.x. Not unmitigated high.                  |
+| uuid &lt;11.1.1    | MetaMask / wallet connectors | Accept temporary — buffer-bounds API surface not invoked by AgentLint. Expire: upstream connectors. |
 
-| ID    | Issue                                      | Resolution                                      |
-| ----- | ------------------------------------------ | ----------------------------------------------- |
-| B2    | No production Dockerfiles / host manifests | Multi-stage Dockerfiles + packaging compose     |
-| B1    | CSP localhost-only (9-A)                   | Already fixed from `NEXT_PUBLIC_API_BASE_URL`   |
-| —     | Auto-migrate risk on API start             | Documented + enforced: separate migrate command |
-| —     | Graceful drain / readiness                 | `ProcessLifecycle` + ready 503 during drain     |
-| R-034 | Missing packaging artifacts                | Mitigated in packaging (local)                  |
+## 5. SBOM artifacts
 
-## 7. Blockers remaining
+| Path                                            | Notes                              |
+| ----------------------------------------------- | ---------------------------------- |
+| `reports/sbom/api-deps.cdx.json`                | 121 components (prod tree)         |
+| `reports/sbom/web-deps.cdx.json`                | 426 components                     |
+| `reports/sbom/migrate-deps.cdx.json`            | 15 components                      |
+| `reports/sbom/workspace-deps.cdx.json`          | 495 components                     |
+| `reports/sbom/index.json`                       | checksum index                     |
+| `reports/sbom/licenses-inventory.json`          | license inventory                  |
+| Image `reports/sbom/{api,web,migrate}.cdx.json` | **Not finalized** (Docker blocked) |
 
-| ID    | Issue                                             | Severity        |
-| ----- | ------------------------------------------------- | --------------- |
-| B4    | Dependency audit not yet complete for Phase 9     | Medium          |
-| B5    | Production URLs / TLS not provisioned             | Expected        |
-| B6    | A2MCP paid call not run in production             | Expected        |
-| R-033 | Staging restart/recovery under load not evidenced | Medium residual |
-| —     | Full compose up smoke optional; host deploy later | Expected        |
-| —     | Phase 9 acceptance / release tag                  | Not started     |
+## 6. Secret scan
 
-## 8. Validation evidence
+- Command: `pnpm supply-chain:secret-scan`
+- Result: **total 45 hits classified; review=0; localIgnored=6; fixtures=36**
+- Local `.env` gitignored; CI test DB URLs classified fixture; TLS self-signed fixtures classified fixture
+- Packaging images: not re-inspected this session (Docker down); prior packaging work excluded secret filenames under `/app`
 
-Commands run for 9-B packaging (all green):
+Values are never printed by the scanner.
 
-| Command                   | Result                                             |
-| ------------------------- | -------------------------------------------------- |
-| `pnpm lint`               | PASS                                               |
-| `pnpm typecheck`          | PASS                                               |
-| `pnpm test`               | PASS (incl. packaging check + orphan recovery fix) |
-| `pnpm test:security`      | PASS                                               |
-| `pnpm test:architecture`  | PASS                                               |
-| `pnpm test:operations`    | PASS                                               |
-| `pnpm test:public-copy`   | PASS                                               |
-| `pnpm format:check`       | PASS                                               |
-| `pnpm build`              | PASS                                               |
-| `pnpm packaging:validate` | **24/24 PASS**                                     |
+## 7. Validation evidence (9-C window)
 
-**Image inventory (local packaging tags):**
+| Command                          | Result                                                                                                                                                                                               |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm install --frozen-lockfile` | **PASS**                                                                                                                                                                                             |
+| `pnpm audit` (post)              | **0 high / 0 critical / 3 moderate**                                                                                                                                                                 |
+| `pnpm lint`                      | **PASS**                                                                                                                                                                                             |
+| `pnpm typecheck`                 | **PASS**                                                                                                                                                                                             |
+| `pnpm test:security`             | **PASS** (87 tests)                                                                                                                                                                                  |
+| `pnpm test:architecture`         | **PASS**                                                                                                                                                                                             |
+| `pnpm test:public-copy`          | **PASS**                                                                                                                                                                                             |
+| `pnpm supply-chain:secret-scan`  | **PASS** (0 review)                                                                                                                                                                                  |
+| `pnpm supply-chain:sbom`         | **PASS** (dep trees)                                                                                                                                                                                 |
+| `pnpm test` (full)               | **FAIL (environment)** — `@agentlint/database` integration suite `ECONNREFUSED 127.0.0.1:5432` because local Postgres is down with Docker; unit suites green; not a product regression from 9-C code |
+| `pnpm build`                     | **PASS** (including Next.js production build)                                                                                                                                                        |
+| `pnpm test:operations`           | **BLOCKED** — requires Docker/Postgres/Redis                                                                                                                                                         |
+| `pnpm packaging:validate`        | **BLOCKED** (`docker.available` requires engine)                                                                                                                                                     |
+| `pnpm supply-chain:scan-images`  | **BLOCKED** (Docker engine unavailable; later pipe missing after restart)                                                                                                                            |
 
-| Image   | Tag                           | ≈Size | User        | CMD                       | Port |
-| ------- | ----------------------------- | ----- | ----------- | ------------------------- | ---- |
-| API     | `agentlint-api:packaging`     | 91MB  | `agentlint` | `node dist/server.js`     | 4000 |
-| Web     | `agentlint-web:packaging`     | 90MB  | `agentlint` | `node apps/web/server.js` | 3000 |
-| Migrate | `agentlint-migrate:packaging` | 78MB  | `agentlint` | `node dist/migrate.js`    | none |
+## 8. Provenance snapshots (pre-commit hashes)
 
-Additional packaging evidence:
+| Artifact                    | SHA256                                                             |
+| --------------------------- | ------------------------------------------------------------------ |
+| `pnpm-lock.yaml`            | `B78810D4351FE250E8C82428597B3B1C4B58902622552DC4671621B0C817FD44` |
+| `docker/Dockerfile.api`     | `C2908E248DC30A21A8A665FECD26CEACD94C1AF429C5176BDDF7AF9519069255` |
+| `docker/Dockerfile.web`     | `0A93F594F3E48A41417B797296326D2A3EDF6371C2041A9FA28A0A4282B602E0` |
+| `docker/Dockerfile.migrate` | `885F594B544E87CED2E9774EE604397AF6BDF2746B362E509509F27570D5F80F` |
 
-- Fail-closed: API image exits non-zero without `PERSISTENCE_HASH_SECRET` in production.
-- Image inspect: non-root + no known secret filenames under `/app`.
-- Compose config: PG/Redis not published.
-- Unit: lifecycle, ready-drain, packaging static tests.
-- No live payments or automated live provider calls.
+Bit-for-bit image reproducibility is **not claimed**.
 
-## 9. Risks and rollback
+## 9. Blockers remaining
 
-- Forward-only migrations → backup first (`docs/BACKUP_RESTORE.md`).
-- App rollback via previous deploy (`docs/ROLLBACK.md`).
-- Incident freeze via DB operational controls without redeploy.
-- Redis loss recoverable via orphan job recovery.
-- R-033 residual: single API replica MVP until capacity-tested split.
-- R-034 mitigated in packaging; R-035 still requires smoke of CORS/CSP/proxy.
+| ID       | Issue                                                       | Severity            |
+| -------- | ----------------------------------------------------------- | ------------------- |
+| B4→9C    | Final Trivy rescan + image SBOM all three packaging images  | **Blocks 9-C PASS** |
+| B-Docker | Docker Desktop Linux engine HTTP 500 after restart attempts | Host environment    |
+| B5       | Production URLs / TLS                                       | Expected pre-launch |
+| B6       | A2MCP paid call in production                               | Expected            |
+| R-033    | Staging restart/recovery under load                         | Residual            |
+| R-036    | Residual OS CVEs + image rescan incomplete                  | Open partial        |
+| R-037    | AGPL/unknown license legal review                           | Open compliance     |
+| —        | Phase 9 acceptance / release tag                            | Not started         |
 
 ## 10. Explicit non-actions
 
 - No deployment performed
 - No git push / remote configured
-- No live payment
-- No wallet signature
+- No live payment / wallet signature
 - No live DeepSeek call
-- Phase 9 **not** marked complete or ACCEPTED
+- Phase 9 **not** ACCEPTED
 - No release tag
 
-## 11. Git
+## 11. How to complete 9-C after host recovery
 
-- Planning commit: `docs: define phase 9 production launch plan` (`c341e9a…`)
-- Packaging commit (this work): `build: add production service packaging`
+```bash
+# Free disk if needed; repair/restart Docker Desktop until `docker info` succeeds
+pnpm packaging:build
+pnpm supply-chain:scan-images
+pnpm packaging:validate
+pnpm install --frozen-lockfile
+pnpm lint && pnpm typecheck && pnpm test
+pnpm test:security && pnpm test:architecture && pnpm test:operations
+pnpm test:public-copy && pnpm format:check && pnpm build
+pnpm audit --prod --audit-level high
+```
+
+Update this report with image digests and Trivy CRITICAL/HIGH counts before claiming Phase 9-C PASS.
+Update `docs/internal/DEPENDENCY_AUDIT.md` with the same evidence.
+Do **not** mark Phase 9 ACCEPTED until the full launch checklist is complete.

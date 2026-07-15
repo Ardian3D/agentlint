@@ -60,6 +60,16 @@ ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 WORKDIR /app
 
+# Apply Debian security updates in the slim runtime layer, then drop apt lists.
+# Strip npm/corepack — production runs `node apps/web/server.js` only.
+RUN apt-get update \
+  && apt-get upgrade -y --no-install-recommends \
+  && rm -rf /var/lib/apt/lists/* \
+  && npm uninstall -g npm corepack 2>/dev/null || true \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+  && rm -rf /root/.npm /tmp/*
+
 RUN groupadd --system --gid 10001 agentlint \
   && useradd --system --uid 10001 --gid agentlint --home-dir /app --shell /usr/sbin/nologin agentlint
 

@@ -48,7 +48,11 @@
     "db:studio": "pnpm --filter @agentlint/database db:studio",
     "packaging:validate": "node scripts/packaging/validate.mjs",
     "packaging:build": "node scripts/packaging/build-images.mjs",
-    "packaging:inspect": "node scripts/packaging/inspect-images.mjs"
+    "packaging:inspect": "node scripts/packaging/inspect-images.mjs",
+    "supply-chain:audit": "pnpm audit --prod --audit-level high",
+    "supply-chain:scan-images": "node scripts/supply-chain/scan-images.mjs",
+    "supply-chain:secret-scan": "node scripts/supply-chain/secret-scan.mjs",
+    "supply-chain:sbom": "node scripts/supply-chain/generate-sbom.mjs"
   },
   "devDependencies": {
     "prettier": "^3.6.2",

@@ -1,0 +1,3001 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-07-15T22:44:29.820Z",
+    "component": {
+      "type": "application",
+      "name": "agentlint",
+      "version": "0.1.0"
+    },
+    "tools": [
+      {
+        "name": "agentlint-generate-sbom",
+        "version": "0.1.4"
+      }
+    ],
+    "properties": [
+      {
+        "name": "agentlint:source",
+        "value": "pnpm-lock.yaml importers+snapshots"
+      },
+      {
+        "name": "agentlint:scope",
+        "value": "workspace"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "@adraffy/ens-normalize",
+      "version": "1.11.1",
+      "purl": "pkg:npm/@adraffy%2Fens-normalize@1.11.1"
+    },
+    {
+      "type": "library",
+      "name": "@babel/runtime",
+      "version": "7.29.7",
+      "purl": "pkg:npm/@babel%2Fruntime@7.29.7"
+    },
+    {
+      "type": "library",
+      "name": "@base-org/account",
+      "version": "2.4.0",
+      "purl": "pkg:npm/@base-org%2Faccount@2.4.0"
+    },
+    {
+      "type": "library",
+      "name": "@coinbase/cdp-sdk",
+      "version": "1.52.0",
+      "purl": "pkg:npm/@coinbase%2Fcdp-sdk@1.52.0"
+    },
+    {
+      "type": "library",
+      "name": "@coinbase/wallet-sdk",
+      "version": "4.3.6",
+      "purl": "pkg:npm/@coinbase%2Fwallet-sdk@4.3.6"
+    },
+    {
+      "type": "library",
+      "name": "@ecies/ciphers",
+      "version": "0.2.6",
+      "purl": "pkg:npm/@ecies%2Fciphers@0.2.6"
+    },
+    {
+      "type": "library",
+      "name": "@emotion/hash",
+      "version": "0.9.2",
+      "purl": "pkg:npm/@emotion%2Fhash@0.9.2"
+    },
+    {
+      "type": "library",
+      "name": "@ethereumjs/common",
+      "version": "3.2.0",
+      "purl": "pkg:npm/@ethereumjs%2Fcommon@3.2.0"
+    },
+    {
+      "type": "library",
+      "name": "@ethereumjs/rlp",
+      "version": "4.0.1",
+      "purl": "pkg:npm/@ethereumjs%2Frlp@4.0.1"
+    },
+    {
+      "type": "library",
+      "name": "@ethereumjs/tx",
+      "version": "4.2.0",
+      "purl": "pkg:npm/@ethereumjs%2Ftx@4.2.0"
+    },
+    {
+      "type": "library",
+      "name": "@ethereumjs/util",
+      "version": "8.1.0",
+      "purl": "pkg:npm/@ethereumjs%2Futil@8.1.0"
+    },
+    {
+      "type": "library",
+      "name": "@gemini-wallet/core",
+      "version": "0.3.2",
+      "purl": "pkg:npm/@gemini-wallet%2Fcore@0.3.2"
+    },
+    {
+      "type": "library",
+      "name": "@ioredis/commands",
+      "version": "1.10.0",
+      "purl": "pkg:npm/@ioredis%2Fcommands@1.10.0"
+    },
+    {
+      "type": "library",
+      "name": "@lit-labs/ssr-dom-shim",
+      "version": "1.6.0",
+      "purl": "pkg:npm/@lit-labs%2Fssr-dom-shim@1.6.0"
+    },
+    {
+      "type": "library",
+      "name": "@lit/reactive-element",
+      "version": "2.1.2",
+      "purl": "pkg:npm/@lit%2Freactive-element@2.1.2"
+    },
+    {
+      "type": "library",
+      "name": "@metamask/json-rpc-engine",
+      "version": "8.0.2",
+      "purl": "pkg:npm/@metamask%2Fjson-rpc-engine@8.0.2"
+    },
+    {
+      "type": "library",
+      "name": "@metamask/json-rpc-middleware-stream",
+      "version": "7.0.2",
+      "purl": "pkg:npm/@metamask%2Fjson-rpc-middleware-stream@7.0.2"
+    },
+    {
+      "type": "library",
+      "name": "@metamask/object-multiplex",
+      "version": "2.1.0",
+      "purl": "pkg:npm/@metamask%2Fobject-multiplex@2.1.0"
+    },
+    {
+      "type": "library",
+      "name": "@metamask/onboarding",
+      "version": "1.0.1",
+      "purl": "pkg:npm/@metamask%2Fonboarding@1.0.1"
+    },
+    {
+      "type": "library",
+      "name": "@metamask/providers",
+      "version": "16.1.0",
+      "purl": "pkg:npm/@metamask%2Fproviders@16.1.0"
+    },
+    {
+      "type": "library",
+      "name": "@metamask/rpc-errors",
+      "version": "6.4.0",
+      "purl": "pkg:npm/@metamask%2Frpc-errors@6.4.0"
+    },
+    {
+      "type": "library",
+      "name": "@metamask/rpc-errors",
+      "version": "7.0.2",
+      "purl": "pkg:npm/@metamask%2Frpc-errors@7.0.2"
+    },
+    {
+      "type": "library",
+      "name": "@metamask/safe-event-emitter",
+      "version": "3.1.2",
+      "purl": "pkg:npm/@metamask%2Fsafe-event-emitter@3.1.2"
+    },
+    {
+      "type": "library",
+      "name": "@metamask/sdk",
+      "version": "0.33.1",
+      "purl": "pkg:npm/@metamask%2Fsdk@0.33.1"
+    },
+    {
+      "type": "library",
+      "name": "@metamask/sdk-analytics",
+      "version": "0.0.5",
+      "purl": "pkg:npm/@metamask%2Fsdk-analytics@0.0.5"
+    },
+    {
+      "type": "library",
+      "name": "@metamask/sdk-communication-layer",
+      "version": "0.33.1",
+      "purl": "pkg:npm/@metamask%2Fsdk-communication-layer@0.33.1"
+    },
+    {
+      "type": "library",
+      "name": "@metamask/sdk-install-modal-web",
+      "version": "0.32.1",
+      "purl": "pkg:npm/@metamask%2Fsdk-install-modal-web@0.32.1"
+    },
+    {
+      "type": "library",
+      "name": "@metamask/superstruct",
+      "version": "3.3.0",
+      "purl": "pkg:npm/@metamask%2Fsuperstruct@3.3.0"
+    },
+    {
+      "type": "library",
+      "name": "@metamask/utils",
+      "version": "11.11.0",
+      "purl": "pkg:npm/@metamask%2Futils@11.11.0"
+    },
+    {
+      "type": "library",
+      "name": "@metamask/utils",
+      "version": "8.5.0",
+      "purl": "pkg:npm/@metamask%2Futils@8.5.0"
+    },
+    {
+      "type": "library",
+      "name": "@metamask/utils",
+      "version": "9.3.0",
+      "purl": "pkg:npm/@metamask%2Futils@9.3.0"
+    },
+    {
+      "type": "library",
+      "name": "@next/env",
+      "version": "16.2.10",
+      "purl": "pkg:npm/@next%2Fenv@16.2.10"
+    },
+    {
+      "type": "library",
+      "name": "@noble/ciphers",
+      "version": "1.2.1",
+      "purl": "pkg:npm/@noble%2Fciphers@1.2.1"
+    },
+    {
+      "type": "library",
+      "name": "@noble/ciphers",
+      "version": "1.3.0",
+      "purl": "pkg:npm/@noble%2Fciphers@1.3.0"
+    },
+    {
+      "type": "library",
+      "name": "@noble/curves",
+      "version": "1.4.2",
+      "purl": "pkg:npm/@noble%2Fcurves@1.4.2"
+    },
+    {
+      "type": "library",
+      "name": "@noble/curves",
+      "version": "1.8.0",
+      "purl": "pkg:npm/@noble%2Fcurves@1.8.0"
+    },
+    {
+      "type": "library",
+      "name": "@noble/curves",
+      "version": "1.8.1",
+      "purl": "pkg:npm/@noble%2Fcurves@1.8.1"
+    },
+    {
+      "type": "library",
+      "name": "@noble/curves",
+      "version": "1.9.1",
+      "purl": "pkg:npm/@noble%2Fcurves@1.9.1"
+    },
+    {
+      "type": "library",
+      "name": "@noble/curves",
+      "version": "1.9.7",
+      "purl": "pkg:npm/@noble%2Fcurves@1.9.7"
+    },
+    {
+      "type": "library",
+      "name": "@noble/hashes",
+      "version": "1.4.0",
+      "purl": "pkg:npm/@noble%2Fhashes@1.4.0"
+    },
+    {
+      "type": "library",
+      "name": "@noble/hashes",
+      "version": "1.7.0",
+      "purl": "pkg:npm/@noble%2Fhashes@1.7.0"
+    },
+    {
+      "type": "library",
+      "name": "@noble/hashes",
+      "version": "1.7.1",
+      "purl": "pkg:npm/@noble%2Fhashes@1.7.1"
+    },
+    {
+      "type": "library",
+      "name": "@noble/hashes",
+      "version": "1.8.0",
+      "purl": "pkg:npm/@noble%2Fhashes@1.8.0"
+    },
+    {
+      "type": "library",
+      "name": "@okxweb3/x402-core",
+      "version": "0.1.0",
+      "purl": "pkg:npm/@okxweb3%2Fx402-core@0.1.0"
+    },
+    {
+      "type": "library",
+      "name": "@okxweb3/x402-evm",
+      "version": "0.2.1",
+      "purl": "pkg:npm/@okxweb3%2Fx402-evm@0.2.1"
+    },
+    {
+      "type": "library",
+      "name": "@okxweb3/x402-express",
+      "version": "0.1.1",
+      "purl": "pkg:npm/@okxweb3%2Fx402-express@0.1.1"
+    },
+    {
+      "type": "library",
+      "name": "@paulmillr/qr",
+      "version": "0.2.1",
+      "purl": "pkg:npm/@paulmillr%2Fqr@0.2.1"
+    },
+    {
+      "type": "library",
+      "name": "@pinojs/redact",
+      "version": "0.4.0",
+      "purl": "pkg:npm/@pinojs%2Fredact@0.4.0"
+    },
+    {
+      "type": "library",
+      "name": "@rainbow-me/rainbowkit",
+      "version": "2.2.11",
+      "purl": "pkg:npm/@rainbow-me%2Frainbowkit@2.2.11"
+    },
+    {
+      "type": "library",
+      "name": "@reown/appkit",
+      "version": "1.7.8",
+      "purl": "pkg:npm/@reown%2Fappkit@1.7.8"
+    },
+    {
+      "type": "library",
+      "name": "@reown/appkit-common",
+      "version": "1.7.8",
+      "purl": "pkg:npm/@reown%2Fappkit-common@1.7.8"
+    },
+    {
+      "type": "library",
+      "name": "@reown/appkit-controllers",
+      "version": "1.7.8",
+      "purl": "pkg:npm/@reown%2Fappkit-controllers@1.7.8"
+    },
+    {
+      "type": "library",
+      "name": "@reown/appkit-pay",
+      "version": "1.7.8",
+      "purl": "pkg:npm/@reown%2Fappkit-pay@1.7.8"
+    },
+    {
+      "type": "library",
+      "name": "@reown/appkit-polyfills",
+      "version": "1.7.8",
+      "purl": "pkg:npm/@reown%2Fappkit-polyfills@1.7.8"
+    },
+    {
+      "type": "library",
+      "name": "@reown/appkit-scaffold-ui",
+      "version": "1.7.8",
+      "purl": "pkg:npm/@reown%2Fappkit-scaffold-ui@1.7.8"
+    },
+    {
+      "type": "library",
+      "name": "@reown/appkit-ui",
+      "version": "1.7.8",
+      "purl": "pkg:npm/@reown%2Fappkit-ui@1.7.8"
+    },
+    {
+      "type": "library",
+      "name": "@reown/appkit-utils",
+      "version": "1.7.8",
+      "purl": "pkg:npm/@reown%2Fappkit-utils@1.7.8"
+    },
+    {
+      "type": "library",
+      "name": "@reown/appkit-wallet",
+      "version": "1.7.8",
+      "purl": "pkg:npm/@reown%2Fappkit-wallet@1.7.8"
+    },
+    {
+      "type": "library",
+      "name": "@safe-global/safe-apps-provider",
+      "version": "0.18.6",
+      "purl": "pkg:npm/@safe-global%2Fsafe-apps-provider@0.18.6"
+    },
+    {
+      "type": "library",
+      "name": "@safe-global/safe-apps-sdk",
+      "version": "9.1.0",
+      "purl": "pkg:npm/@safe-global%2Fsafe-apps-sdk@9.1.0"
+    },
+    {
+      "type": "library",
+      "name": "@safe-global/safe-gateway-typescript-sdk",
+      "version": "3.23.1",
+      "purl": "pkg:npm/@safe-global%2Fsafe-gateway-typescript-sdk@3.23.1"
+    },
+    {
+      "type": "library",
+      "name": "@scure/base",
+      "version": "1.1.9",
+      "purl": "pkg:npm/@scure%2Fbase@1.1.9"
+    },
+    {
+      "type": "library",
+      "name": "@scure/base",
+      "version": "1.2.6",
+      "purl": "pkg:npm/@scure%2Fbase@1.2.6"
+    },
+    {
+      "type": "library",
+      "name": "@scure/bip32",
+      "version": "1.4.0",
+      "purl": "pkg:npm/@scure%2Fbip32@1.4.0"
+    },
+    {
+      "type": "library",
+      "name": "@scure/bip32",
+      "version": "1.6.2",
+      "purl": "pkg:npm/@scure%2Fbip32@1.6.2"
+    },
+    {
+      "type": "library",
+      "name": "@scure/bip32",
+      "version": "1.7.0",
+      "purl": "pkg:npm/@scure%2Fbip32@1.7.0"
+    },
+    {
+      "type": "library",
+      "name": "@scure/bip39",
+      "version": "1.3.0",
+      "purl": "pkg:npm/@scure%2Fbip39@1.3.0"
+    },
+    {
+      "type": "library",
+      "name": "@scure/bip39",
+      "version": "1.5.4",
+      "purl": "pkg:npm/@scure%2Fbip39@1.5.4"
+    },
+    {
+      "type": "library",
+      "name": "@scure/bip39",
+      "version": "1.6.0",
+      "purl": "pkg:npm/@scure%2Fbip39@1.6.0"
+    },
+    {
+      "type": "library",
+      "name": "@socket.io/component-emitter",
+      "version": "3.1.2",
+      "purl": "pkg:npm/@socket.io%2Fcomponent-emitter@3.1.2"
+    },
+    {
+      "type": "library",
+      "name": "@solana-program/system",
+      "version": "0.10.0",
+      "purl": "pkg:npm/@solana-program%2Fsystem@0.10.0"
+    },
+    {
+      "type": "library",
+      "name": "@solana-program/token",
+      "version": "0.9.0",
+      "purl": "pkg:npm/@solana-program%2Ftoken@0.9.0"
+    },
+    {
+      "type": "library",
+      "name": "@solana/accounts",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Faccounts@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/addresses",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Faddresses@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/assertions",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Fassertions@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/codecs",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Fcodecs@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/codecs-core",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Fcodecs-core@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/codecs-data-structures",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Fcodecs-data-structures@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/codecs-numbers",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Fcodecs-numbers@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/codecs-strings",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Fcodecs-strings@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/errors",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Ferrors@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/fast-stable-stringify",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Ffast-stable-stringify@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/functional",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Ffunctional@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/instruction-plans",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Finstruction-plans@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/instructions",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Finstructions@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/keys",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Fkeys@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/kit",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Fkit@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/nominal-types",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Fnominal-types@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/offchain-messages",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Foffchain-messages@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/options",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Foptions@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/plugin-core",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Fplugin-core@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/programs",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Fprograms@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/promises",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Fpromises@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/rpc",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Frpc@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/rpc-api",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Frpc-api@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/rpc-parsed-types",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Frpc-parsed-types@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/rpc-spec",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Frpc-spec@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/rpc-spec-types",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Frpc-spec-types@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/rpc-subscriptions",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Frpc-subscriptions@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/rpc-subscriptions-api",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Frpc-subscriptions-api@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/rpc-subscriptions-channel-websocket",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Frpc-subscriptions-channel-websocket@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/rpc-subscriptions-spec",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Frpc-subscriptions-spec@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/rpc-transformers",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Frpc-transformers@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/rpc-transport-http",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Frpc-transport-http@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/rpc-types",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Frpc-types@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/signers",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Fsigners@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/subscribable",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Fsubscribable@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/sysvars",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Fsysvars@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/transaction-confirmation",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Ftransaction-confirmation@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/transaction-messages",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Ftransaction-messages@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@solana/transactions",
+      "version": "5.5.1",
+      "purl": "pkg:npm/@solana%2Ftransactions@5.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@swc/helpers",
+      "version": "0.5.15",
+      "purl": "pkg:npm/@swc%2Fhelpers@0.5.15"
+    },
+    {
+      "type": "library",
+      "name": "@tanstack/query-core",
+      "version": "5.101.2",
+      "purl": "pkg:npm/@tanstack%2Fquery-core@5.101.2"
+    },
+    {
+      "type": "library",
+      "name": "@tanstack/react-query",
+      "version": "5.101.2",
+      "purl": "pkg:npm/@tanstack%2Freact-query@5.101.2"
+    },
+    {
+      "type": "library",
+      "name": "@types/debug",
+      "version": "4.1.13",
+      "purl": "pkg:npm/@types%2Fdebug@4.1.13"
+    },
+    {
+      "type": "library",
+      "name": "@types/lodash",
+      "version": "4.17.24",
+      "purl": "pkg:npm/@types%2Flodash@4.17.24"
+    },
+    {
+      "type": "library",
+      "name": "@types/ms",
+      "version": "2.1.0",
+      "purl": "pkg:npm/@types%2Fms@2.1.0"
+    },
+    {
+      "type": "library",
+      "name": "@types/trusted-types",
+      "version": "2.0.7",
+      "purl": "pkg:npm/@types%2Ftrusted-types@2.0.7"
+    },
+    {
+      "type": "library",
+      "name": "@vanilla-extract/css",
+      "version": "1.20.1",
+      "purl": "pkg:npm/@vanilla-extract%2Fcss@1.20.1"
+    },
+    {
+      "type": "library",
+      "name": "@vanilla-extract/dynamic",
+      "version": "2.1.5",
+      "purl": "pkg:npm/@vanilla-extract%2Fdynamic@2.1.5"
+    },
+    {
+      "type": "library",
+      "name": "@vanilla-extract/private",
+      "version": "1.0.9",
+      "purl": "pkg:npm/@vanilla-extract%2Fprivate@1.0.9"
+    },
+    {
+      "type": "library",
+      "name": "@vanilla-extract/sprinkles",
+      "version": "1.6.5",
+      "purl": "pkg:npm/@vanilla-extract%2Fsprinkles@1.6.5"
+    },
+    {
+      "type": "library",
+      "name": "@wagmi/connectors",
+      "version": "6.2.0",
+      "purl": "pkg:npm/@wagmi%2Fconnectors@6.2.0"
+    },
+    {
+      "type": "library",
+      "name": "@wagmi/core",
+      "version": "2.22.1",
+      "purl": "pkg:npm/@wagmi%2Fcore@2.22.1"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/core",
+      "version": "2.21.0",
+      "purl": "pkg:npm/@walletconnect%2Fcore@2.21.0"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/core",
+      "version": "2.21.1",
+      "purl": "pkg:npm/@walletconnect%2Fcore@2.21.1"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/environment",
+      "version": "1.0.1",
+      "purl": "pkg:npm/@walletconnect%2Fenvironment@1.0.1"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/ethereum-provider",
+      "version": "2.21.1",
+      "purl": "pkg:npm/@walletconnect%2Fethereum-provider@2.21.1"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/events",
+      "version": "1.0.1",
+      "purl": "pkg:npm/@walletconnect%2Fevents@1.0.1"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/heartbeat",
+      "version": "1.2.2",
+      "purl": "pkg:npm/@walletconnect%2Fheartbeat@1.2.2"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/jsonrpc-http-connection",
+      "version": "1.0.8",
+      "purl": "pkg:npm/@walletconnect%2Fjsonrpc-http-connection@1.0.8"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/jsonrpc-provider",
+      "version": "1.0.14",
+      "purl": "pkg:npm/@walletconnect%2Fjsonrpc-provider@1.0.14"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/jsonrpc-types",
+      "version": "1.0.4",
+      "purl": "pkg:npm/@walletconnect%2Fjsonrpc-types@1.0.4"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/jsonrpc-utils",
+      "version": "1.0.8",
+      "purl": "pkg:npm/@walletconnect%2Fjsonrpc-utils@1.0.8"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/jsonrpc-ws-connection",
+      "version": "1.0.16",
+      "purl": "pkg:npm/@walletconnect%2Fjsonrpc-ws-connection@1.0.16"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/keyvaluestorage",
+      "version": "1.1.1",
+      "purl": "pkg:npm/@walletconnect%2Fkeyvaluestorage@1.1.1"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/logger",
+      "version": "2.1.2",
+      "purl": "pkg:npm/@walletconnect%2Flogger@2.1.2"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/relay-api",
+      "version": "1.0.11",
+      "purl": "pkg:npm/@walletconnect%2Frelay-api@1.0.11"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/relay-auth",
+      "version": "1.1.0",
+      "purl": "pkg:npm/@walletconnect%2Frelay-auth@1.1.0"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/safe-json",
+      "version": "1.0.2",
+      "purl": "pkg:npm/@walletconnect%2Fsafe-json@1.0.2"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/sign-client",
+      "version": "2.21.0",
+      "purl": "pkg:npm/@walletconnect%2Fsign-client@2.21.0"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/sign-client",
+      "version": "2.21.1",
+      "purl": "pkg:npm/@walletconnect%2Fsign-client@2.21.1"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/time",
+      "version": "1.0.2",
+      "purl": "pkg:npm/@walletconnect%2Ftime@1.0.2"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/types",
+      "version": "2.21.0",
+      "purl": "pkg:npm/@walletconnect%2Ftypes@2.21.0"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/types",
+      "version": "2.21.1",
+      "purl": "pkg:npm/@walletconnect%2Ftypes@2.21.1"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/universal-provider",
+      "version": "2.21.0",
+      "purl": "pkg:npm/@walletconnect%2Funiversal-provider@2.21.0"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/universal-provider",
+      "version": "2.21.1",
+      "purl": "pkg:npm/@walletconnect%2Funiversal-provider@2.21.1"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/utils",
+      "version": "2.21.0",
+      "purl": "pkg:npm/@walletconnect%2Futils@2.21.0"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/utils",
+      "version": "2.21.1",
+      "purl": "pkg:npm/@walletconnect%2Futils@2.21.1"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/window-getters",
+      "version": "1.0.1",
+      "purl": "pkg:npm/@walletconnect%2Fwindow-getters@1.0.1"
+    },
+    {
+      "type": "library",
+      "name": "@walletconnect/window-metadata",
+      "version": "1.0.1",
+      "purl": "pkg:npm/@walletconnect%2Fwindow-metadata@1.0.1"
+    },
+    {
+      "type": "library",
+      "name": "abitype",
+      "version": "1.0.6",
+      "purl": "pkg:npm/abitype@1.0.6"
+    },
+    {
+      "type": "library",
+      "name": "abitype",
+      "version": "1.0.8",
+      "purl": "pkg:npm/abitype@1.0.8"
+    },
+    {
+      "type": "library",
+      "name": "abitype",
+      "version": "1.2.3",
+      "purl": "pkg:npm/abitype@1.2.3"
+    },
+    {
+      "type": "library",
+      "name": "accepts",
+      "version": "2.0.0",
+      "purl": "pkg:npm/accepts@2.0.0"
+    },
+    {
+      "type": "library",
+      "name": "ansi-regex",
+      "version": "5.0.1",
+      "purl": "pkg:npm/ansi-regex@5.0.1"
+    },
+    {
+      "type": "library",
+      "name": "ansi-styles",
+      "version": "4.3.0",
+      "purl": "pkg:npm/ansi-styles@4.3.0"
+    },
+    {
+      "type": "library",
+      "name": "anymatch",
+      "version": "3.1.3",
+      "purl": "pkg:npm/anymatch@3.1.3"
+    },
+    {
+      "type": "library",
+      "name": "asynckit",
+      "version": "0.4.0",
+      "purl": "pkg:npm/asynckit@0.4.0"
+    },
+    {
+      "type": "library",
+      "name": "atomic-sleep",
+      "version": "1.0.0",
+      "purl": "pkg:npm/atomic-sleep@1.0.0"
+    },
+    {
+      "type": "library",
+      "name": "available-typed-arrays",
+      "version": "1.0.7",
+      "purl": "pkg:npm/available-typed-arrays@1.0.7"
+    },
+    {
+      "type": "library",
+      "name": "axios",
+      "version": "1.16.0",
+      "purl": "pkg:npm/axios@1.16.0"
+    },
+    {
+      "type": "library",
+      "name": "axios-retry",
+      "version": "4.5.0",
+      "purl": "pkg:npm/axios-retry@4.5.0"
+    },
+    {
+      "type": "library",
+      "name": "base-x",
+      "version": "5.0.1",
+      "purl": "pkg:npm/base-x@5.0.1"
+    },
+    {
+      "type": "library",
+      "name": "base64-js",
+      "version": "1.5.1",
+      "purl": "pkg:npm/base64-js@1.5.1"
+    },
+    {
+      "type": "library",
+      "name": "baseline-browser-mapping",
+      "version": "2.10.42",
+      "purl": "pkg:npm/baseline-browser-mapping@2.10.42"
+    },
+    {
+      "type": "library",
+      "name": "big.js",
+      "version": "6.2.2",
+      "purl": "pkg:npm/big.js@6.2.2"
+    },
+    {
+      "type": "library",
+      "name": "body-parser",
+      "version": "2.3.0",
+      "purl": "pkg:npm/body-parser@2.3.0"
+    },
+    {
+      "type": "library",
+      "name": "bowser",
+      "version": "2.14.1",
+      "purl": "pkg:npm/bowser@2.14.1"
+    },
+    {
+      "type": "library",
+      "name": "bs58",
+      "version": "6.0.0",
+      "purl": "pkg:npm/bs58@6.0.0"
+    },
+    {
+      "type": "library",
+      "name": "buffer",
+      "version": "6.0.3",
+      "purl": "pkg:npm/buffer@6.0.3"
+    },
+    {
+      "type": "library",
+      "name": "bufferutil",
+      "version": "4.1.0",
+      "purl": "pkg:npm/bufferutil@4.1.0"
+    },
+    {
+      "type": "library",
+      "name": "bytes",
+      "version": "3.1.2",
+      "purl": "pkg:npm/bytes@3.1.2"
+    },
+    {
+      "type": "library",
+      "name": "call-bind",
+      "version": "1.0.9",
+      "purl": "pkg:npm/call-bind@1.0.9"
+    },
+    {
+      "type": "library",
+      "name": "call-bind-apply-helpers",
+      "version": "1.0.2",
+      "purl": "pkg:npm/call-bind-apply-helpers@1.0.2"
+    },
+    {
+      "type": "library",
+      "name": "call-bound",
+      "version": "1.0.4",
+      "purl": "pkg:npm/call-bound@1.0.4"
+    },
+    {
+      "type": "library",
+      "name": "camelcase",
+      "version": "5.3.1",
+      "purl": "pkg:npm/camelcase@5.3.1"
+    },
+    {
+      "type": "library",
+      "name": "caniuse-lite",
+      "version": "1.0.30001803",
+      "purl": "pkg:npm/caniuse-lite@1.0.30001803"
+    },
+    {
+      "type": "library",
+      "name": "cbw-sdk",
+      "version": "@coinbase/wallet-sdk@3.9.3",
+      "purl": "pkg:npm/cbw-sdk@@coinbase/wallet-sdk@3.9.3"
+    },
+    {
+      "type": "library",
+      "name": "chalk",
+      "version": "5.6.2",
+      "purl": "pkg:npm/chalk@5.6.2"
+    },
+    {
+      "type": "library",
+      "name": "charenc",
+      "version": "0.0.2",
+      "purl": "pkg:npm/charenc@0.0.2"
+    },
+    {
+      "type": "library",
+      "name": "chokidar",
+      "version": "5.0.0",
+      "purl": "pkg:npm/chokidar@5.0.0"
+    },
+    {
+      "type": "library",
+      "name": "client-only",
+      "version": "0.0.1",
+      "purl": "pkg:npm/client-only@0.0.1"
+    },
+    {
+      "type": "library",
+      "name": "cliui",
+      "version": "6.0.0",
+      "purl": "pkg:npm/cliui@6.0.0"
+    },
+    {
+      "type": "library",
+      "name": "clsx",
+      "version": "1.2.1",
+      "purl": "pkg:npm/clsx@1.2.1"
+    },
+    {
+      "type": "library",
+      "name": "clsx",
+      "version": "2.1.1",
+      "purl": "pkg:npm/clsx@2.1.1"
+    },
+    {
+      "type": "library",
+      "name": "cluster-key-slot",
+      "version": "1.1.1",
+      "purl": "pkg:npm/cluster-key-slot@1.1.1"
+    },
+    {
+      "type": "library",
+      "name": "color-convert",
+      "version": "2.0.1",
+      "purl": "pkg:npm/color-convert@2.0.1"
+    },
+    {
+      "type": "library",
+      "name": "color-name",
+      "version": "1.1.4",
+      "purl": "pkg:npm/color-name@1.1.4"
+    },
+    {
+      "type": "library",
+      "name": "combined-stream",
+      "version": "1.0.8",
+      "purl": "pkg:npm/combined-stream@1.0.8"
+    },
+    {
+      "type": "library",
+      "name": "commander",
+      "version": "14.0.2",
+      "purl": "pkg:npm/commander@14.0.2"
+    },
+    {
+      "type": "library",
+      "name": "content-disposition",
+      "version": "1.1.0",
+      "purl": "pkg:npm/content-disposition@1.1.0"
+    },
+    {
+      "type": "library",
+      "name": "content-type",
+      "version": "1.0.5",
+      "purl": "pkg:npm/content-type@1.0.5"
+    },
+    {
+      "type": "library",
+      "name": "content-type",
+      "version": "2.0.0",
+      "purl": "pkg:npm/content-type@2.0.0"
+    },
+    {
+      "type": "library",
+      "name": "cookie",
+      "version": "0.7.2",
+      "purl": "pkg:npm/cookie@0.7.2"
+    },
+    {
+      "type": "library",
+      "name": "cookie-es",
+      "version": "1.2.3",
+      "purl": "pkg:npm/cookie-es@1.2.3"
+    },
+    {
+      "type": "library",
+      "name": "cookie-signature",
+      "version": "1.2.2",
+      "purl": "pkg:npm/cookie-signature@1.2.2"
+    },
+    {
+      "type": "library",
+      "name": "core-util-is",
+      "version": "1.0.3",
+      "purl": "pkg:npm/core-util-is@1.0.3"
+    },
+    {
+      "type": "library",
+      "name": "cors",
+      "version": "2.8.6",
+      "purl": "pkg:npm/cors@2.8.6"
+    },
+    {
+      "type": "library",
+      "name": "crc-32",
+      "version": "1.2.2",
+      "purl": "pkg:npm/crc-32@1.2.2"
+    },
+    {
+      "type": "library",
+      "name": "cross-fetch",
+      "version": "3.2.0",
+      "purl": "pkg:npm/cross-fetch@3.2.0"
+    },
+    {
+      "type": "library",
+      "name": "cross-fetch",
+      "version": "4.1.0",
+      "purl": "pkg:npm/cross-fetch@4.1.0"
+    },
+    {
+      "type": "library",
+      "name": "crossws",
+      "version": "0.3.5",
+      "purl": "pkg:npm/crossws@0.3.5"
+    },
+    {
+      "type": "library",
+      "name": "crypt",
+      "version": "0.0.2",
+      "purl": "pkg:npm/crypt@0.0.2"
+    },
+    {
+      "type": "library",
+      "name": "css-what",
+      "version": "6.2.2",
+      "purl": "pkg:npm/css-what@6.2.2"
+    },
+    {
+      "type": "library",
+      "name": "csstype",
+      "version": "3.2.3",
+      "purl": "pkg:npm/csstype@3.2.3"
+    },
+    {
+      "type": "library",
+      "name": "cuer",
+      "version": "0.0.3",
+      "purl": "pkg:npm/cuer@0.0.3"
+    },
+    {
+      "type": "library",
+      "name": "date-fns",
+      "version": "2.30.0",
+      "purl": "pkg:npm/date-fns@2.30.0"
+    },
+    {
+      "type": "library",
+      "name": "dayjs",
+      "version": "1.11.13",
+      "purl": "pkg:npm/dayjs@1.11.13"
+    },
+    {
+      "type": "library",
+      "name": "debug",
+      "version": "4.3.4",
+      "purl": "pkg:npm/debug@4.3.4"
+    },
+    {
+      "type": "library",
+      "name": "debug",
+      "version": "4.4.3",
+      "purl": "pkg:npm/debug@4.4.3"
+    },
+    {
+      "type": "library",
+      "name": "decamelize",
+      "version": "1.2.0",
+      "purl": "pkg:npm/decamelize@1.2.0"
+    },
+    {
+      "type": "library",
+      "name": "decode-uri-component",
+      "version": "0.2.2",
+      "purl": "pkg:npm/decode-uri-component@0.2.2"
+    },
+    {
+      "type": "library",
+      "name": "dedent",
+      "version": "1.7.2",
+      "purl": "pkg:npm/dedent@1.7.2"
+    },
+    {
+      "type": "library",
+      "name": "deep-object-diff",
+      "version": "1.1.9",
+      "purl": "pkg:npm/deep-object-diff@1.1.9"
+    },
+    {
+      "type": "library",
+      "name": "deepmerge",
+      "version": "4.3.1",
+      "purl": "pkg:npm/deepmerge@4.3.1"
+    },
+    {
+      "type": "library",
+      "name": "define-data-property",
+      "version": "1.1.4",
+      "purl": "pkg:npm/define-data-property@1.1.4"
+    },
+    {
+      "type": "library",
+      "name": "defu",
+      "version": "6.1.7",
+      "purl": "pkg:npm/defu@6.1.7"
+    },
+    {
+      "type": "library",
+      "name": "delayed-stream",
+      "version": "1.0.0",
+      "purl": "pkg:npm/delayed-stream@1.0.0"
+    },
+    {
+      "type": "library",
+      "name": "denque",
+      "version": "2.1.0",
+      "purl": "pkg:npm/denque@2.1.0"
+    },
+    {
+      "type": "library",
+      "name": "depd",
+      "version": "2.0.0",
+      "purl": "pkg:npm/depd@2.0.0"
+    },
+    {
+      "type": "library",
+      "name": "derive-valtio",
+      "version": "0.1.0",
+      "purl": "pkg:npm/derive-valtio@0.1.0"
+    },
+    {
+      "type": "library",
+      "name": "destr",
+      "version": "2.0.5",
+      "purl": "pkg:npm/destr@2.0.5"
+    },
+    {
+      "type": "library",
+      "name": "detect-browser",
+      "version": "5.3.0",
+      "purl": "pkg:npm/detect-browser@5.3.0"
+    },
+    {
+      "type": "library",
+      "name": "detect-europe-js",
+      "version": "0.1.2",
+      "purl": "pkg:npm/detect-europe-js@0.1.2"
+    },
+    {
+      "type": "library",
+      "name": "detect-node-es",
+      "version": "1.1.0",
+      "purl": "pkg:npm/detect-node-es@1.1.0"
+    },
+    {
+      "type": "library",
+      "name": "dijkstrajs",
+      "version": "1.0.3",
+      "purl": "pkg:npm/dijkstrajs@1.0.3"
+    },
+    {
+      "type": "library",
+      "name": "drizzle-orm",
+      "version": "0.45.2",
+      "purl": "pkg:npm/drizzle-orm@0.45.2"
+    },
+    {
+      "type": "library",
+      "name": "dunder-proto",
+      "version": "1.0.1",
+      "purl": "pkg:npm/dunder-proto@1.0.1"
+    },
+    {
+      "type": "library",
+      "name": "duplexify",
+      "version": "4.1.3",
+      "purl": "pkg:npm/duplexify@4.1.3"
+    },
+    {
+      "type": "library",
+      "name": "eciesjs",
+      "version": "0.4.18",
+      "purl": "pkg:npm/eciesjs@0.4.18"
+    },
+    {
+      "type": "library",
+      "name": "ee-first",
+      "version": "1.1.1",
+      "purl": "pkg:npm/ee-first@1.1.1"
+    },
+    {
+      "type": "library",
+      "name": "emoji-regex",
+      "version": "8.0.0",
+      "purl": "pkg:npm/emoji-regex@8.0.0"
+    },
+    {
+      "type": "library",
+      "name": "encode-utf8",
+      "version": "1.0.3",
+      "purl": "pkg:npm/encode-utf8@1.0.3"
+    },
+    {
+      "type": "library",
+      "name": "encodeurl",
+      "version": "2.0.0",
+      "purl": "pkg:npm/encodeurl@2.0.0"
+    },
+    {
+      "type": "library",
+      "name": "end-of-stream",
+      "version": "1.4.5",
+      "purl": "pkg:npm/end-of-stream@1.4.5"
+    },
+    {
+      "type": "library",
+      "name": "engine.io-client",
+      "version": "6.6.6",
+      "purl": "pkg:npm/engine.io-client@6.6.6"
+    },
+    {
+      "type": "library",
+      "name": "engine.io-parser",
+      "version": "5.2.3",
+      "purl": "pkg:npm/engine.io-parser@5.2.3"
+    },
+    {
+      "type": "library",
+      "name": "es-define-property",
+      "version": "1.0.1",
+      "purl": "pkg:npm/es-define-property@1.0.1"
+    },
+    {
+      "type": "library",
+      "name": "es-errors",
+      "version": "1.3.0",
+      "purl": "pkg:npm/es-errors@1.3.0"
+    },
+    {
+      "type": "library",
+      "name": "es-object-atoms",
+      "version": "1.1.2",
+      "purl": "pkg:npm/es-object-atoms@1.1.2"
+    },
+    {
+      "type": "library",
+      "name": "es-set-tostringtag",
+      "version": "2.1.0",
+      "purl": "pkg:npm/es-set-tostringtag@2.1.0"
+    },
+    {
+      "type": "library",
+      "name": "es-toolkit",
+      "version": "1.33.0",
+      "purl": "pkg:npm/es-toolkit@1.33.0"
+    },
+    {
+      "type": "library",
+      "name": "escape-html",
+      "version": "1.0.3",
+      "purl": "pkg:npm/escape-html@1.0.3"
+    },
+    {
+      "type": "library",
+      "name": "etag",
+      "version": "1.8.1",
+      "purl": "pkg:npm/etag@1.8.1"
+    },
+    {
+      "type": "library",
+      "name": "eth-rpc-errors",
+      "version": "4.0.3",
+      "purl": "pkg:npm/eth-rpc-errors@4.0.3"
+    },
+    {
+      "type": "library",
+      "name": "ethereum-cryptography",
+      "version": "2.2.1",
+      "purl": "pkg:npm/ethereum-cryptography@2.2.1"
+    },
+    {
+      "type": "library",
+      "name": "eventemitter2",
+      "version": "6.4.9",
+      "purl": "pkg:npm/eventemitter2@6.4.9"
+    },
+    {
+      "type": "library",
+      "name": "eventemitter3",
+      "version": "5.0.1",
+      "purl": "pkg:npm/eventemitter3@5.0.1"
+    },
+    {
+      "type": "library",
+      "name": "events",
+      "version": "3.3.0",
+      "purl": "pkg:npm/events@3.3.0"
+    },
+    {
+      "type": "library",
+      "name": "express",
+      "version": "5.2.1",
+      "purl": "pkg:npm/express@5.2.1"
+    },
+    {
+      "type": "library",
+      "name": "extension-port-stream",
+      "version": "3.0.0",
+      "purl": "pkg:npm/extension-port-stream@3.0.0"
+    },
+    {
+      "type": "library",
+      "name": "fast-deep-equal",
+      "version": "3.1.3",
+      "purl": "pkg:npm/fast-deep-equal@3.1.3"
+    },
+    {
+      "type": "library",
+      "name": "fast-redact",
+      "version": "3.5.0",
+      "purl": "pkg:npm/fast-redact@3.5.0"
+    },
+    {
+      "type": "library",
+      "name": "fast-safe-stringify",
+      "version": "2.1.1",
+      "purl": "pkg:npm/fast-safe-stringify@2.1.1"
+    },
+    {
+      "type": "library",
+      "name": "filter-obj",
+      "version": "1.1.0",
+      "purl": "pkg:npm/filter-obj@1.1.0"
+    },
+    {
+      "type": "library",
+      "name": "finalhandler",
+      "version": "2.1.1",
+      "purl": "pkg:npm/finalhandler@2.1.1"
+    },
+    {
+      "type": "library",
+      "name": "find-up",
+      "version": "4.1.0",
+      "purl": "pkg:npm/find-up@4.1.0"
+    },
+    {
+      "type": "library",
+      "name": "follow-redirects",
+      "version": "1.16.0",
+      "purl": "pkg:npm/follow-redirects@1.16.0"
+    },
+    {
+      "type": "library",
+      "name": "for-each",
+      "version": "0.3.5",
+      "purl": "pkg:npm/for-each@0.3.5"
+    },
+    {
+      "type": "library",
+      "name": "form-data",
+      "version": "4.0.6",
+      "purl": "pkg:npm/form-data@4.0.6"
+    },
+    {
+      "type": "library",
+      "name": "forwarded",
+      "version": "0.2.0",
+      "purl": "pkg:npm/forwarded@0.2.0"
+    },
+    {
+      "type": "library",
+      "name": "framer-motion",
+      "version": "12.42.2",
+      "purl": "pkg:npm/framer-motion@12.42.2"
+    },
+    {
+      "type": "library",
+      "name": "fresh",
+      "version": "2.0.0",
+      "purl": "pkg:npm/fresh@2.0.0"
+    },
+    {
+      "type": "library",
+      "name": "function-bind",
+      "version": "1.1.2",
+      "purl": "pkg:npm/function-bind@1.1.2"
+    },
+    {
+      "type": "library",
+      "name": "generator-function",
+      "version": "2.0.1",
+      "purl": "pkg:npm/generator-function@2.0.1"
+    },
+    {
+      "type": "library",
+      "name": "get-caller-file",
+      "version": "2.0.5",
+      "purl": "pkg:npm/get-caller-file@2.0.5"
+    },
+    {
+      "type": "library",
+      "name": "get-intrinsic",
+      "version": "1.3.0",
+      "purl": "pkg:npm/get-intrinsic@1.3.0"
+    },
+    {
+      "type": "library",
+      "name": "get-nonce",
+      "version": "1.0.1",
+      "purl": "pkg:npm/get-nonce@1.0.1"
+    },
+    {
+      "type": "library",
+      "name": "get-proto",
+      "version": "1.0.1",
+      "purl": "pkg:npm/get-proto@1.0.1"
+    },
+    {
+      "type": "library",
+      "name": "gopd",
+      "version": "1.2.0",
+      "purl": "pkg:npm/gopd@1.2.0"
+    },
+    {
+      "type": "library",
+      "name": "h3",
+      "version": "1.15.11",
+      "purl": "pkg:npm/h3@1.15.11"
+    },
+    {
+      "type": "library",
+      "name": "has-property-descriptors",
+      "version": "1.0.2",
+      "purl": "pkg:npm/has-property-descriptors@1.0.2"
+    },
+    {
+      "type": "library",
+      "name": "has-symbols",
+      "version": "1.1.0",
+      "purl": "pkg:npm/has-symbols@1.1.0"
+    },
+    {
+      "type": "library",
+      "name": "has-tostringtag",
+      "version": "1.0.2",
+      "purl": "pkg:npm/has-tostringtag@1.0.2"
+    },
+    {
+      "type": "library",
+      "name": "hasown",
+      "version": "2.0.4",
+      "purl": "pkg:npm/hasown@2.0.4"
+    },
+    {
+      "type": "library",
+      "name": "helmet",
+      "version": "8.2.0",
+      "purl": "pkg:npm/helmet@8.2.0"
+    },
+    {
+      "type": "library",
+      "name": "hono",
+      "version": "4.12.30",
+      "purl": "pkg:npm/hono@4.12.30"
+    },
+    {
+      "type": "library",
+      "name": "http-errors",
+      "version": "2.0.1",
+      "purl": "pkg:npm/http-errors@2.0.1"
+    },
+    {
+      "type": "library",
+      "name": "iconv-lite",
+      "version": "0.7.3",
+      "purl": "pkg:npm/iconv-lite@0.7.3"
+    },
+    {
+      "type": "library",
+      "name": "idb-keyval",
+      "version": "6.2.1",
+      "purl": "pkg:npm/idb-keyval@6.2.1"
+    },
+    {
+      "type": "library",
+      "name": "idb-keyval",
+      "version": "6.3.0",
+      "purl": "pkg:npm/idb-keyval@6.3.0"
+    },
+    {
+      "type": "library",
+      "name": "ieee754",
+      "version": "1.2.1",
+      "purl": "pkg:npm/ieee754@1.2.1"
+    },
+    {
+      "type": "library",
+      "name": "inherits",
+      "version": "2.0.4",
+      "purl": "pkg:npm/inherits@2.0.4"
+    },
+    {
+      "type": "library",
+      "name": "ioredis",
+      "version": "5.11.1",
+      "purl": "pkg:npm/ioredis@5.11.1"
+    },
+    {
+      "type": "library",
+      "name": "ipaddr.js",
+      "version": "1.9.1",
+      "purl": "pkg:npm/ipaddr.js@1.9.1"
+    },
+    {
+      "type": "library",
+      "name": "iron-webcrypto",
+      "version": "1.2.1",
+      "purl": "pkg:npm/iron-webcrypto@1.2.1"
+    },
+    {
+      "type": "library",
+      "name": "is-arguments",
+      "version": "1.2.0",
+      "purl": "pkg:npm/is-arguments@1.2.0"
+    },
+    {
+      "type": "library",
+      "name": "is-buffer",
+      "version": "1.1.6",
+      "purl": "pkg:npm/is-buffer@1.1.6"
+    },
+    {
+      "type": "library",
+      "name": "is-callable",
+      "version": "1.2.7",
+      "purl": "pkg:npm/is-callable@1.2.7"
+    },
+    {
+      "type": "library",
+      "name": "is-fullwidth-code-point",
+      "version": "3.0.0",
+      "purl": "pkg:npm/is-fullwidth-code-point@3.0.0"
+    },
+    {
+      "type": "library",
+      "name": "is-generator-function",
+      "version": "1.1.2",
+      "purl": "pkg:npm/is-generator-function@1.1.2"
+    },
+    {
+      "type": "library",
+      "name": "is-promise",
+      "version": "4.0.0",
+      "purl": "pkg:npm/is-promise@4.0.0"
+    },
+    {
+      "type": "library",
+      "name": "is-regex",
+      "version": "1.2.1",
+      "purl": "pkg:npm/is-regex@1.2.1"
+    },
+    {
+      "type": "library",
+      "name": "is-retry-allowed",
+      "version": "2.2.0",
+      "purl": "pkg:npm/is-retry-allowed@2.2.0"
+    },
+    {
+      "type": "library",
+      "name": "is-standalone-pwa",
+      "version": "0.1.1",
+      "purl": "pkg:npm/is-standalone-pwa@0.1.1"
+    },
+    {
+      "type": "library",
+      "name": "is-stream",
+      "version": "2.0.1",
+      "purl": "pkg:npm/is-stream@2.0.1"
+    },
+    {
+      "type": "library",
+      "name": "is-typed-array",
+      "version": "1.1.15",
+      "purl": "pkg:npm/is-typed-array@1.1.15"
+    },
+    {
+      "type": "library",
+      "name": "isarray",
+      "version": "1.0.0",
+      "purl": "pkg:npm/isarray@1.0.0"
+    },
+    {
+      "type": "library",
+      "name": "isows",
+      "version": "1.0.6",
+      "purl": "pkg:npm/isows@1.0.6"
+    },
+    {
+      "type": "library",
+      "name": "isows",
+      "version": "1.0.7",
+      "purl": "pkg:npm/isows@1.0.7"
+    },
+    {
+      "type": "library",
+      "name": "jose",
+      "version": "6.2.3",
+      "purl": "pkg:npm/jose@6.2.3"
+    },
+    {
+      "type": "library",
+      "name": "keyvaluestorage-interface",
+      "version": "1.0.0",
+      "purl": "pkg:npm/keyvaluestorage-interface@1.0.0"
+    },
+    {
+      "type": "library",
+      "name": "lit",
+      "version": "3.3.0",
+      "purl": "pkg:npm/lit@3.3.0"
+    },
+    {
+      "type": "library",
+      "name": "lit-element",
+      "version": "4.2.2",
+      "purl": "pkg:npm/lit-element@4.2.2"
+    },
+    {
+      "type": "library",
+      "name": "lit-html",
+      "version": "3.3.3",
+      "purl": "pkg:npm/lit-html@3.3.3"
+    },
+    {
+      "type": "library",
+      "name": "locate-path",
+      "version": "5.0.0",
+      "purl": "pkg:npm/locate-path@5.0.0"
+    },
+    {
+      "type": "library",
+      "name": "lodash",
+      "version": "4.18.1",
+      "purl": "pkg:npm/lodash@4.18.1"
+    },
+    {
+      "type": "library",
+      "name": "lru-cache",
+      "version": "10.4.3",
+      "purl": "pkg:npm/lru-cache@10.4.3"
+    },
+    {
+      "type": "library",
+      "name": "lru-cache",
+      "version": "11.5.2",
+      "purl": "pkg:npm/lru-cache@11.5.2"
+    },
+    {
+      "type": "library",
+      "name": "math-intrinsics",
+      "version": "1.1.0",
+      "purl": "pkg:npm/math-intrinsics@1.1.0"
+    },
+    {
+      "type": "library",
+      "name": "md5",
+      "version": "2.3.0",
+      "purl": "pkg:npm/md5@2.3.0"
+    },
+    {
+      "type": "library",
+      "name": "media-query-parser",
+      "version": "2.0.2",
+      "purl": "pkg:npm/media-query-parser@2.0.2"
+    },
+    {
+      "type": "library",
+      "name": "media-typer",
+      "version": "1.1.0",
+      "purl": "pkg:npm/media-typer@1.1.0"
+    },
+    {
+      "type": "library",
+      "name": "merge-descriptors",
+      "version": "2.0.0",
+      "purl": "pkg:npm/merge-descriptors@2.0.0"
+    },
+    {
+      "type": "library",
+      "name": "micro-ftch",
+      "version": "0.3.1",
+      "purl": "pkg:npm/micro-ftch@0.3.1"
+    },
+    {
+      "type": "library",
+      "name": "mime-db",
+      "version": "1.52.0",
+      "purl": "pkg:npm/mime-db@1.52.0"
+    },
+    {
+      "type": "library",
+      "name": "mime-db",
+      "version": "1.54.0",
+      "purl": "pkg:npm/mime-db@1.54.0"
+    },
+    {
+      "type": "library",
+      "name": "mime-types",
+      "version": "2.1.35",
+      "purl": "pkg:npm/mime-types@2.1.35"
+    },
+    {
+      "type": "library",
+      "name": "mime-types",
+      "version": "3.0.2",
+      "purl": "pkg:npm/mime-types@3.0.2"
+    },
+    {
+      "type": "library",
+      "name": "mipd",
+      "version": "0.0.7",
+      "purl": "pkg:npm/mipd@0.0.7"
+    },
+    {
+      "type": "library",
+      "name": "modern-ahocorasick",
+      "version": "1.1.0",
+      "purl": "pkg:npm/modern-ahocorasick@1.1.0"
+    },
+    {
+      "type": "library",
+      "name": "motion",
+      "version": "12.42.2",
+      "purl": "pkg:npm/motion@12.42.2"
+    },
+    {
+      "type": "library",
+      "name": "motion-dom",
+      "version": "12.42.2",
+      "purl": "pkg:npm/motion-dom@12.42.2"
+    },
+    {
+      "type": "library",
+      "name": "motion-utils",
+      "version": "12.39.0",
+      "purl": "pkg:npm/motion-utils@12.39.0"
+    },
+    {
+      "type": "library",
+      "name": "ms",
+      "version": "2.1.2",
+      "purl": "pkg:npm/ms@2.1.2"
+    },
+    {
+      "type": "library",
+      "name": "ms",
+      "version": "2.1.3",
+      "purl": "pkg:npm/ms@2.1.3"
+    },
+    {
+      "type": "library",
+      "name": "multiformats",
+      "version": "9.9.0",
+      "purl": "pkg:npm/multiformats@9.9.0"
+    },
+    {
+      "type": "library",
+      "name": "nanoid",
+      "version": "3.3.15",
+      "purl": "pkg:npm/nanoid@3.3.15"
+    },
+    {
+      "type": "library",
+      "name": "negotiator",
+      "version": "1.0.0",
+      "purl": "pkg:npm/negotiator@1.0.0"
+    },
+    {
+      "type": "library",
+      "name": "next",
+      "version": "16.2.10",
+      "purl": "pkg:npm/next@16.2.10"
+    },
+    {
+      "type": "library",
+      "name": "node-fetch",
+      "version": "2.7.0",
+      "purl": "pkg:npm/node-fetch@2.7.0"
+    },
+    {
+      "type": "library",
+      "name": "node-fetch-native",
+      "version": "1.6.7",
+      "purl": "pkg:npm/node-fetch-native@1.6.7"
+    },
+    {
+      "type": "library",
+      "name": "node-gyp-build",
+      "version": "4.8.4",
+      "purl": "pkg:npm/node-gyp-build@4.8.4"
+    },
+    {
+      "type": "library",
+      "name": "node-mock-http",
+      "version": "1.0.4",
+      "purl": "pkg:npm/node-mock-http@1.0.4"
+    },
+    {
+      "type": "library",
+      "name": "normalize-path",
+      "version": "3.0.0",
+      "purl": "pkg:npm/normalize-path@3.0.0"
+    },
+    {
+      "type": "library",
+      "name": "obj-multiplex",
+      "version": "1.0.0",
+      "purl": "pkg:npm/obj-multiplex@1.0.0"
+    },
+    {
+      "type": "library",
+      "name": "object-assign",
+      "version": "4.1.1",
+      "purl": "pkg:npm/object-assign@4.1.1"
+    },
+    {
+      "type": "library",
+      "name": "object-inspect",
+      "version": "1.13.4",
+      "purl": "pkg:npm/object-inspect@1.13.4"
+    },
+    {
+      "type": "library",
+      "name": "ofetch",
+      "version": "1.5.1",
+      "purl": "pkg:npm/ofetch@1.5.1"
+    },
+    {
+      "type": "library",
+      "name": "on-exit-leak-free",
+      "version": "0.2.0",
+      "purl": "pkg:npm/on-exit-leak-free@0.2.0"
+    },
+    {
+      "type": "library",
+      "name": "on-exit-leak-free",
+      "version": "2.1.2",
+      "purl": "pkg:npm/on-exit-leak-free@2.1.2"
+    },
+    {
+      "type": "library",
+      "name": "on-finished",
+      "version": "2.4.1",
+      "purl": "pkg:npm/on-finished@2.4.1"
+    },
+    {
+      "type": "library",
+      "name": "once",
+      "version": "1.4.0",
+      "purl": "pkg:npm/once@1.4.0"
+    },
+    {
+      "type": "library",
+      "name": "openapi-fetch",
+      "version": "0.13.8",
+      "purl": "pkg:npm/openapi-fetch@0.13.8"
+    },
+    {
+      "type": "library",
+      "name": "openapi-typescript-helpers",
+      "version": "0.0.15",
+      "purl": "pkg:npm/openapi-typescript-helpers@0.0.15"
+    },
+    {
+      "type": "library",
+      "name": "ox",
+      "version": "0.14.30",
+      "purl": "pkg:npm/ox@0.14.30"
+    },
+    {
+      "type": "library",
+      "name": "ox",
+      "version": "0.6.7",
+      "purl": "pkg:npm/ox@0.6.7"
+    },
+    {
+      "type": "library",
+      "name": "ox",
+      "version": "0.6.9",
+      "purl": "pkg:npm/ox@0.6.9"
+    },
+    {
+      "type": "library",
+      "name": "ox",
+      "version": "0.9.17",
+      "purl": "pkg:npm/ox@0.9.17"
+    },
+    {
+      "type": "library",
+      "name": "p-limit",
+      "version": "2.3.0",
+      "purl": "pkg:npm/p-limit@2.3.0"
+    },
+    {
+      "type": "library",
+      "name": "p-locate",
+      "version": "4.1.0",
+      "purl": "pkg:npm/p-locate@4.1.0"
+    },
+    {
+      "type": "library",
+      "name": "p-try",
+      "version": "2.2.0",
+      "purl": "pkg:npm/p-try@2.2.0"
+    },
+    {
+      "type": "library",
+      "name": "parseurl",
+      "version": "1.3.3",
+      "purl": "pkg:npm/parseurl@1.3.3"
+    },
+    {
+      "type": "library",
+      "name": "path-exists",
+      "version": "4.0.0",
+      "purl": "pkg:npm/path-exists@4.0.0"
+    },
+    {
+      "type": "library",
+      "name": "path-to-regexp",
+      "version": "8.4.2",
+      "purl": "pkg:npm/path-to-regexp@8.4.2"
+    },
+    {
+      "type": "library",
+      "name": "pg",
+      "version": "8.22.0",
+      "purl": "pkg:npm/pg@8.22.0"
+    },
+    {
+      "type": "library",
+      "name": "pg-connection-string",
+      "version": "2.14.0",
+      "purl": "pkg:npm/pg-connection-string@2.14.0"
+    },
+    {
+      "type": "library",
+      "name": "pg-int8",
+      "version": "1.0.1",
+      "purl": "pkg:npm/pg-int8@1.0.1"
+    },
+    {
+      "type": "library",
+      "name": "pg-pool",
+      "version": "3.14.0",
+      "purl": "pkg:npm/pg-pool@3.14.0"
+    },
+    {
+      "type": "library",
+      "name": "pg-protocol",
+      "version": "1.15.0",
+      "purl": "pkg:npm/pg-protocol@1.15.0"
+    },
+    {
+      "type": "library",
+      "name": "pg-types",
+      "version": "2.2.0",
+      "purl": "pkg:npm/pg-types@2.2.0"
+    },
+    {
+      "type": "library",
+      "name": "pgpass",
+      "version": "1.0.5",
+      "purl": "pkg:npm/pgpass@1.0.5"
+    },
+    {
+      "type": "library",
+      "name": "picocolors",
+      "version": "1.1.1",
+      "purl": "pkg:npm/picocolors@1.1.1"
+    },
+    {
+      "type": "library",
+      "name": "picomatch",
+      "version": "2.3.2",
+      "purl": "pkg:npm/picomatch@2.3.2"
+    },
+    {
+      "type": "library",
+      "name": "pino",
+      "version": "7.11.0",
+      "purl": "pkg:npm/pino@7.11.0"
+    },
+    {
+      "type": "library",
+      "name": "pino",
+      "version": "9.14.0",
+      "purl": "pkg:npm/pino@9.14.0"
+    },
+    {
+      "type": "library",
+      "name": "pino-abstract-transport",
+      "version": "0.5.0",
+      "purl": "pkg:npm/pino-abstract-transport@0.5.0"
+    },
+    {
+      "type": "library",
+      "name": "pino-abstract-transport",
+      "version": "2.0.0",
+      "purl": "pkg:npm/pino-abstract-transport@2.0.0"
+    },
+    {
+      "type": "library",
+      "name": "pino-http",
+      "version": "10.5.0",
+      "purl": "pkg:npm/pino-http@10.5.0"
+    },
+    {
+      "type": "library",
+      "name": "pino-std-serializers",
+      "version": "4.0.0",
+      "purl": "pkg:npm/pino-std-serializers@4.0.0"
+    },
+    {
+      "type": "library",
+      "name": "pino-std-serializers",
+      "version": "7.1.0",
+      "purl": "pkg:npm/pino-std-serializers@7.1.0"
+    },
+    {
+      "type": "library",
+      "name": "pngjs",
+      "version": "5.0.0",
+      "purl": "pkg:npm/pngjs@5.0.0"
+    },
+    {
+      "type": "library",
+      "name": "pony-cause",
+      "version": "2.1.11",
+      "purl": "pkg:npm/pony-cause@2.1.11"
+    },
+    {
+      "type": "library",
+      "name": "porto",
+      "version": "0.2.35",
+      "purl": "pkg:npm/porto@0.2.35"
+    },
+    {
+      "type": "library",
+      "name": "possible-typed-array-names",
+      "version": "1.1.0",
+      "purl": "pkg:npm/possible-typed-array-names@1.1.0"
+    },
+    {
+      "type": "library",
+      "name": "postcss",
+      "version": "8.4.31",
+      "purl": "pkg:npm/postcss@8.4.31"
+    },
+    {
+      "type": "library",
+      "name": "postgres-array",
+      "version": "2.0.0",
+      "purl": "pkg:npm/postgres-array@2.0.0"
+    },
+    {
+      "type": "library",
+      "name": "postgres-bytea",
+      "version": "1.0.1",
+      "purl": "pkg:npm/postgres-bytea@1.0.1"
+    },
+    {
+      "type": "library",
+      "name": "postgres-date",
+      "version": "1.0.7",
+      "purl": "pkg:npm/postgres-date@1.0.7"
+    },
+    {
+      "type": "library",
+      "name": "postgres-interval",
+      "version": "1.2.0",
+      "purl": "pkg:npm/postgres-interval@1.2.0"
+    },
+    {
+      "type": "library",
+      "name": "preact",
+      "version": "10.24.2",
+      "purl": "pkg:npm/preact@10.24.2"
+    },
+    {
+      "type": "library",
+      "name": "process-nextick-args",
+      "version": "2.0.1",
+      "purl": "pkg:npm/process-nextick-args@2.0.1"
+    },
+    {
+      "type": "library",
+      "name": "process-warning",
+      "version": "1.0.0",
+      "purl": "pkg:npm/process-warning@1.0.0"
+    },
+    {
+      "type": "library",
+      "name": "process-warning",
+      "version": "5.0.0",
+      "purl": "pkg:npm/process-warning@5.0.0"
+    },
+    {
+      "type": "library",
+      "name": "proxy-addr",
+      "version": "2.0.7",
+      "purl": "pkg:npm/proxy-addr@2.0.7"
+    },
+    {
+      "type": "library",
+      "name": "proxy-compare",
+      "version": "2.6.0",
+      "purl": "pkg:npm/proxy-compare@2.6.0"
+    },
+    {
+      "type": "library",
+      "name": "proxy-from-env",
+      "version": "2.1.0",
+      "purl": "pkg:npm/proxy-from-env@2.1.0"
+    },
+    {
+      "type": "library",
+      "name": "pump",
+      "version": "3.0.4",
+      "purl": "pkg:npm/pump@3.0.4"
+    },
+    {
+      "type": "library",
+      "name": "qr",
+      "version": "0.6.0",
+      "purl": "pkg:npm/qr@0.6.0"
+    },
+    {
+      "type": "library",
+      "name": "qrcode",
+      "version": "1.5.3",
+      "purl": "pkg:npm/qrcode@1.5.3"
+    },
+    {
+      "type": "library",
+      "name": "qs",
+      "version": "6.15.3",
+      "purl": "pkg:npm/qs@6.15.3"
+    },
+    {
+      "type": "library",
+      "name": "query-string",
+      "version": "7.1.3",
+      "purl": "pkg:npm/query-string@7.1.3"
+    },
+    {
+      "type": "library",
+      "name": "quick-format-unescaped",
+      "version": "4.0.4",
+      "purl": "pkg:npm/quick-format-unescaped@4.0.4"
+    },
+    {
+      "type": "library",
+      "name": "radix3",
+      "version": "1.1.2",
+      "purl": "pkg:npm/radix3@1.1.2"
+    },
+    {
+      "type": "library",
+      "name": "range-parser",
+      "version": "1.3.0",
+      "purl": "pkg:npm/range-parser@1.3.0"
+    },
+    {
+      "type": "library",
+      "name": "raw-body",
+      "version": "3.0.2",
+      "purl": "pkg:npm/raw-body@3.0.2"
+    },
+    {
+      "type": "library",
+      "name": "react",
+      "version": "19.2.7",
+      "purl": "pkg:npm/react@19.2.7"
+    },
+    {
+      "type": "library",
+      "name": "react-dom",
+      "version": "19.2.7",
+      "purl": "pkg:npm/react-dom@19.2.7"
+    },
+    {
+      "type": "library",
+      "name": "react-remove-scroll",
+      "version": "2.7.2",
+      "purl": "pkg:npm/react-remove-scroll@2.7.2"
+    },
+    {
+      "type": "library",
+      "name": "react-remove-scroll-bar",
+      "version": "2.3.8",
+      "purl": "pkg:npm/react-remove-scroll-bar@2.3.8"
+    },
+    {
+      "type": "library",
+      "name": "react-style-singleton",
+      "version": "2.2.3",
+      "purl": "pkg:npm/react-style-singleton@2.2.3"
+    },
+    {
+      "type": "library",
+      "name": "readable-stream",
+      "version": "2.3.8",
+      "purl": "pkg:npm/readable-stream@2.3.8"
+    },
+    {
+      "type": "library",
+      "name": "readable-stream",
+      "version": "3.6.2",
+      "purl": "pkg:npm/readable-stream@3.6.2"
+    },
+    {
+      "type": "library",
+      "name": "readdirp",
+      "version": "5.0.0",
+      "purl": "pkg:npm/readdirp@5.0.0"
+    },
+    {
+      "type": "library",
+      "name": "real-require",
+      "version": "0.1.0",
+      "purl": "pkg:npm/real-require@0.1.0"
+    },
+    {
+      "type": "library",
+      "name": "real-require",
+      "version": "0.2.0",
+      "purl": "pkg:npm/real-require@0.2.0"
+    },
+    {
+      "type": "library",
+      "name": "redis-errors",
+      "version": "1.2.0",
+      "purl": "pkg:npm/redis-errors@1.2.0"
+    },
+    {
+      "type": "library",
+      "name": "redis-parser",
+      "version": "3.0.0",
+      "purl": "pkg:npm/redis-parser@3.0.0"
+    },
+    {
+      "type": "library",
+      "name": "require-directory",
+      "version": "2.1.1",
+      "purl": "pkg:npm/require-directory@2.1.1"
+    },
+    {
+      "type": "library",
+      "name": "require-main-filename",
+      "version": "2.0.0",
+      "purl": "pkg:npm/require-main-filename@2.0.0"
+    },
+    {
+      "type": "library",
+      "name": "router",
+      "version": "2.2.0",
+      "purl": "pkg:npm/router@2.2.0"
+    },
+    {
+      "type": "library",
+      "name": "safe-buffer",
+      "version": "5.1.2",
+      "purl": "pkg:npm/safe-buffer@5.1.2"
+    },
+    {
+      "type": "library",
+      "name": "safe-buffer",
+      "version": "5.2.1",
+      "purl": "pkg:npm/safe-buffer@5.2.1"
+    },
+    {
+      "type": "library",
+      "name": "safe-regex-test",
+      "version": "1.1.0",
+      "purl": "pkg:npm/safe-regex-test@1.1.0"
+    },
+    {
+      "type": "library",
+      "name": "safe-stable-stringify",
+      "version": "2.5.0",
+      "purl": "pkg:npm/safe-stable-stringify@2.5.0"
+    },
+    {
+      "type": "library",
+      "name": "safer-buffer",
+      "version": "2.1.2",
+      "purl": "pkg:npm/safer-buffer@2.1.2"
+    },
+    {
+      "type": "library",
+      "name": "scheduler",
+      "version": "0.27.0",
+      "purl": "pkg:npm/scheduler@0.27.0"
+    },
+    {
+      "type": "library",
+      "name": "semver",
+      "version": "7.8.5",
+      "purl": "pkg:npm/semver@7.8.5"
+    },
+    {
+      "type": "library",
+      "name": "send",
+      "version": "1.2.1",
+      "purl": "pkg:npm/send@1.2.1"
+    },
+    {
+      "type": "library",
+      "name": "serve-static",
+      "version": "2.2.1",
+      "purl": "pkg:npm/serve-static@2.2.1"
+    },
+    {
+      "type": "library",
+      "name": "set-blocking",
+      "version": "2.0.0",
+      "purl": "pkg:npm/set-blocking@2.0.0"
+    },
+    {
+      "type": "library",
+      "name": "set-function-length",
+      "version": "1.2.2",
+      "purl": "pkg:npm/set-function-length@1.2.2"
+    },
+    {
+      "type": "library",
+      "name": "setprototypeof",
+      "version": "1.2.0",
+      "purl": "pkg:npm/setprototypeof@1.2.0"
+    },
+    {
+      "type": "library",
+      "name": "side-channel",
+      "version": "1.1.1",
+      "purl": "pkg:npm/side-channel@1.1.1"
+    },
+    {
+      "type": "library",
+      "name": "side-channel-list",
+      "version": "1.0.1",
+      "purl": "pkg:npm/side-channel-list@1.0.1"
+    },
+    {
+      "type": "library",
+      "name": "side-channel-map",
+      "version": "1.0.1",
+      "purl": "pkg:npm/side-channel-map@1.0.1"
+    },
+    {
+      "type": "library",
+      "name": "side-channel-weakmap",
+      "version": "1.0.2",
+      "purl": "pkg:npm/side-channel-weakmap@1.0.2"
+    },
+    {
+      "type": "library",
+      "name": "socket.io-client",
+      "version": "4.8.3",
+      "purl": "pkg:npm/socket.io-client@4.8.3"
+    },
+    {
+      "type": "library",
+      "name": "socket.io-parser",
+      "version": "4.2.6",
+      "purl": "pkg:npm/socket.io-parser@4.2.6"
+    },
+    {
+      "type": "library",
+      "name": "sonic-boom",
+      "version": "2.8.0",
+      "purl": "pkg:npm/sonic-boom@2.8.0"
+    },
+    {
+      "type": "library",
+      "name": "sonic-boom",
+      "version": "4.2.1",
+      "purl": "pkg:npm/sonic-boom@4.2.1"
+    },
+    {
+      "type": "library",
+      "name": "source-map-js",
+      "version": "1.2.1",
+      "purl": "pkg:npm/source-map-js@1.2.1"
+    },
+    {
+      "type": "library",
+      "name": "split-on-first",
+      "version": "1.1.0",
+      "purl": "pkg:npm/split-on-first@1.1.0"
+    },
+    {
+      "type": "library",
+      "name": "split2",
+      "version": "4.2.0",
+      "purl": "pkg:npm/split2@4.2.0"
+    },
+    {
+      "type": "library",
+      "name": "standard-as-callback",
+      "version": "2.1.0",
+      "purl": "pkg:npm/standard-as-callback@2.1.0"
+    },
+    {
+      "type": "library",
+      "name": "statuses",
+      "version": "2.0.2",
+      "purl": "pkg:npm/statuses@2.0.2"
+    },
+    {
+      "type": "library",
+      "name": "stream-shift",
+      "version": "1.0.3",
+      "purl": "pkg:npm/stream-shift@1.0.3"
+    },
+    {
+      "type": "library",
+      "name": "strict-uri-encode",
+      "version": "2.0.0",
+      "purl": "pkg:npm/strict-uri-encode@2.0.0"
+    },
+    {
+      "type": "library",
+      "name": "string_decoder",
+      "version": "1.1.1",
+      "purl": "pkg:npm/string_decoder@1.1.1"
+    },
+    {
+      "type": "library",
+      "name": "string_decoder",
+      "version": "1.3.0",
+      "purl": "pkg:npm/string_decoder@1.3.0"
+    },
+    {
+      "type": "library",
+      "name": "string-width",
+      "version": "4.2.3",
+      "purl": "pkg:npm/string-width@4.2.3"
+    },
+    {
+      "type": "library",
+      "name": "strip-ansi",
+      "version": "6.0.1",
+      "purl": "pkg:npm/strip-ansi@6.0.1"
+    },
+    {
+      "type": "library",
+      "name": "styled-jsx",
+      "version": "5.1.6",
+      "purl": "pkg:npm/styled-jsx@5.1.6"
+    },
+    {
+      "type": "library",
+      "name": "thread-stream",
+      "version": "0.15.2",
+      "purl": "pkg:npm/thread-stream@0.15.2"
+    },
+    {
+      "type": "library",
+      "name": "thread-stream",
+      "version": "3.2.0",
+      "purl": "pkg:npm/thread-stream@3.2.0"
+    },
+    {
+      "type": "library",
+      "name": "toidentifier",
+      "version": "1.0.1",
+      "purl": "pkg:npm/toidentifier@1.0.1"
+    },
+    {
+      "type": "library",
+      "name": "tr46",
+      "version": "0.0.3",
+      "purl": "pkg:npm/tr46@0.0.3"
+    },
+    {
+      "type": "library",
+      "name": "tslib",
+      "version": "1.14.1",
+      "purl": "pkg:npm/tslib@1.14.1"
+    },
+    {
+      "type": "library",
+      "name": "tslib",
+      "version": "2.8.1",
+      "purl": "pkg:npm/tslib@2.8.1"
+    },
+    {
+      "type": "library",
+      "name": "type-is",
+      "version": "2.1.0",
+      "purl": "pkg:npm/type-is@2.1.0"
+    },
+    {
+      "type": "library",
+      "name": "ua-is-frozen",
+      "version": "0.1.2",
+      "purl": "pkg:npm/ua-is-frozen@0.1.2"
+    },
+    {
+      "type": "library",
+      "name": "ua-parser-js",
+      "version": "2.0.10",
+      "purl": "pkg:npm/ua-parser-js@2.0.10"
+    },
+    {
+      "type": "library",
+      "name": "ufo",
+      "version": "1.6.4",
+      "purl": "pkg:npm/ufo@1.6.4"
+    },
+    {
+      "type": "library",
+      "name": "uint8arrays",
+      "version": "3.1.0",
+      "purl": "pkg:npm/uint8arrays@3.1.0"
+    },
+    {
+      "type": "library",
+      "name": "uncrypto",
+      "version": "0.1.3",
+      "purl": "pkg:npm/uncrypto@0.1.3"
+    },
+    {
+      "type": "library",
+      "name": "undici-types",
+      "version": "7.28.0",
+      "purl": "pkg:npm/undici-types@7.28.0"
+    },
+    {
+      "type": "library",
+      "name": "unpipe",
+      "version": "1.0.0",
+      "purl": "pkg:npm/unpipe@1.0.0"
+    },
+    {
+      "type": "library",
+      "name": "unstorage",
+      "version": "1.17.5",
+      "purl": "pkg:npm/unstorage@1.17.5"
+    },
+    {
+      "type": "library",
+      "name": "use-callback-ref",
+      "version": "1.3.3",
+      "purl": "pkg:npm/use-callback-ref@1.3.3"
+    },
+    {
+      "type": "library",
+      "name": "use-sidecar",
+      "version": "1.1.3",
+      "purl": "pkg:npm/use-sidecar@1.1.3"
+    },
+    {
+      "type": "library",
+      "name": "use-sync-external-store",
+      "version": "1.2.0",
+      "purl": "pkg:npm/use-sync-external-store@1.2.0"
+    },
+    {
+      "type": "library",
+      "name": "use-sync-external-store",
+      "version": "1.4.0",
+      "purl": "pkg:npm/use-sync-external-store@1.4.0"
+    },
+    {
+      "type": "library",
+      "name": "utf-8-validate",
+      "version": "5.0.10",
+      "purl": "pkg:npm/utf-8-validate@5.0.10"
+    },
+    {
+      "type": "library",
+      "name": "util",
+      "version": "0.12.5",
+      "purl": "pkg:npm/util@0.12.5"
+    },
+    {
+      "type": "library",
+      "name": "util-deprecate",
+      "version": "1.0.2",
+      "purl": "pkg:npm/util-deprecate@1.0.2"
+    },
+    {
+      "type": "library",
+      "name": "uuid",
+      "version": "8.3.2",
+      "purl": "pkg:npm/uuid@8.3.2"
+    },
+    {
+      "type": "library",
+      "name": "uuid",
+      "version": "9.0.1",
+      "purl": "pkg:npm/uuid@9.0.1"
+    },
+    {
+      "type": "library",
+      "name": "valtio",
+      "version": "1.13.2",
+      "purl": "pkg:npm/valtio@1.13.2"
+    },
+    {
+      "type": "library",
+      "name": "vary",
+      "version": "1.1.2",
+      "purl": "pkg:npm/vary@1.1.2"
+    },
+    {
+      "type": "library",
+      "name": "viem",
+      "version": "2.23.2",
+      "purl": "pkg:npm/viem@2.23.2"
+    },
+    {
+      "type": "library",
+      "name": "viem",
+      "version": "2.55.0",
+      "purl": "pkg:npm/viem@2.55.0"
+    },
+    {
+      "type": "library",
+      "name": "viem",
+      "version": "2.55.2",
+      "purl": "pkg:npm/viem@2.55.2"
+    },
+    {
+      "type": "library",
+      "name": "wagmi",
+      "version": "2.19.5",
+      "purl": "pkg:npm/wagmi@2.19.5"
+    },
+    {
+      "type": "library",
+      "name": "webextension-polyfill",
+      "version": "0.10.0",
+      "purl": "pkg:npm/webextension-polyfill@0.10.0"
+    },
+    {
+      "type": "library",
+      "name": "webidl-conversions",
+      "version": "3.0.1",
+      "purl": "pkg:npm/webidl-conversions@3.0.1"
+    },
+    {
+      "type": "library",
+      "name": "whatwg-url",
+      "version": "5.0.0",
+      "purl": "pkg:npm/whatwg-url@5.0.0"
+    },
+    {
+      "type": "library",
+      "name": "which-module",
+      "version": "2.0.1",
+      "purl": "pkg:npm/which-module@2.0.1"
+    },
+    {
+      "type": "library",
+      "name": "which-typed-array",
+      "version": "1.1.22",
+      "purl": "pkg:npm/which-typed-array@1.1.22"
+    },
+    {
+      "type": "library",
+      "name": "wrap-ansi",
+      "version": "6.2.0",
+      "purl": "pkg:npm/wrap-ansi@6.2.0"
+    },
+    {
+      "type": "library",
+      "name": "wrappy",
+      "version": "1.0.2",
+      "purl": "pkg:npm/wrappy@1.0.2"
+    },
+    {
+      "type": "library",
+      "name": "ws",
+      "version": "7.5.11",
+      "purl": "pkg:npm/ws@7.5.11"
+    },
+    {
+      "type": "library",
+      "name": "ws",
+      "version": "8.21.0",
+      "purl": "pkg:npm/ws@8.21.0"
+    },
+    {
+      "type": "library",
+      "name": "ws",
+      "version": "8.21.1",
+      "purl": "pkg:npm/ws@8.21.1"
+    },
+    {
+      "type": "library",
+      "name": "xmlhttprequest-ssl",
+      "version": "2.1.2",
+      "purl": "pkg:npm/xmlhttprequest-ssl@2.1.2"
+    },
+    {
+      "type": "library",
+      "name": "xtend",
+      "version": "4.0.2",
+      "purl": "pkg:npm/xtend@4.0.2"
+    },
+    {
+      "type": "library",
+      "name": "y18n",
+      "version": "4.0.3",
+      "purl": "pkg:npm/y18n@4.0.3"
+    },
+    {
+      "type": "library",
+      "name": "yargs",
+      "version": "15.4.1",
+      "purl": "pkg:npm/yargs@15.4.1"
+    },
+    {
+      "type": "library",
+      "name": "yargs-parser",
+      "version": "18.1.3",
+      "purl": "pkg:npm/yargs-parser@18.1.3"
+    },
+    {
+      "type": "library",
+      "name": "zod",
+      "version": "3.22.4",
+      "purl": "pkg:npm/zod@3.22.4"
+    },
+    {
+      "type": "library",
+      "name": "zod",
+      "version": "3.25.76",
+      "purl": "pkg:npm/zod@3.25.76"
+    },
+    {
+      "type": "library",
+      "name": "zod",
+      "version": "4.4.3",
+      "purl": "pkg:npm/zod@4.4.3"
+    },
+    {
+      "type": "library",
+      "name": "zustand",
+      "version": "5.0.0",
+      "purl": "pkg:npm/zustand@5.0.0"
+    },
+    {
+      "type": "library",
+      "name": "zustand",
+      "version": "5.0.14",
+      "purl": "pkg:npm/zustand@5.0.14"
+    },
+    {
+      "type": "library",
+      "name": "zustand",
+      "version": "5.0.3",
+      "purl": "pkg:npm/zustand@5.0.3"
+    }
+  ]
+}

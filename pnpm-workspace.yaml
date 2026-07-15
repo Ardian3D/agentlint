@@ -2,6 +2,11 @@ packages:
   - "apps/*"
   - "packages/*"
 
+# Phase 9-C: pin patched transitive ranges (pnpm 11 reads overrides from workspace config).
+overrides:
+  # GHSA-96hv-2xvq-fx4p / GHSA-58qx-3vcg-4xpx — ws DoS / memory disclosure (viem/WalletConnect path)
+  "ws@>=8.0.0 <8.21.0": "8.21.1"
+
 onlyBuiltDependencies:
   - esbuild
   - sharp

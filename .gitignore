@@ -55,3 +55,9 @@ redis-data/
 
 # Optional object storage local mounts
 .storage/
+
+# Supply-chain scanner outputs (regenerate; may be large / host-specific)
+reports/image-scans/
+reports/_pnpm_audit*
+reports/_licenses_raw.json
+reports/_scout*.sarif

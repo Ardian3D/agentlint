@@ -8,7 +8,8 @@ async function build(name, dockerfile, extraArgs = []) {
   const tag = IMAGE_TAGS[name];
   console.log(`\n==> Building ${tag} from ${dockerfile}`);
   const args = ["build", "-f", dockerfile, "-t", tag, ...extraArgs, "."];
-  const result = await run("docker", args, { cwd: REPO_ROOT, timeoutMs: 1_200_000 });
+  // apt upgrade + full workspace builds can exceed 20m on cold cache/slow registries.
+  const result = await run("docker", args, { cwd: REPO_ROOT, timeoutMs: 2_400_000 });
   if (result.code !== 0) {
     console.error(redact(result.stderr || result.stdout).slice(-4000));
     throw new Error(`Docker build failed for ${tag} (exit ${result.code})`);
