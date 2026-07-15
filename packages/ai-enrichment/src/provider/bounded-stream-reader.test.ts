@@ -79,4 +79,51 @@ describe("readBoundedResponseText", () => {
       code: AiErrorCode.AI_OVERSIZED_OUTPUT,
     });
   });
+
+  it("throws AI_TIMEOUT when abort fires before any body chunk (does not return empty)", async () => {
+    const controller = new AbortController();
+    const stream = new ReadableStream<Uint8Array>({
+      start() {
+        // never enqueue — wait until cancelled
+      },
+      cancel() {
+        // stream cancelled by abort handler
+      },
+    });
+    const response = new Response(stream, { status: 200 });
+    const pending = readBoundedResponseText(response, 1000, { signal: controller.signal });
+    // Abort shortly after start — cancel resolves read() as done without error.
+    setTimeout(() => controller.abort(), 5);
+    await expect(pending).rejects.toMatchObject({ code: AiErrorCode.AI_TIMEOUT });
+  });
+
+  it("throws AI_TIMEOUT when abort fires after partial chunks (does not return partial)", async () => {
+    const controller = new AbortController();
+    let pullCount = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      async pull(controllerStream) {
+        pullCount += 1;
+        if (pullCount === 1) {
+          controllerStream.enqueue(new TextEncoder().encode('{"partial":'));
+          // Abort after first chunk so remaining body is cancelled.
+          controller.abort();
+          // Hang until cancel — do not close as a successful full body.
+          await new Promise(() => undefined);
+        }
+      },
+    });
+    const response = new Response(stream, { status: 200 });
+    await expect(
+      readBoundedResponseText(response, 1000, { signal: controller.signal }),
+    ).rejects.toMatchObject({ code: AiErrorCode.AI_TIMEOUT });
+  });
+
+  it("throws AI_TIMEOUT when signal already aborted", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const response = streamResponse([new TextEncoder().encode("{}")]);
+    await expect(
+      readBoundedResponseText(response, 1000, { signal: controller.signal }),
+    ).rejects.toMatchObject({ code: AiErrorCode.AI_TIMEOUT });
+  });
 });

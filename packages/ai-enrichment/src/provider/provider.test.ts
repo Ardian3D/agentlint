@@ -123,7 +123,7 @@ describe("DeepSeek client config", () => {
   it("returns actual provider model from envelope", async () => {
     const body = JSON.stringify({
       model: "deepseek-returned-model-vX",
-      choices: [{ message: { content: JSON.stringify({ ok: true }) } }],
+      choices: [{ message: { content: JSON.stringify({ ok: true }) }, finish_reason: "stop" }],
       usage: { prompt_tokens: 11, completion_tokens: 22 },
     });
     const fetchImpl = vi.fn(
@@ -143,6 +143,131 @@ describe("DeepSeek client config", () => {
     expect(result.model).toBe("deepseek-returned-model-vX");
     expect(result.usage.inputTokens).toBe(11);
     expect(result.usage.outputTokens).toBe(22);
+    expect(result.finishReason).toBe("stop");
+  });
+
+  it("maps non-JSON HTTP envelope to AI_PROVIDER_NON_JSON_ENVELOPE", async () => {
+    const fetchImpl = vi.fn(
+      async () => new Response("<html>oops</html>", { status: 200 }),
+    ) as unknown as typeof fetch;
+    const client = createDeepSeekClientForTests({
+      apiKey: "test-key-not-real",
+      baseUrl: "https://api.deepseek.com",
+      model: "deepseek-v4-flash",
+      fetchImpl,
+    });
+    await expect(
+      client.complete({
+        messages: [{ role: "system", content: "x" }],
+        maxOutputTokens: 100,
+        timeoutMs: 1000,
+      }),
+    ).rejects.toMatchObject({ code: AiErrorCode.AI_PROVIDER_NON_JSON_ENVELOPE });
+  });
+
+  it("maps empty HTTP 200 body to AI_PROVIDER_NON_JSON_ENVELOPE (not content JSON)", async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response("", { status: 200, headers: { "content-type": "application/json" } }),
+    ) as unknown as typeof fetch;
+    const client = createDeepSeekClientForTests({
+      apiKey: "test-key-not-real",
+      baseUrl: "https://api.deepseek.com",
+      model: "deepseek-v4-flash",
+      fetchImpl,
+    });
+    await expect(
+      client.complete({
+        messages: [{ role: "system", content: "x" }],
+        maxOutputTokens: 100,
+        timeoutMs: 1000,
+      }),
+    ).rejects.toMatchObject({
+      code: AiErrorCode.AI_PROVIDER_NON_JSON_ENVELOPE,
+      diagnostics: expect.objectContaining({ stage: "envelope_empty_body", responseByteLength: 0 }),
+    });
+  });
+
+  it("does not treat abort-during-body-read as empty envelope JSON", async () => {
+    const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
+      const signal = init?.signal as AbortSignal | undefined;
+      // Headers "arrive" immediately; body hangs until abort cancels the stream.
+      const stream = new ReadableStream<Uint8Array>({
+        start() {
+          /* wait for cancel */
+        },
+      });
+      // Mirror production race: abort arrives while body is open.
+      if (signal) {
+        // no-op; client owns the timeout abort
+      }
+      return new Response(stream, {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as unknown as typeof fetch;
+    const client = createDeepSeekClientForTests({
+      apiKey: "test-key-not-real",
+      baseUrl: "https://api.deepseek.com",
+      model: "deepseek-v4-flash",
+      fetchImpl,
+    });
+    await expect(
+      client.complete({
+        messages: [{ role: "system", content: "x" }],
+        maxOutputTokens: 100,
+        timeoutMs: 30,
+      }),
+    ).rejects.toMatchObject({ code: AiErrorCode.AI_TIMEOUT });
+  });
+
+  it("maps 400 model/request rejection to AI_CONFIG_INVALID not malformed JSON", async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ error: { message: "model not found" } }), { status: 400 }),
+    ) as unknown as typeof fetch;
+    const client = createDeepSeekClientForTests({
+      apiKey: "test-key-not-real",
+      baseUrl: "https://api.deepseek.com",
+      model: "bad-model",
+      fetchImpl,
+    });
+    await expect(
+      client.complete({
+        messages: [{ role: "system", content: "x" }],
+        maxOutputTokens: 100,
+        timeoutMs: 1000,
+      }),
+    ).rejects.toMatchObject({ code: AiErrorCode.AI_CONFIG_INVALID, httpStatus: 400 });
+  });
+
+  it("sends non-streaming json_object request body", async () => {
+    let requestBody = "";
+    const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
+      requestBody = String(init?.body ?? "");
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: "{}" }, finish_reason: "stop" }],
+        }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+    const client = createDeepSeekClientForTests({
+      apiKey: "test-key-not-real",
+      baseUrl: "https://api.deepseek.com",
+      model: "deepseek-v4-flash",
+      fetchImpl,
+    });
+    await client.complete({
+      messages: [{ role: "user", content: "x" }],
+      maxOutputTokens: 50,
+      timeoutMs: 1000,
+    });
+    const parsed = JSON.parse(requestBody) as Record<string, unknown>;
+    expect(parsed.stream).toBe(false);
+    expect(parsed.response_format).toEqual({ type: "json_object" });
+    expect(parsed.model).toBe("deepseek-v4-flash");
+    expect(parsed.max_tokens).toBe(50);
   });
 });
 

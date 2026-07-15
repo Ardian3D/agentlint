@@ -63,6 +63,15 @@ export type EnrichmentResult = {
   reusedExisting: boolean;
   /** True when this worker held the atomic DB claim for the provider call path. */
   claimed: boolean;
+  /**
+   * Safe response-shape diagnostics from the last provider attempt (if any).
+   * Never includes raw bodies, prompts, or API keys. Not persisted.
+   */
+  lastDiagnostics?: import("../provider/safe-diagnostics.js").SafeProviderShapeDiagnostics | null;
+  /** Provider finish_reason from last successful complete() envelope, if any. */
+  lastFinishReason?: string | null;
+  /** Number of provider.complete invocations in this call. */
+  providerAttempts?: number;
 };
 
 /** Process-local coalesce only — not the concurrency authority (DB claim is). */
@@ -276,7 +285,11 @@ export class AiEnrichmentService {
     const provider = this.provider;
 
     let providerCalled = false;
+    let providerAttempts = 0;
     let lastError: AiProviderError | null = null;
+    let lastDiagnostics:
+      import("../provider/safe-diagnostics.js").SafeProviderShapeDiagnostics | null = null;
+    let lastFinishReason: string | null = null;
     let usage = { inputTokens: null as number | null, outputTokens: null as number | null };
     let modelUsed = this.config.model;
     let providerName = provider.name;
@@ -299,6 +312,7 @@ export class AiEnrichmentService {
         }
 
         providerCalled = true;
+        providerAttempts += 1;
         const completion = await provider.complete({
           messages,
           input,
@@ -311,9 +325,16 @@ export class AiEnrichmentService {
         };
         modelUsed = completion.model || modelUsed;
         providerName = completion.provider || providerName;
+        lastFinishReason = completion.finishReason ?? null;
+        if (completion.diagnostics) {
+          lastDiagnostics = completion.diagnostics;
+        }
 
         deadline.assertNotExpired("Enrichment total deadline exceeded before validation");
-        const validated = validateEnrichmentOutput(completion.content, knownFindingKeys);
+        const validated = validateEnrichmentOutput(completion.content, knownFindingKeys, {
+          diagnostics: completion.diagnostics ?? undefined,
+          finishReason: completion.finishReason ?? null,
+        });
         const completed = await this.persistCompleted({
           auditId,
           validated,
@@ -326,6 +347,9 @@ export class AiEnrichmentService {
           providerCalled: true,
           reusedExisting: false,
           claimed: true,
+          lastDiagnostics,
+          lastFinishReason,
+          providerAttempts,
         };
       } catch (error) {
         lastError =
@@ -334,6 +358,9 @@ export class AiEnrichmentService {
             : new AiProviderError(AiErrorCode.AI_INTERNAL, "Enrichment failed", {
                 retryable: false,
               });
+        if (lastError.diagnostics) {
+          lastDiagnostics = lastError.diagnostics;
+        }
         // Total deadline exhaustion is never retried with a fresh full timeout.
         if (lastError.code === AiErrorCode.AI_TIMEOUT && !lastError.retryable) {
           break;
@@ -366,6 +393,9 @@ export class AiEnrichmentService {
       providerCalled,
       reusedExisting: false,
       claimed: true,
+      lastDiagnostics,
+      lastFinishReason,
+      providerAttempts,
     };
   }
 

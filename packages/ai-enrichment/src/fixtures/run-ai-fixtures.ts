@@ -68,7 +68,7 @@ export const AI_FIXTURE_CASES: AiFixtureCase[] = [
     reportKey: "healthy_json",
     behavior: "malformed_json",
     expectStatus: "failed",
-    expectError: AiErrorCode.AI_MALFORMED_JSON,
+    expectError: AiErrorCode.AI_CONTENT_JSON_INVALID,
   },
   {
     name: "hallucinated_finding_key",
@@ -96,7 +96,7 @@ export const AI_FIXTURE_CASES: AiFixtureCase[] = [
     reportKey: "healthy_json",
     behavior: "empty",
     expectStatus: "failed",
-    expectError: AiErrorCode.AI_EMPTY_OUTPUT,
+    expectError: AiErrorCode.AI_CONTENT_MISSING,
   },
 ];
 

@@ -1,4 +1,5 @@
 import type { AiEnrichmentInput } from "../contracts/schemas.js";
+import type { SafeProviderShapeDiagnostics } from "./safe-diagnostics.js";
 
 export type ProviderChatMessage = {
   role: "system" | "user";
@@ -11,10 +12,15 @@ export type ProviderUsage = {
 };
 
 export type ProviderCompletionResult = {
+  /** Message content as string (object content is stringified by the adapter). */
   content: string;
   usage: ProviderUsage;
   model: string;
   provider: string;
+  /** Provider finish_reason when available (e.g. stop, length). */
+  finishReason?: string | null;
+  /** Safe shape diagnostics from the successful parse path (no raw body). */
+  diagnostics?: SafeProviderShapeDiagnostics | null;
 };
 
 export type ProviderCompleteRequest = {

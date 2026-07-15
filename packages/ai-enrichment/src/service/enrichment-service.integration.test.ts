@@ -488,7 +488,7 @@ describe("AI enrichment integration (PostgreSQL + mock provider)", () => {
 
     const result = await svc.enrich({ auditId: seeded.auditId });
     expect(result.record.status).toBe("failed");
-    expect(result.record.errorCode).toBe(AiErrorCode.AI_MALFORMED_JSON);
+    expect(result.record.errorCode).toBe(AiErrorCode.AI_CONTENT_JSON_INVALID);
     expect(result.record.validatedOutput).toBeNull();
 
     const reportAfter = await reports.findByAuditId(seeded.auditId);

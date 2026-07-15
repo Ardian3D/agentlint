@@ -122,6 +122,19 @@ async function main(): Promise<void> {
         outputTokens: rec.outputTokens ?? null,
         estimatedCostUsd: rec.estimatedCostUsd ?? null,
         durationMs,
+        providerAttempts: result.providerAttempts ?? 0,
+        finishReason: result.lastFinishReason ?? null,
+        // Safe shape diagnostics only (no raw body / prompt / secrets).
+        diagnostics: result.lastDiagnostics ?? null,
+        advisory:
+          rec.status === "completed" && rec.validatedOutput
+            ? {
+                hasSummary: Boolean(rec.validatedOutput.executiveSummary),
+                priorityCount: rec.validatedOutput.topPriorities?.length ?? 0,
+                planCount: rec.validatedOutput.implementationPlan?.length ?? 0,
+                strengthCount: rec.validatedOutput.strengths?.length ?? 0,
+              }
+            : null,
         // Reminder: score/findings/report_json are immutable and were not written here.
         scoreUnchanged: true,
         reportJsonUnchanged: true,

@@ -109,7 +109,42 @@ describe("validateEnrichmentOutput + strict schema", () => {
       validateEnrichmentOutput("", keys);
       expect.fail("should throw");
     } catch (e) {
-      expect((e as { code: string }).code).toBe(AiErrorCode.AI_EMPTY_OUTPUT);
+      expect((e as { code: string }).code).toBe(AiErrorCode.AI_CONTENT_MISSING);
+    }
+  });
+
+  it("accepts single Markdown JSON fence", () => {
+    const out = base();
+    const fenced = "```json\n" + JSON.stringify(out) + "\n```";
+    const validated = validateEnrichmentOutput(fenced, keys);
+    expect(validated.schemaVersion).toBe("ai-enrichment-v1");
+  });
+
+  it("rejects prose-only content", () => {
+    try {
+      validateEnrichmentOutput("Sorry, I cannot help with that.", keys);
+      expect.fail("should throw");
+    } catch (e) {
+      expect((e as { code: string }).code).toBe(AiErrorCode.AI_CONTENT_JSON_INVALID);
+    }
+  });
+
+  it("rejects multiple JSON objects", () => {
+    const a = JSON.stringify(base());
+    try {
+      validateEnrichmentOutput(`${a}\n${a}`, keys);
+      expect.fail("should throw");
+    } catch (e) {
+      expect((e as { code: string }).code).toBe(AiErrorCode.AI_CONTENT_JSON_INVALID);
+    }
+  });
+
+  it("classifies truncated JSON", () => {
+    try {
+      validateEnrichmentOutput('{"schemaVersion":"ai-enrichment-v1","executiveSummary":"', keys);
+      expect.fail("should throw");
+    } catch (e) {
+      expect((e as { code: string }).code).toBe(AiErrorCode.AI_CONTENT_TRUNCATED);
     }
   });
 

@@ -3,7 +3,8 @@ import { aiValidatedOutputSchema } from "@agentlint/shared";
 import { AiErrorCode } from "../contracts/error-codes.js";
 import { AI_LIMITS } from "../contracts/limits.js";
 import { AiProviderError } from "../provider/errors.js";
-import { parseProviderJson } from "../provider/response-parser.js";
+import { isLikelyTruncatedFinishReason, parseProviderJson } from "../provider/response-parser.js";
+import type { SafeProviderShapeDiagnostics } from "../provider/safe-diagnostics.js";
 
 const FORBIDDEN_TOP_LEVEL = new Set([
   "overallScore",
@@ -27,14 +28,51 @@ const FORBIDDEN_TOP_LEVEL = new Set([
   "outcomeReasonCode",
 ]);
 
+export type ValidateEnrichmentOptions = {
+  /** Optional safe diagnostics from the provider adapter (no raw body). */
+  diagnostics?: Partial<SafeProviderShapeDiagnostics> | null;
+  finishReason?: string | null;
+};
+
 /**
  * Strict parse + domain validation against known deterministic finding keys.
+ * Content extraction is practical (fence / whitespace); schema remains strict.
  */
 export function validateEnrichmentOutput(
   rawContent: string,
   knownFindingKeys: ReadonlySet<string>,
+  options: ValidateEnrichmentOptions = {},
 ): AiValidatedOutput {
-  const json = parseProviderJson(rawContent, AI_LIMITS.maxOutputBytes);
+  if (isLikelyTruncatedFinishReason(options.finishReason)) {
+    // Still attempt parse — complete JSON with finish_reason=length is rare but valid.
+    // If parse fails as truncated, response-parser raises AI_CONTENT_TRUNCATED (retryable).
+  }
+
+  let json: unknown;
+  try {
+    json = parseProviderJson(
+      rawContent,
+      AI_LIMITS.maxOutputBytes,
+      options.diagnostics ?? undefined,
+    );
+  } catch (error) {
+    if (
+      error instanceof AiProviderError &&
+      error.code === AiErrorCode.AI_CONTENT_JSON_INVALID &&
+      isLikelyTruncatedFinishReason(options.finishReason)
+    ) {
+      throw new AiProviderError(
+        AiErrorCode.AI_CONTENT_TRUNCATED,
+        "Provider content incomplete (finish_reason indicates length limit)",
+        {
+          retryable: true,
+          diagnostics: error.diagnostics,
+        },
+      );
+    }
+    throw error;
+  }
+
   if (!json || typeof json !== "object" || Array.isArray(json)) {
     throw new AiProviderError(AiErrorCode.AI_SCHEMA_INVALID, "Output root must be an object", {
       retryable: false,

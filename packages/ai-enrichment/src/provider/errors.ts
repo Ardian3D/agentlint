@@ -1,20 +1,28 @@
 import { AiErrorCode } from "../contracts/error-codes.js";
+import type { SafeProviderShapeDiagnostics } from "./safe-diagnostics.js";
 
 export class AiProviderError extends Error {
   readonly code: AiErrorCode;
   readonly retryable: boolean;
   readonly httpStatus: number | null;
+  /** Safe shape diagnostics only — never raw bodies/prompts/keys. */
+  readonly diagnostics: SafeProviderShapeDiagnostics | null;
 
   constructor(
     code: AiErrorCode,
     message: string,
-    options: { retryable?: boolean; httpStatus?: number | null } = {},
+    options: {
+      retryable?: boolean;
+      httpStatus?: number | null;
+      diagnostics?: SafeProviderShapeDiagnostics | null;
+    } = {},
   ) {
     super(message);
     this.name = "AiProviderError";
     this.code = code;
     this.retryable = options.retryable ?? false;
     this.httpStatus = options.httpStatus ?? null;
+    this.diagnostics = options.diagnostics ?? null;
   }
 }
 
@@ -41,6 +49,21 @@ export function mapHttpStatusToProviderError(status: number, bodySnippet: string
       retryable: true,
       httpStatus: status,
     });
+  }
+  // Model / request validation often returns 400 with a structured error.
+  if (status === 400) {
+    return new AiProviderError(
+      AiErrorCode.AI_CONFIG_INVALID,
+      `Provider rejected request (${status}): ${safe}`,
+      { retryable: false, httpStatus: status },
+    );
+  }
+  if (status === 404) {
+    return new AiProviderError(
+      AiErrorCode.AI_CONFIG_INVALID,
+      `Provider resource not found (${status}) — check model/base URL`,
+      { retryable: false, httpStatus: status },
+    );
   }
   if (status >= 500 && status <= 599) {
     return new AiProviderError(

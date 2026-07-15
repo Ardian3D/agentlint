@@ -201,7 +201,30 @@ Mock provider, validator, and docs all follow this policy. Do not silently chang
 4. Every `findingKey` must exist on the deterministic input (special case `"none"` only when findings are empty).
 5. `implementationPlan.order` must be contiguous starting at 1.
 
-Failures map to safe error codes (`AI_SCHEMA_INVALID`, `AI_UNKNOWN_FINDING_KEY`, `AI_FORBIDDEN_FIELD`, …).
+Failures map to **stage-specific** safe error codes (do not collapse all parse
+failures into `AI_MALFORMED_JSON`):
+
+| Stage                                          | Code                                                                |
+| ---------------------------------------------- | ------------------------------------------------------------------- |
+| HTTP body not JSON / empty 200 body            | `AI_PROVIDER_NON_JSON_ENVELOPE`                                     |
+| Envelope missing/invalid `choices` / `message` | `AI_PROVIDER_ENVELOPE_INVALID`                                      |
+| Message content missing/empty                  | `AI_CONTENT_MISSING`                                                |
+| Content unexpected type                        | `AI_CONTENT_NOT_STRING_OR_OBJECT`                                   |
+| Content not a single JSON object               | `AI_CONTENT_JSON_INVALID`                                           |
+| Truncated completion                           | `AI_CONTENT_TRUNCATED` (retryable when within budget)               |
+| Schema / forbidden fields / unknown keys       | `AI_SCHEMA_INVALID`, `AI_FORBIDDEN_FIELD`, `AI_UNKNOWN_FINDING_KEY` |
+
+Content extraction accepts: plain JSON object, single outer Markdown `json`
+fence, whitespace trim, or object-typed content. Schema validation remains
+strict. Safe shape diagnostics may be returned in-process for operator tools;
+raw provider bodies are never persisted or logged.
+
+**Body-read abort race:** if the per-attempt `AbortController` fires while the
+HTTP body is still streaming, the bounded reader must throw `AI_TIMEOUT`
+(retryable). Cancelling a `ReadableStream` often resolves `read()` as
+`{ done: true }`; treating that as a successful empty body previously collapsed
+timeouts into envelope/JSON parse failures. Response body is read once per
+attempt; retries issue a fresh fetch and never reuse a consumed stream.
 
 ---
 
@@ -236,10 +259,11 @@ Environment (see `.env.example`):
 ## 9. Retry and timeout
 
 - Default **max 1 retry** (max 2 provider attempts).
-- Retry only when `retryable` (network, 429, selected 5xx, timeout).
-- Never retry auth failures or validation failures.
+- Retry only when `retryable` (network, 429, selected 5xx, timeout, truncated content).
+- Never retry auth failures, schema/forbidden-field, or prompt-injection style validation failures.
 - Injected delay for tests (`retryDelayMs`); no flaky random jitter in unit tests.
-- Hard timeout per attempt via AbortController.
+- Hard timeout per attempt via AbortController; absolute `AI_TOTAL_DEADLINE_MS` is not reset on retry.
+- Do not raise timeouts until a successful or provider-completed live request is measured.
 
 ---
 
