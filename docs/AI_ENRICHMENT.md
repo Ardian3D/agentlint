@@ -57,8 +57,14 @@ AI **must not** change:
 | Severity / confidence           | Deterministic findings |
 | Finding set / `findingKey`      | Deterministic findings |
 | Evidence values                 | Deterministic findings |
+| `readinessVerdict`              | Deterministic mapper   |
+| `endpointOutcome`               | Deterministic mapper   |
+| HTTP status / outcome reason    | Deterministic mapper   |
+| `scoreLabel` / score meaning    | Deterministic mapper   |
 | Audit status                    | Audit lifecycle        |
 | Immutable `reports.report_json` | Phase 4 finalization   |
+
+Forbidden top-level AI output fields also include `readinessVerdict`, `endpointOutcome`, `initialHttpStatus`, `finalHttpStatus`, `scoreLabel`, and `outcomeReasonCode` (validated in `validateEnrichmentOutput`). AI may explain remediation for a known verdict but must not claim the endpoint is ready when the deterministic verdict is `not_ready`.
 
 AI may only produce advisory text stored in `ai_enrichments.validated_output`.
 

@@ -13,18 +13,22 @@ export {
   toPublicProductStatus,
 } from "@agentlint/shared";
 
+/**
+ * Generic grade caption. Prefer gradeDescriptionForOutcome when endpoint
+ * outcome is known so non-ready endpoints do not claim “strong readiness”.
+ */
 export function gradeDescription(grade: string): string {
   switch (grade) {
     case "A":
-      return "Strong readiness";
+      return "Strong score";
     case "B":
-      return "Good readiness with room to improve";
+      return "Good score with room to improve";
     case "C":
-      return "Moderate readiness — address key findings";
+      return "Moderate score — address key findings";
     case "D":
-      return "Limited readiness — prioritize fixes";
+      return "Limited score — prioritize fixes";
     case "F":
-      return "Not ready — resolve critical issues first";
+      return "Weak score — resolve critical issues first";
     default:
       return "Score grade";
   }

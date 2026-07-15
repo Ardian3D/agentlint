@@ -2,9 +2,11 @@ import { AuditRepository, ReportRepository, type DatabaseClient } from "@agentli
 import {
   DomainError,
   DomainErrorCode,
+  derivePublicEndpointOutcomeFromSnapshot,
   publicAuditStatusViewSchema,
   toPublicProductStatus,
   type PublicAuditStatusView,
+  type ReportJsonSnapshot,
 } from "@agentlint/shared";
 
 export class PublicAuditStatusService {
@@ -38,10 +40,41 @@ export class PublicAuditStatusService {
       hostname = "unavailable";
     }
 
+    const productStatus = toPublicProductStatus(audit.status);
+    const reportReady = audit.status === "completed" && Boolean(report);
+    let outcomeExtras: Partial<PublicAuditStatusView> = {};
+
+    if (reportReady && report?.reportJson) {
+      const snapshot = report.reportJson as ReportJsonSnapshot;
+      if (
+        snapshot &&
+        typeof snapshot.overallScore === "number" &&
+        Array.isArray(snapshot.findings)
+      ) {
+        const outcome = derivePublicEndpointOutcomeFromSnapshot({
+          overallScore: snapshot.overallScore,
+          findings: snapshot.findings,
+          endpointOutcome: snapshot.endpointOutcome,
+          readinessVerdict: snapshot.readinessVerdict,
+          initialHttpStatus: snapshot.initialHttpStatus,
+          finalHttpStatus: snapshot.finalHttpStatus,
+          redirectCount: snapshot.redirectCount,
+          outcomeReasonCode: snapshot.outcomeReasonCode,
+        });
+        outcomeExtras = {
+          readinessVerdict: outcome.readinessVerdict,
+          endpointOutcome: outcome.endpointOutcome,
+          overallScore: snapshot.overallScore,
+          grade: snapshot.grade,
+          scoreLabel: outcome.scoreLabel,
+        };
+      }
+    }
+
     return publicAuditStatusViewSchema.parse({
       schemaVersion: "public-audit-status-v1",
       publicHandle: audit.publicHandle,
-      status: toPublicProductStatus(audit.status),
+      status: productStatus,
       auditStatus: audit.status,
       target: {
         displayUrl: audit.inputSnapshot.targetUrl,
@@ -49,8 +82,9 @@ export class PublicAuditStatusService {
       },
       createdAt: audit.createdAt,
       completedAt: audit.completedAt,
-      reportReady: audit.status === "completed" && Boolean(report),
+      reportReady,
       errorCode: audit.errorCode,
+      ...outcomeExtras,
     });
   }
 }

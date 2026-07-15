@@ -11,6 +11,7 @@ import { createDatabaseClient } from "./db.js";
 import { createLogger } from "./logger.js";
 import { createRedisClient } from "./redis.js";
 import { OperationsService } from "./services/operations/operations-service.js";
+import { testRedisUrl } from "./test-redis-url.js";
 
 /** 64-hex strong operator token (32 bytes) for tests */
 const OPERATOR_TOKEN = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
@@ -23,7 +24,7 @@ const env = loadApiEnv({
     process.env.API_TEST_DATABASE_URL ??
     process.env.TEST_DATABASE_URL ??
     "postgresql://agentlint:agentlint@127.0.0.1:5432/agentlint_api_test",
-  REDIS_URL: process.env.REDIS_URL ?? "redis://127.0.0.1:6379",
+  REDIS_URL: testRedisUrl(),
   PERSISTENCE_HASH_SECRET:
     process.env.PERSISTENCE_HASH_SECRET ?? "test-persistence-hash-secret-value",
   PORT: "4000",

@@ -7,8 +7,11 @@ import {
   confidenceSchema,
   findingCategorySchema,
   findingSourceSchema,
+  endpointOutcomeSchema,
   gradeSchema,
+  readinessVerdictSchema,
   reportVisibilitySchema,
+  scoreLabelSchema,
   severitySchema,
 } from "./enums.js";
 
@@ -24,8 +27,9 @@ export const findingEvidenceSchema = z.array(findingEvidenceItemSchema).max(20);
 export type FindingEvidence = z.infer<typeof findingEvidenceSchema>;
 
 /**
- * Category subscores that sum toward the overall readiness score.
+ * Category subscores that sum toward the overall numeric hygiene/quality score.
  * Values are 0–100 per category contribution after penalties (engine-defined).
+ * Product readiness is a separate deterministic verdict (see endpoint outcome).
  */
 export const scoreBreakdownSchema = z.object({
   reliability: z.number().min(0).max(100),
@@ -194,8 +198,36 @@ export const reportJsonSnapshotSchema = z.object({
   visibility: reportVisibilitySchema,
   /** Internal-only fixture marker; never competition language. */
   fixtureKind: z.enum(["development_sample"]).optional(),
+  /**
+   * Additive endpoint outcome fields (post readiness/hygiene split).
+   * Optional for backward-compatible historical snapshots; derived at read time when absent.
+   */
+  endpointOutcome: endpointOutcomeSchema.optional(),
+  readinessVerdict: readinessVerdictSchema.optional(),
+  initialHttpStatus: z.number().int().min(100).max(599).nullable().optional(),
+  finalHttpStatus: z.number().int().min(100).max(599).nullable().optional(),
+  redirectCount: z.number().int().nonnegative().max(20).optional(),
+  outcomeReasonCode: z.string().min(1).max(128).optional(),
 });
 export type ReportJsonSnapshot = z.infer<typeof reportJsonSnapshotSchema>;
+
+/** Safe public presentation of endpoint outcome / readiness (product DTO). */
+export const publicEndpointOutcomeViewSchema = z.object({
+  endpointOutcome: endpointOutcomeSchema,
+  readinessVerdict: readinessVerdictSchema,
+  outcomeLabel: z.string().min(1).max(120),
+  outcomeExplanation: z.string().min(1).max(500),
+  httpStatusLabel: z.string().min(1).max(80).nullable(),
+  initialHttpStatus: z.number().int().min(100).max(599).nullable(),
+  finalHttpStatus: z.number().int().min(100).max(599).nullable(),
+  redirectCount: z.number().int().nonnegative().max(20),
+  outcomeReasonCode: z.string().min(1).max(128),
+  scoreLabel: scoreLabelSchema,
+  scoreMeaning: z.string().min(1).max(300),
+  /** True when fields were derived at read time from legacy snapshot evidence. */
+  legacyDerived: z.boolean().optional().default(false),
+});
+export type PublicEndpointOutcomeViewSchema = z.output<typeof publicEndpointOutcomeViewSchema>;
 
 /** Bounded usage event properties — forbid raw secrets/IPs/bodies by shape. */
 export const usageEventPropertiesSchema = z
@@ -298,6 +330,9 @@ export const publicReportViewSchema = z.object({
       engineVersion: z.string().min(1).max(64),
       scoreVersion: z.string().min(1).max(64),
       deterministic: z.literal(true),
+      /** Product meaning of the number — readiness vs response hygiene. */
+      scoreLabel: scoreLabelSchema.optional(),
+      scoreMeaning: z.string().max(300).optional(),
     })
     .nullable(),
   findings: z.array(publicFindingSchema).max(200),
@@ -309,6 +344,11 @@ export const publicReportViewSchema = z.object({
       p95TotalMs: z.number().nonnegative().nullable(),
     })
     .nullable(),
+  /**
+   * Primary product conclusion for endpoint availability (deterministic).
+   * Null only when report is not completed.
+   */
+  endpointOutcome: publicEndpointOutcomeViewSchema.nullable().optional(),
   ai: publicAiViewSchema,
   generatedAt: z.string().datetime().optional(),
   createdAt: z.string().datetime(),
@@ -333,6 +373,12 @@ export const publicAuditStatusViewSchema = z.object({
   completedAt: z.string().datetime().nullable(),
   reportReady: z.boolean(),
   errorCode: z.string().max(128).nullable().optional(),
+  /** Present when completed report has been composed with outcome fields. */
+  readinessVerdict: readinessVerdictSchema.optional(),
+  endpointOutcome: endpointOutcomeSchema.optional(),
+  overallScore: z.number().int().min(0).max(100).nullable().optional(),
+  grade: gradeSchema.nullable().optional(),
+  scoreLabel: scoreLabelSchema.optional(),
 });
 export type PublicAuditStatusView = z.infer<typeof publicAuditStatusViewSchema>;
 

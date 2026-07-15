@@ -76,6 +76,20 @@ Tradeoff: async queue adds a short delay vs fully synchronous MVP, but keeps HTT
 - Stops on terminal status or unmount
 - Does not create audits or re-trigger AI
 
+## 5b. Report hero hierarchy (readiness vs hygiene)
+
+Report presentation (`ReportView`) prioritizes:
+
+1. **Readiness verdict** (`READY`, `NOT READY`, `PROTECTED`, …)
+2. Endpoint outcome / HTTP result label
+3. Short deterministic explanation
+4. Numeric score — **Readiness score** when ready-like; **Response hygiene** when not ready / protected / blocked
+5. Audited URL and audit metadata
+
+For not-ready endpoints (e.g. 404/500), Grade A must not dominate as a readiness claim. Share/copy text uses the same hierarchy (`reportShareSummary`). Score ring uses neutral tone and secondary size when verdict is not ready-like.
+
+Visual review fixtures: `/visual-review/*` (noindex, no live API).
+
 ## 6. Rate limiting
 
 Redis counters with **hashed** subjects (no long-term raw IP keys):

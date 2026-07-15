@@ -492,13 +492,17 @@ Includes:
 
 - Full deterministic MVP checks.
 - Three bounded request samples when safe.
-- Readiness score and subscores.
+- Readiness score and subscores (when the endpoint is available).
+- Endpoint readiness verdict and outcome (availability of the exact requested endpoint).
+- Response hygiene score label when the endpoint is unavailable or protected (numeric score may remain high for clean error responses).
 - Findings with evidence.
 - DeepSeek-generated explanations and prioritized remediation.
 - Listing-quality analysis.
 - Machine-readable JSON.
 - Shareable report URL.
 - Badge URL.
+
+**Semantics:** Endpoint readiness describes whether the exact requested endpoint was available and operational during the audit. The numeric score describes the quality and hygiene of the response behavior observed by AgentLint. A clean error response may have strong hygiene while the endpoint is still Not Ready. Score model version remains score-v1.1 unless deliberately bumped.
 
 ## 9.3 Post-MVP Plans
 

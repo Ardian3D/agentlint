@@ -32,11 +32,17 @@ There is no searchable public report directory in Phase 6.
 - Product status: `processing | completed | failed | rejected | timed_out`
 - Safe target display URL + hostname
 - Deterministic score/grade/breakdown (or null while processing)
+- **`endpointOutcome`** (nullable when not completed): readiness verdict, endpoint outcome, safe labels, initial/final HTTP status, redirect count, `scoreLabel` / `scoreMeaning`
+- Score object may include `scoreLabel` / `scoreMeaning` (`readiness_score` vs `response_hygiene`)
 - Findings without penalties or row IDs
 - Limitations + sampling summary
 - AI block: `not_requested | pending | completed | failed | skipped`
 
-Never includes: internal audit UUID, DB ids, stacks, raw bodies, raw evidence secrets, idempotency hashes, claim leases, provider errors, raw prompts, payment tokens, raw x402 authorization headers, facilitator responses, or payment intent row ids.
+Never includes: internal audit UUID, DB ids, stacks, raw bodies, raw evidence secrets, resolved IPs, transport stack traces, private redirect destinations, idempotency hashes, claim leases, provider errors, raw prompts, payment tokens, raw x402 authorization headers, facilitator responses, or payment intent row ids.
+
+**Readiness vs hygiene:** Endpoint readiness describes whether the exact requested endpoint was available and operational during the audit. The numeric score describes the quality and hygiene of the response behavior observed by AgentLint. A clean error response may have strong hygiene while the endpoint is still **Not Ready**.
+
+**Legacy reports:** Snapshots without stored outcome fields are classified at **read time** via `derivePublicEndpointOutcomeFromSnapshot` from status evidence on findings. Numeric scores are never rewritten. When evidence is insufficient, presentation avoids stronger positive readiness claims and may mark `legacyDerived: true`.
 
 Phase 7 paid create (`POST /asp/v1/audit`) still returns only the public audit DTO + `meta.paymentStatus` / `meta.testnet` after settlement. Reports continue to use the same opaque `publicHandle`.
 
@@ -49,10 +55,11 @@ Phase 7 paid create (`POST /asp/v1/audit`) still returns only the public audit D
 
 ## 5. Deterministic / AI separation
 
-- Score, grade, findings are deterministic only
+- Score, grade, findings, **readinessVerdict**, and **endpointOutcome** are deterministic only
 - AI is labeled advisory / non-scoring
+- AI must not return `readinessVerdict`, `endpointOutcome`, score/grade, or HTTP status fields
 - AI failure does not change audit or report status
-- UI presentation mapping does not mutate stored AI output
+- UI presentation mapping does not mutate stored AI output; web does not re-derive verdict from raw status alone (uses public DTO)
 
 ## 6. Redaction
 

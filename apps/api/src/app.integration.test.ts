@@ -9,13 +9,14 @@ import { HttpError } from "./middleware/error-handler.js";
 import express from "express";
 import { requestIdMiddleware } from "./middleware/request-id.js";
 import { createErrorHandler } from "./middleware/error-handler.js";
+import { testRedisUrl } from "./test-redis-url.js";
 
 const env = loadApiEnv({
   ...process.env,
   NODE_ENV: "test",
   DATABASE_URL:
     process.env.DATABASE_URL ?? "postgresql://agentlint:agentlint@127.0.0.1:5432/agentlint",
-  REDIS_URL: process.env.REDIS_URL ?? "redis://127.0.0.1:6379",
+  REDIS_URL: testRedisUrl(),
   PERSISTENCE_HASH_SECRET:
     process.env.PERSISTENCE_HASH_SECRET ?? "test-persistence-hash-secret-value",
   PORT: "4000",

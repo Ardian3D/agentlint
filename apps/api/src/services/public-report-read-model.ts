@@ -20,6 +20,7 @@ import {
 import {
   DomainError,
   DomainErrorCode,
+  derivePublicEndpointOutcomeFromSnapshot,
   publicReportViewSchema,
   toPublicProductStatus,
   type FindingDomain,
@@ -111,6 +112,19 @@ export function composePublicReportView(params: {
   const snapshot = params.snapshot;
   const completed = productStatus === "completed" && snapshot;
 
+  const endpointOutcome = completed
+    ? derivePublicEndpointOutcomeFromSnapshot({
+        overallScore: snapshot.overallScore,
+        findings: snapshot.findings,
+        endpointOutcome: snapshot.endpointOutcome,
+        readinessVerdict: snapshot.readinessVerdict,
+        initialHttpStatus: snapshot.initialHttpStatus,
+        finalHttpStatus: snapshot.finalHttpStatus,
+        redirectCount: snapshot.redirectCount,
+        outcomeReasonCode: snapshot.outcomeReasonCode,
+      })
+    : null;
+
   const view: PublicReportView = {
     schemaVersion: "public-report-v1",
     publicHandle: params.publicHandle,
@@ -130,6 +144,8 @@ export function composePublicReportView(params: {
           engineVersion: snapshot.engineVersion,
           scoreVersion: snapshot.scoreVersion,
           deterministic: true as const,
+          scoreLabel: endpointOutcome?.scoreLabel,
+          scoreMeaning: endpointOutcome?.scoreMeaning,
         }
       : null,
     findings: completed ? snapshot.findings.map(toPublicFinding) : [],
@@ -150,6 +166,7 @@ export function composePublicReportView(params: {
           p95TotalMs: snapshot.metrics.p95TotalMs,
         }
       : null,
+    endpointOutcome,
     ai: composeAiView(params.ai),
     generatedAt: completed ? snapshot.generatedAt : undefined,
     createdAt: params.createdAt,

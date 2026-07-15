@@ -4,6 +4,7 @@ import type {
   ReportJsonSnapshot,
   ScoreBreakdown,
   Grade,
+  ReportEndpointOutcomeFields,
 } from "@agentlint/shared";
 import { reportJsonSnapshotSchema } from "@agentlint/shared";
 import { ENGINE_VERSION, SCORE_VERSION } from "../engine/versions.js";
@@ -24,6 +25,8 @@ export function buildReportSnapshot(input: {
   p95TotalMs: number | null;
   visibility?: ReportJsonSnapshot["visibility"];
   fixtureKind?: "development_sample";
+  /** Deterministic endpoint outcome (optional for tests; production always sets). */
+  endpointOutcomeFields?: ReportEndpointOutcomeFields;
 }): ReportJsonSnapshot {
   return reportJsonSnapshotSchema.parse({
     schemaVersion: "report-v1",
@@ -53,6 +56,16 @@ export function buildReportSnapshot(input: {
     },
     visibility: input.visibility ?? "unlisted",
     fixtureKind: input.fixtureKind,
+    ...(input.endpointOutcomeFields
+      ? {
+          endpointOutcome: input.endpointOutcomeFields.endpointOutcome,
+          readinessVerdict: input.endpointOutcomeFields.readinessVerdict,
+          initialHttpStatus: input.endpointOutcomeFields.initialHttpStatus,
+          finalHttpStatus: input.endpointOutcomeFields.finalHttpStatus,
+          redirectCount: input.endpointOutcomeFields.redirectCount,
+          outcomeReasonCode: input.endpointOutcomeFields.outcomeReasonCode,
+        }
+      : {}),
   });
 }
 

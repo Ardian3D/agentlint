@@ -3,6 +3,14 @@
 import { useState } from "react";
 import type { PublicReportView } from "@agentlint/shared";
 import {
+  gradeDescriptionForOutcome,
+  isReadyLikeVerdict,
+  readinessVerdictLabel,
+  reportShareSummary,
+  scoreProductLabel,
+  verdictBadgeVariant,
+} from "../lib/endpoint-outcome-presentation";
+import {
   aiStatusLabel,
   groupFindingsBySeverity,
   humanizeCategory,
@@ -25,8 +33,10 @@ export function ReportView({ report }: { report: PublicReportView }) {
   async function copyShareLink() {
     const path = shareReportPath(report.publicHandle);
     const url = typeof window !== "undefined" ? `${window.location.origin}${path}` : path;
+    const summary = reportShareSummary(report);
+    const text = `${summary}\n${url}`;
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -53,6 +63,12 @@ export function ReportView({ report }: { report: PublicReportView }) {
   }
 
   const { score } = report;
+  const outcome = report.endpointOutcome;
+  const scoreLabel = outcome?.scoreLabel ?? score.scoreLabel ?? "readiness_score";
+  const readyLike = outcome ? isReadyLikeVerdict(outcome.readinessVerdict) : true;
+  const productScoreLabel = scoreProductLabel(scoreLabel);
+  const gradeDesc = gradeDescriptionForOutcome(score.grade, scoreLabel);
+
   const categories = [
     ["reliability", score.breakdown.reliability],
     ["api_correctness", score.breakdown.apiCorrectness],
@@ -63,17 +79,70 @@ export function ReportView({ report }: { report: PublicReportView }) {
 
   return (
     <article className="space-y-6 sm:space-y-7">
-      {/* Header + score ring */}
-      <header className="al-card-soft p-6 sm:p-8">
+      {/* Hero: readiness verdict primary; hygiene score secondary when not ready */}
+      <header className="al-card-soft p-6 sm:p-8" data-testid="report-hero">
         <div className="flex flex-wrap items-start justify-between gap-6">
           <div className="min-w-0 flex-1 space-y-3">
-            <Badge variant="lime">Readiness report</Badge>
-            <h1 className="al-display text-2xl font-bold tracking-tight text-[var(--al-color-charcoal)] sm:text-3xl">
+            {outcome ? (
+              <>
+                <div
+                  className="flex flex-wrap items-center gap-2"
+                  data-testid="readiness-verdict-badge"
+                >
+                  <Badge variant={verdictBadgeVariant(outcome.readinessVerdict)}>
+                    {readinessVerdictLabel(outcome.readinessVerdict).toUpperCase()}
+                  </Badge>
+                  {outcome.legacyDerived ? (
+                    <Badge variant="muted">Legacy report classification</Badge>
+                  ) : null}
+                </div>
+                <p
+                  className="al-display text-2xl font-bold tracking-tight text-[var(--al-color-charcoal)] sm:text-3xl"
+                  data-testid="endpoint-outcome-label"
+                >
+                  {outcome.httpStatusLabel ?? outcome.outcomeLabel}
+                </p>
+                <p className="max-w-2xl text-sm leading-6 text-[var(--al-color-charcoal-muted)]">
+                  {outcome.outcomeExplanation}
+                </p>
+                {!readyLike ? (
+                  <p
+                    className="text-sm font-medium text-[var(--al-color-charcoal)]"
+                    data-testid="hygiene-score-line"
+                  >
+                    {productScoreLabel}{" "}
+                    <span className="tabular-nums">
+                      {score.overall}/100 · Grade {score.grade}
+                    </span>
+                  </p>
+                ) : null}
+              </>
+            ) : (
+              <Badge variant="muted">Readiness report</Badge>
+            )}
+            <h1 className="text-lg font-semibold tracking-tight text-[var(--al-color-charcoal)] sm:text-xl">
               {report.target.serviceName || report.target.hostname}
             </h1>
             <p className="break-all text-sm text-[var(--al-color-charcoal-muted)]">
               {safeDisplayUrl(report.target.displayUrl, 96)}
             </p>
+            {outcome && outcome.redirectCount > 0 ? (
+              <div
+                className="rounded-[var(--al-radius-md)] border border-[var(--al-color-border)] bg-[var(--al-color-surface-muted)] px-3 py-2 text-xs text-[var(--al-color-charcoal-muted)]"
+                data-testid="redirect-transparency"
+              >
+                <p className="font-semibold text-[var(--al-color-charcoal)]">Redirect details</p>
+                <ul className="mt-1 list-inside list-disc space-y-0.5">
+                  {outcome.initialHttpStatus != null ? (
+                    <li>Initial response: {outcome.initialHttpStatus}</li>
+                  ) : null}
+                  <li>Redirects followed: {outcome.redirectCount}</li>
+                  {outcome.finalHttpStatus != null ? (
+                    <li>Final response: {outcome.finalHttpStatus}</li>
+                  ) : null}
+                </ul>
+              </div>
+            ) : null}
             <p className="text-xs text-[var(--al-color-charcoal-soft)]">
               Audited{" "}
               {report.generatedAt
@@ -83,10 +152,35 @@ export function ReportView({ report }: { report: PublicReportView }) {
                   : "—"}
             </p>
             <p className="text-xs text-[var(--al-color-charcoal-soft)]">
-              Deterministic score · engine {score.engineVersion} · score model {score.scoreVersion}
+              Deterministic {productScoreLabel.toLowerCase()} · engine {score.engineVersion} · score
+              model {score.scoreVersion}
             </p>
+            {(score.scoreMeaning || outcome?.scoreMeaning) && (
+              <p className="max-w-xl text-xs leading-5 text-[var(--al-color-charcoal-soft)]">
+                {score.scoreMeaning ?? outcome?.scoreMeaning}
+              </p>
+            )}
           </div>
-          <ScoreRing overall={score.overall} grade={score.grade} size="lg" />
+          <div className={readyLike ? "" : "opacity-90"}>
+            <ScoreRing
+              overall={score.overall}
+              grade={score.grade}
+              size={readyLike ? "lg" : "sm"}
+              label={productScoreLabel}
+              gradeCaption={gradeDesc}
+              tone={readyLike ? "success" : "neutral"}
+              ariaDescription={`${productScoreLabel} ${score.overall}, grade ${score.grade}. ${gradeDesc}. ${
+                outcome
+                  ? `Endpoint verdict: ${readinessVerdictLabel(outcome.readinessVerdict)}.`
+                  : ""
+              }`}
+            />
+            {!readyLike ? (
+              <p className="mt-2 max-w-[8rem] text-center text-[0.65rem] leading-4 text-[var(--al-color-charcoal-muted)]">
+                {productScoreLabel}
+              </p>
+            ) : null}
+          </div>
         </div>
       </header>
 

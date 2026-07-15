@@ -4,8 +4,9 @@ import { createLogger } from "../../logger.js";
 import { createDatabaseClient } from "../../db.js";
 import { OperationsService } from "./operations-service.js";
 import { AlertEvaluator, validateAlertThresholds } from "./alert-evaluator.js";
+import { testRedisUrl } from "../../test-redis-url.js";
 
-const redisUrl = process.env.REDIS_URL ?? "redis://127.0.0.1:6379";
+const redisUrl = testRedisUrl();
 const dbUrl =
   process.env.API_TEST_DATABASE_URL ??
   process.env.TEST_DATABASE_URL ??

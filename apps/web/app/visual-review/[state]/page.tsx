@@ -42,6 +42,24 @@ const baseReport: PublicReportView = {
     engineVersion: "audit-engine-v1",
     scoreVersion: "score-v1",
     deterministic: true,
+    scoreLabel: "readiness_score",
+    scoreMeaning:
+      "Readiness score reflects deterministic response quality for an available endpoint.",
+  },
+  endpointOutcome: {
+    endpointOutcome: "success",
+    readinessVerdict: "ready_with_attention",
+    outcomeLabel: "200 OK",
+    outcomeExplanation: "The requested endpoint returned a successful response.",
+    httpStatusLabel: "200 OK",
+    initialHttpStatus: 200,
+    finalHttpStatus: 200,
+    redirectCount: 0,
+    outcomeReasonCode: "HTTP_200",
+    scoreLabel: "readiness_score",
+    scoreMeaning:
+      "Readiness score reflects deterministic response quality for an available endpoint.",
+    legacyDerived: false,
   },
   findings: [
     {

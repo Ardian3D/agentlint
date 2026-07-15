@@ -14,6 +14,7 @@ import {
   type FacilitatorTransport,
 } from "@agentlint/payments";
 import { createRedisClient } from "./redis.js";
+import { testRedisUrl } from "./test-redis-url.js";
 
 const API_TEST_DB_URL =
   process.env.API_TEST_DATABASE_URL ??
@@ -37,7 +38,7 @@ const env = loadApiEnv({
   ...process.env,
   NODE_ENV: "test",
   DATABASE_URL: testUrl,
-  REDIS_URL: process.env.REDIS_URL ?? "redis://127.0.0.1:6379",
+  REDIS_URL: testRedisUrl(),
   PERSISTENCE_HASH_SECRET:
     process.env.PERSISTENCE_HASH_SECRET ?? "test-persistence-hash-secret-value",
   PORT: "4000",

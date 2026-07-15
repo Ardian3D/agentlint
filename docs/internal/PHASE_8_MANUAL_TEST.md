@@ -77,6 +77,22 @@
 40. [ ] No public `/admin` or `/metrics`
 41. [ ] Health ok; ready ready
 
+## Endpoint readiness vs response hygiene (report hero)
+
+Use controlled local/offline fixtures only — **no** live third-party scan required for this block if local fixtures are available.
+
+42. [ ] Clean **200** → verdict **READY** (or ready with attention); score may be labeled Readiness score; Grade may be prominent
+43. [ ] Clean **404** → **NOT READY** primary; HTTP 404 visible; score secondary as **Response hygiene**; no “Grade A readiness” claim
+44. [ ] Clean **500** → **NOT READY** primary; server error visible; hygiene score secondary; no green readiness dominance
+45. [ ] Safe **redirect → 200** → redirect details (initial/final/hop count) visible; final outcome clear
+46. [ ] **401** → **PROTECTED**; authentication copy; hygiene score secondary
+47. [ ] **403** → protected/attention per product mapping; not bare Grade A readiness
+48. [ ] **429** → **TEMPORARILY UNAVAILABLE**; rate-limit copy
+49. [ ] TLS / DNS / connection failure fixtures → **NOT READY** (or blocked for safety for SSRF)
+50. [ ] Share/copy summary matches verdict-first hierarchy
+51. [ ] Status page after completion shows readiness verdict when available
+52. [ ] Paid settled report restoration shows same outcome semantics (fixture/mocked settle only — no new live payment)
+
 ## Sign-off
 
 | Role            | Name | Date | Result  |

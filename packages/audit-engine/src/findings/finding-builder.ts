@@ -9,6 +9,7 @@ export type BuildFindingInput = {
   evidence?: Array<{ label: string; value: string; redacted?: boolean }>;
   summaryOverride?: string;
   titleOverride?: string;
+  remediationOverride?: string;
   penaltyOverride?: number;
   severityOverride?: FindingDomain["severity"];
   confidenceOverride?: FindingDomain["confidence"];
@@ -37,7 +38,7 @@ export function buildFinding(input: BuildFindingInput): FindingDomain {
     title: input.titleOverride ?? template.title,
     summary: input.summaryOverride ?? template.summary,
     evidence,
-    remediation: template.remediation,
+    remediation: input.remediationOverride ?? template.remediation,
     penalty,
     confidence: input.confidenceOverride ?? template.confidence,
     source: "deterministic",

@@ -6,9 +6,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createRedisClient } from "../../redis.js";
 import { createLogger } from "../../logger.js";
+import { testRedisUrl } from "../../test-redis-url.js";
 import { ConcurrencyLeaseManager } from "./concurrency-lease.js";
 
-const redisUrl = process.env.REDIS_URL ?? "redis://127.0.0.1:6379";
+const redisUrl = testRedisUrl();
 const logger = createLogger("silent");
 
 describe("ConcurrencyLeaseManager (shared Redis)", () => {

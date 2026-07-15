@@ -121,6 +121,33 @@ Finding key for status consistency remains stable: `http.status.consistent.v1:st
 
 **Confidence:** metadata only (no penalty scaling).
 
+### Endpoint outcome vs response hygiene (score-v1.1 unchanged)
+
+The numeric score and letter grade describe **response / implementation hygiene** —
+quality of the observed HTTP behavior (TLS, secrets, headers, consistency, etc.).
+They are **not** a claim that the exact requested endpoint is available.
+
+**Endpoint readiness** is a separate deterministic product conclusion:
+
+| Concept               | Field(s)                                               | Owner                                              |
+| --------------------- | ------------------------------------------------------ | -------------------------------------------------- |
+| Endpoint outcome      | `endpointOutcome`                                      | Pure mapper from engine evidence                   |
+| Readiness verdict     | `readinessVerdict`                                     | Same mapper (`ready`, `not_ready`, `protected`, …) |
+| Score meaning         | `scoreLabel` = `readiness_score` \| `response_hygiene` | Derived from verdict                               |
+| Numeric score / grade | `overallScore`, `grade`                                | score-v1.1 (unchanged)                             |
+
+Mapper: `packages/shared/src/domain/endpoint-outcome.ts` (`deriveEndpointOutcome`).  
+Engine storage: `buildEndpointOutcomeFromSamples` → additive fields on `report-v1` snapshot.  
+AI **must not** set or mutate outcome/verdict/score fields.
+
+Examples under score-v1.1:
+
+- Clean **404**: reliability penalty 15 → ~96 / Grade A **hygiene**; verdict **`not_ready`**, outcome **`not_found`**.
+- Clean **500**: same hygiene score pattern; verdict **`not_ready`**, outcome **`server_error`**.
+- Clean **200**: high score may remain **readiness score**; verdict **`ready`** (or `ready_with_attention`).
+
+`http.status.success.v1` defaultPenalty remains **15** (catalog). Visitor title/summary/remediation are status-specific (not the generic “Non-success HTTP status” string).
+
 ### Product-owner scoring calibration (score-v1.1)
 
 Product-owner fixture review rejected `inconsistent_status` at **97/A** as unrealistic for mixed 2xx/5xx responses. Calibration:

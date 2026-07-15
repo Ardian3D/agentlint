@@ -1,7 +1,7 @@
 ﻿# AgentLint Risk Register
 
-- **Version:** 1.12 (Phase 8 operations / abuse controls implemented; manual ops review pending)
-- **Date:** 2026-07-15 (Phase 8 automated implementation)
+- **Version:** 1.13 (Endpoint readiness vs response hygiene product correctness)
+- **Date:** 2026-07-15
 - **Source:** PRD v1.1 §39 expanded for Phase 0 operations
 - **Owner model:** Component-level until a named operator is assigned
 
@@ -390,3 +390,15 @@ Probability and impact use: **Low | Medium | High | Critical**.
 | **Mitigation**  | DB-backed controls with CAS version; operator audit log; metrics expose control flags; settled payments continue reconciliation; status/report reads stay up. |
 | **Detection**   | `agentlint_control_flag` metrics; operator events `control_changed`; readiness still healthy so health checks do not hide pause.                              |
 | **Owner**       | operations / on-call                                                                                                                                          |
+
+## R-032 Misleading readiness from hygiene Grade A (404/500)
+
+| Field           | Detail                                                                                                                                                                                                                                                                                                                                             |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Clean 404/500 responses can score ~96 / Grade A under score-v1.1 (reliability −15 only). If the report hero treats grade as readiness, users conclude the endpoint is production-ready when it is unavailable.                                                                                                                                     |
+| **Probability** | High (observed in manual paid audit review)                                                                                                                                                                                                                                                                                                        |
+| **Impact**      | High (product correctness / trust)                                                                                                                                                                                                                                                                                                                 |
+| **Mitigation**  | Separate deterministic `endpointOutcome` + `readinessVerdict`; primary hero shows verdict; score labeled **Response hygiene** when not ready; status-specific finding copy; share/status/DTO use same fields; AI forbidden from setting outcome/verdict; legacy derive at read time without score rewrite. **score-v1.1 numeric model unchanged.** |
+| **Detection**   | Unit/fixture tests for 404/500 → `not_ready`; public-copy / share summary tests reject “Grade A readiness”; report hero presentation tests.                                                                                                                                                                                                        |
+| **Owner**       | `@agentlint/shared` endpoint-outcome + web report hero + public DTO                                                                                                                                                                                                                                                                                |
+| **Status**      | Mitigated in code; Phase 8 product-owner report-hero re-review still pending.                                                                                                                                                                                                                                                                      |

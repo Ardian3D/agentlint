@@ -19,6 +19,12 @@ const FORBIDDEN_TOP_LEVEL = new Set([
   "findings",
   "evidence",
   "rawEvidence",
+  "readinessVerdict",
+  "endpointOutcome",
+  "initialHttpStatus",
+  "finalHttpStatus",
+  "scoreLabel",
+  "outcomeReasonCode",
 ]);
 
 /**

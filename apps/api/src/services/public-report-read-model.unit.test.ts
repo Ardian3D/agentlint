@@ -162,6 +162,109 @@ describe("composePublicReportView", () => {
     expect(view.score?.overall).toBe(99);
   });
 
+  it("legacy 404 snapshot derives not_ready and response hygiene without mutating score", () => {
+    const snapshot404: ReportJsonSnapshot = {
+      ...baseSnapshot,
+      overallScore: 96,
+      grade: "A",
+      scoreBreakdown: {
+        ...baseSnapshot.scoreBreakdown,
+        reliability: 85,
+        scoreVersion: "score-v1.1",
+      },
+      scoreVersion: "score-v1.1",
+      findings: [
+        {
+          findingKey: "http.status.success.v1:status_404",
+          checkId: "http.status.success.v1",
+          severity: "high",
+          category: "reliability",
+          title: "Endpoint returned 404 Not Found",
+          summary: "The requested endpoint path was not found (HTTP 404).",
+          evidence: [
+            { label: "statusCode", value: "404", redacted: false },
+            { label: "finalStatus", value: "404", redacted: false },
+          ],
+          remediation: "Verify the audited path is correct.",
+          penalty: 15,
+          confidence: "high",
+          source: "deterministic",
+          references: [],
+        },
+      ],
+    };
+    const view = composePublicReportView({
+      publicHandle: "abcdefghijklmnopqrstuv",
+      auditStatus: "completed",
+      visibility: "unlisted",
+      createdAt: "2026-07-11T00:00:00.000Z",
+      completedAt: "2026-07-11T00:01:00.000Z",
+      errorCode: null,
+      displayUrl: "https://example.com/missing",
+      hostname: "example.com",
+      limitations: [],
+      snapshot: snapshot404,
+      ai: null,
+    });
+    expect(view.score?.overall).toBe(96);
+    expect(view.score?.grade).toBe("A");
+    expect(view.endpointOutcome?.readinessVerdict).toBe("not_ready");
+    expect(view.endpointOutcome?.endpointOutcome).toBe("not_found");
+    expect(view.endpointOutcome?.scoreLabel).toBe("response_hygiene");
+    expect(view.endpointOutcome?.legacyDerived).toBe(true);
+    expect(view.score?.scoreLabel).toBe("response_hygiene");
+    const blob = JSON.stringify(view);
+    expect(blob).not.toMatch(/rawBody|responseBody|stackTrace/i);
+    expect(blob).not.toContain(snapshot404.auditId);
+  });
+
+  it("stored endpoint outcome fields are preferred over legacy derivation", () => {
+    const snapshot: ReportJsonSnapshot = {
+      ...baseSnapshot,
+      overallScore: 96,
+      grade: "A",
+      endpointOutcome: "server_error",
+      readinessVerdict: "not_ready",
+      initialHttpStatus: 500,
+      finalHttpStatus: 500,
+      redirectCount: 0,
+      outcomeReasonCode: "HTTP_500",
+      findings: [
+        {
+          findingKey: "http.status.success.v1:status_500",
+          checkId: "http.status.success.v1",
+          severity: "high",
+          category: "reliability",
+          title: "Endpoint returned 500 server error",
+          summary: "Server error",
+          evidence: [{ label: "statusCode", value: "500", redacted: false }],
+          remediation: "Fix server",
+          penalty: 15,
+          confidence: "high",
+          source: "deterministic",
+          references: [],
+        },
+      ],
+    };
+    const view = composePublicReportView({
+      publicHandle: "abcdefghijklmnopqrstuv",
+      auditStatus: "completed",
+      visibility: "unlisted",
+      createdAt: "2026-07-11T00:00:00.000Z",
+      completedAt: "2026-07-11T00:01:00.000Z",
+      errorCode: null,
+      displayUrl: "https://example.com/err",
+      hostname: "example.com",
+      limitations: [],
+      snapshot,
+      ai: null,
+    });
+    expect(view.endpointOutcome?.endpointOutcome).toBe("server_error");
+    expect(view.endpointOutcome?.readinessVerdict).toBe("not_ready");
+    expect(view.endpointOutcome?.legacyDerived).toBe(false);
+    expect(view.endpointOutcome?.scoreLabel).toBe("response_hygiene");
+  });
+
   it("paid settled report shows payment proof without changing score", () => {
     const proof = {
       schemaVersion: "payment-proof-v1" as const,

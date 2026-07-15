@@ -56,6 +56,25 @@ describe("validateEnrichmentOutput + strict schema", () => {
     }
   });
 
+  it("rejects readinessVerdict / endpointOutcome / scoreLabel from AI", () => {
+    for (const field of [
+      "readinessVerdict",
+      "endpointOutcome",
+      "scoreLabel",
+      "outcomeReasonCode",
+      "initialHttpStatus",
+      "finalHttpStatus",
+    ]) {
+      const raw = JSON.stringify({ ...base(), [field]: "not_ready" });
+      try {
+        validateEnrichmentOutput(raw, keys);
+        expect.fail(`should reject ${field}`);
+      } catch (e) {
+        expect((e as { code: string }).code).toBe(AiErrorCode.AI_FORBIDDEN_FIELD);
+      }
+    }
+  });
+
   it("rejects more than 5 priorities / strengths / plan steps", () => {
     const out = base();
     out.topPriorities = Array.from({ length: 6 }, (_, i) => ({

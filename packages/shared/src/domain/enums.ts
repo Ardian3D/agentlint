@@ -80,6 +80,52 @@ export type OwnershipChallengeMethod = z.infer<typeof ownershipChallengeMethodSc
 export const gradeSchema = z.enum(["A", "B", "C", "D", "F"]);
 export type Grade = z.infer<typeof gradeSchema>;
 
+/**
+ * Deterministic endpoint outcome for the audited request path.
+ * Derived only from engine evidence — never from AI.
+ * Distinct from numeric hygiene score / letter grade.
+ */
+export const endpointOutcomeSchema = z.enum([
+  "success",
+  "redirect_success",
+  "redirect_attention",
+  "authentication_required",
+  "forbidden",
+  "not_found",
+  "gone",
+  "rate_limited",
+  "client_error",
+  "server_error",
+  "dns_failure",
+  "connection_failure",
+  "tls_failure",
+  "timeout",
+  "response_too_large",
+  "safety_blocked",
+  "unreachable",
+  "unknown",
+]);
+export type EndpointOutcome = z.infer<typeof endpointOutcomeSchema>;
+
+/**
+ * Product readiness verdict for the exact requested endpoint.
+ * Primary public conclusion — separate from response hygiene score.
+ */
+export const readinessVerdictSchema = z.enum([
+  "ready",
+  "ready_with_attention",
+  "protected",
+  "temporarily_unavailable",
+  "not_ready",
+  "blocked_for_safety",
+  "unknown",
+]);
+export type ReadinessVerdict = z.infer<typeof readinessVerdictSchema>;
+
+/** What the numeric score means in product copy. */
+export const scoreLabelSchema = z.enum(["readiness_score", "response_hygiene"]);
+export type ScoreLabel = z.infer<typeof scoreLabelSchema>;
+
 /** Bounded usage event names used by product analytics (expand carefully). */
 export const usageEventNameSchema = z.enum([
   "audit.created",
@@ -109,4 +155,7 @@ export const AI_ENRICHMENT_STATUSES = aiEnrichmentStatusSchema.options;
 export const OWNERSHIP_CHALLENGE_STATUSES = ownershipChallengeStatusSchema.options;
 export const OWNERSHIP_CHALLENGE_METHODS = ownershipChallengeMethodSchema.options;
 export const GRADES = gradeSchema.options;
+export const ENDPOINT_OUTCOMES = endpointOutcomeSchema.options;
+export const READINESS_VERDICTS = readinessVerdictSchema.options;
+export const SCORE_LABELS = scoreLabelSchema.options;
 export const USAGE_EVENT_NAMES = usageEventNameSchema.options;

@@ -395,3 +395,24 @@ No live payment. No external target scan. No non-fixture retention apply.
 
 `docs/internal/PHASE_8_MANUAL_TEST.md` — product-owner + security sign-off.
 **Status: READY_FOR_MANUAL_OPERATIONAL_REVIEW** — not ACCEPTED.
+
+---
+
+## Cross-phase product correctness: readiness vs hygiene
+
+**Problem (manual paid review):** Clean 404/500 targets scored ~96 / Grade A with the circular score hero primary, implying readiness while the endpoint was unavailable.
+
+**Root cause:** score-v1.1 applies `http.status.success.v1` defaultPenalty **15** on reliability only → weighted overall remains ~96 (Grade A). Grade measures implementation hygiene, not availability. UI presented grade as the primary conclusion.
+
+**Fix (no score model bump):**
+
+- Deterministic `endpointOutcome` + `readinessVerdict` (`packages/shared` mapper)
+- Additive snapshot fields; public DTO + status extras; legacy derive at read time
+- Report hero: verdict primary; **Response hygiene** label when not ready
+- Status-specific finding copy for non-success HTTP
+- AI forbidden fields for verdict/outcome/score
+- score-v1.1 / Phase 4 fixture scores **unchanged**
+
+**Commit message:** `fix: distinguish endpoint readiness from response hygiene`
+
+Phase 8 remains **not ACCEPTED** until product owner verifies corrected report hero (manual checklist items 42–52).

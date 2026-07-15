@@ -14,6 +14,7 @@ import { createApp } from "./app.js";
 import { createLogger } from "./logger.js";
 import { createRedisClient } from "./redis.js";
 import type { AuditJobQueue } from "./services/audit-job-queue.js";
+import { testRedisUrl } from "./test-redis-url.js";
 
 /**
  * Isolated DB so package database TRUNCATE on agentlint_test cannot race API tests.
@@ -42,7 +43,7 @@ const env = loadApiEnv({
   ...process.env,
   NODE_ENV: "test",
   DATABASE_URL: testUrl,
-  REDIS_URL: process.env.REDIS_URL ?? "redis://127.0.0.1:6379",
+  REDIS_URL: testRedisUrl(),
   PERSISTENCE_HASH_SECRET:
     process.env.PERSISTENCE_HASH_SECRET ?? "test-persistence-hash-secret-value",
   PORT: "4000",

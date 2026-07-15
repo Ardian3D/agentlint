@@ -34,6 +34,7 @@ import {
   estimateMedian,
   estimateP95,
 } from "../report/build-report-snapshot.js";
+import { buildEndpointOutcomeFromSamples } from "../report/endpoint-outcome-from-samples.js";
 import { ENGINE_VERSION, SCORE_VERSION } from "./versions.js";
 import {
   parseProductionAuditRequest,
@@ -366,6 +367,12 @@ export class AuditOrchestrator {
       const p95TotalMs = estimateP95(totals);
       const completedAt = this.now();
 
+      const endpointOutcomeFields = buildEndpointOutcomeFromSamples({
+        samples,
+        findings: sortedFindings,
+        overallScore: scored.overallScore,
+      });
+
       const snapshot = buildReportSnapshot({
         auditId: audit.id,
         generatedAt: completedAt.toISOString(),
@@ -381,6 +388,7 @@ export class AuditOrchestrator {
         medianTotalMs,
         p95TotalMs,
         fixtureKind: fixtureMode ? "development_sample" : undefined,
+        endpointOutcomeFields,
       });
 
       await this.persistCompletionAtomically(

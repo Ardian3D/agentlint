@@ -26,7 +26,7 @@ describe("presentation helpers", () => {
   it("describes grades without relying on color alone", () => {
     expect(gradeDescription("A")).toMatch(/Strong/i);
     expect(gradeDescription("B")).toMatch(/Good/i);
-    expect(gradeDescription("F")).toMatch(/Not ready/i);
+    expect(gradeDescription("F")).toMatch(/Weak|critical/i);
   });
 
   it("groups findings by severity order", () => {

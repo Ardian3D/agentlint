@@ -19,8 +19,9 @@ import {
 } from "./audit-job-payload.js";
 import { createRedisClient } from "../redis.js";
 import { createLogger } from "../logger.js";
+import { testRedisUrl } from "../test-redis-url.js";
 
-const redisUrl = process.env.REDIS_URL ?? "redis://127.0.0.1:6379";
+const redisUrl = testRedisUrl();
 const logger = createLogger("silent");
 
 function sampleJob(overrides: Partial<AuditJobPayload> = {}): AuditJobPayload {

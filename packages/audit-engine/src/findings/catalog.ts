@@ -198,6 +198,7 @@ export const FINDING_CATALOG: Record<string, FindingTemplate> = {
     checkId: "http.status.success.v1",
     category: "reliability",
     severity: "high",
+    // Default catalog title; checks override with status-specific visitor copy.
     title: "Non-success HTTP status",
     summary: "Primary samples did not return a 2xx success status.",
     remediation: "Ensure the audited health/capability endpoint returns 2xx for healthy service.",
