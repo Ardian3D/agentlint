@@ -1,8 +1,8 @@
 # Production Architecture (Phase 9)
 
-**Status:** Planning — not deployed  
+**Status:** Phase 9-B packaging in progress — not deployed, not ACCEPTED  
 **Baseline source:** Phase 8 accepted `dfd0894334282e2f21109ee77000c87f270144a8`  
-**Related:** `docs/internal/PHASE_9_PLAN.md`, `docs/DEPLOYMENT.md`
+**Related:** `docs/internal/PHASE_9_PLAN.md`, `docs/DEPLOYMENT.md`, `docker/`
 
 Public product surfaces must never mention hackathon, competition, submission, judges, prizes, or awards.
 
@@ -42,12 +42,25 @@ Public product surfaces must never mention hackathon, competition, submission, j
 
 | Component        | Package / entry                                      | Responsibility                                                                                                |
 | ---------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| **Web**          | `apps/web` (`next start`)                            | Marketing, audit UX, report UI, wallet **client** for testnet x402                                            |
+| **Web**          | `apps/web` (`node apps/web/server.js` standalone)    | Marketing, audit UX, report UI, wallet **client** for testnet x402                                            |
 | **API**          | `apps/api` (`node dist/server.js`)                   | Public HTTP API, readiness, rate limits, ops routes, **audit job worker**, **payment workers** (when x402 on) |
+| **Migrate**      | `packages/database` (`node dist/migrate.js`)         | One-shot forward-only schema apply — **never** inside API/web startup                                         |
 | **PostgreSQL**   | Managed PG 16                                        | Audits, reports, payments, controls, denylist, operator events, AI metadata                                   |
 | **Redis**        | Managed Redis 7                                      | Job queue, rate-limit counters, concurrency leases, worker heartbeats, alert dedupe                           |
 | **Operator CLI** | `pnpm ops:metrics` / `ops:economics` / `ops:fixture` | Authenticated operator diagnostics (server-side token)                                                        |
-| **Retention**    | Operator `POST .../retention/*` or scheduled job     | Dry-run first; confirm apply; never automatic hard-delete without policy                                      |
+| **Retention**    | Operator `POST .../retention/*` (not auto-scheduler) | Dry-run first; confirm apply; never automatic hard-delete without policy                                      |
+
+### Exact production entrypoints
+
+| Role                                 | File path                                              | Package script                       | Process lifecycle                                    |
+| ------------------------------------ | ------------------------------------------------------ | ------------------------------------ | ---------------------------------------------------- |
+| Next.js web                          | `apps/web` → standalone server                         | image `CMD node apps/web/server.js`  | HTTP only; no workers                                |
+| Express API                          | `apps/api/src/server.ts` → `dist/server.js`            | `pnpm --filter @agentlint/api start` | HTTP + optional co-located workers                   |
+| Audit queue + orphan recovery        | started from `createApp` when `START_WORKERS=true`     | (in API process)                     | Redis claim/lease; stop on SIGTERM                   |
+| Payment reconcile + settled recovery | `PaymentWorker` when x402 + workers                    | (in API process)                     | Fenced recovery; stop on SIGTERM                     |
+| Alert evaluator                      | interval in `createApp` when workers on                | (in API process)                     | Best-effort; multi-replica may evaluate (idempotent) |
+| Retention                            | operator HTTP only                                     | `POST /internal/.../retention/*`     | **Not** runtime-scheduled in MVP                     |
+| Migrations                           | `packages/database/src/migrate.ts` → `dist/migrate.js` | `pnpm db:migrate:production`         | One-shot; exit 0/1; never long-running               |
 
 ### Why not one process for web + API
 
@@ -55,22 +68,36 @@ Public product surfaces must never mention hackathon, competition, submission, j
 - Web must never receive operator tokens, DeepSeek keys, OKX secrets, or DB URLs.
 - Workers claim Redis leases and open outbound target HTTP; they must not share a browser-facing Next runtime.
 
-### MVP workers co-location (accepted for Phase 9)
+### Worker topology decision (Phase 9-B) — Option B
 
-Current production entry `apps/api/src/server.ts` starts:
+**Decision:** Keep workers **co-located** with the API process. **Do not** introduce a dedicated worker image yet.
 
-- HTTP server
-- `AuditJobQueue` worker (`startWorker: true`)
-- `PaymentWorker` when `X402_ENABLED=true`
-- Alert evaluator loop when worker starts
+| Policy                | MVP production rule                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------------- |
+| **API replica count** | **1** (enforce in host/orchestrator; do not horizontal-autoscale API until capacity-tested)                   |
+| `START_WORKERS`       | default **`true`** on the single API replica                                                                  |
+| Future split          | Same API image with `START_WORKERS=false` on HTTP-only replicas + dedicated worker process (not packaged yet) |
+| Web                   | Never starts workers                                                                                          |
 
-**Rationale:** Minimal services for first launch; leases + orphan recovery already multi-instance safe.
+**Justification (simplest safe option):**
 
-**Scale-out path (later, not required for planning):**
+- Avoids a second long-running service and split-brain config for MVP.
+- Redis job leases, orphan recovery, payment fencing, and concurrency leases already bound duplicate _claim_ work.
+- Alert evaluation on multiple processes is idempotent/noisy but not payment-critical; MVP still keeps **one** API replica to bound CPU, outbound concurrency, and restart blast radius (R-033).
+- Migrations remain a **separate** one-shot job (`docker/Dockerfile.migrate` / `pnpm db:migrate:production`).
 
-1. Run N API replicas (each with workers) — Redis leases prevent double-processing.
-2. Or split: API-only (`startWorker: false`) + dedicated worker process (same image, different command).
-3. Never run workers inside the Next.js web process.
+**Jobs and safety:**
+
+| Job                                  | Lock/lease               | Singleton required?      | Safe on every API replica?             |
+| ------------------------------------ | ------------------------ | ------------------------ | -------------------------------------- |
+| Audit queue claim                    | Redis list + lease token | No (lease-safe)          | Lease-safe; still prefer 1 replica MVP |
+| Orphan recovery                      | Redis atomic claim       | No (claim-safe)          | Lease-safe                             |
+| Payment reconcile / settled recovery | DB + payment fencing     | No (idempotent settle)   | Prefer 1 until capacity-tested         |
+| Alert evaluator                      | Dedupe keys              | Prefer 1                 | OK but redundant work                  |
+| Retention apply                      | Explicit operator lock   | Yes (operator-triggered) | N/A (not auto)                         |
+| Migrations                           | Single migrate job       | **Yes**                  | **Never** on app start                 |
+
+**Background workers start inside the API process** when `START_WORKERS=true` (default).
 
 ---
 
@@ -98,30 +125,55 @@ Current production entry `apps/api/src/server.ts` starts:
 
 ## 4. Health and readiness
 
-| Endpoint                               | Service | Use                                                                                              |
-| -------------------------------------- | ------- | ------------------------------------------------------------------------------------------------ |
-| `GET /api/health` or web `/api/health` | Web     | Liveness of Next process                                                                         |
-| `GET /health`                          | API     | Process up (`status: ok`)                                                                        |
-| `GET /ready`                           | API     | Postgres + Redis + config + controls loadable; payment workers flag; **does not** expose secrets |
+| Endpoint          | Service | Use                                                                                          |
+| ----------------- | ------- | -------------------------------------------------------------------------------------------- |
+| `GET /api/health` | Web     | Liveness of Next process (no secrets)                                                        |
+| `GET /health`     | API     | Process up (`status: ok`) — liveness                                                         |
+| `GET /ready`      | API     | Postgres + Redis + config + controls; **false during drain**; **does not** expose secrets    |
+| Worker heartbeat  | API ops | Stale heartbeats visible via protected `/internal/.../status` when operator token configured |
+
+**Recommended probe parameters (platform-agnostic):**
+
+| Probe                        | Initial delay | Interval | Timeout | Failure threshold |
+| ---------------------------- | ------------- | -------- | ------- | ----------------- |
+| Web liveness (`/api/health`) | 20–30s        | 10–30s   | 5s      | 3                 |
+| API liveness (`/health`)     | 15–25s        | 10–30s   | 5s      | 3                 |
+| API readiness (`/ready`)     | 20–40s        | 10s      | 5s      | 3                 |
 
 **Probe policy:**
 
 - **Liveness:** `/health` — restart if repeatedly failing.
 - **Readiness:** `/ready` — remove from load balancer if not ready; intentional intake pause still returns ready with `operationalMode`.
-- Web readiness: HTTP 200 on `/` or `/api/health` after cold start.
+- **Shutdown:** readiness becomes `not_ready` / `draining_or_starting` immediately; readiness checks must not mutate data.
+- Web readiness: HTTP 200 on `/api/health` after cold start.
+
+### Graceful shutdown (API)
+
+On `SIGTERM` / `SIGINT` (idempotent; single drain):
+
+1. Mark process draining → `/ready` returns 503
+2. Stop background timers (alerts/heartbeats)
+3. Stop payment worker and audit job queue (no new claims)
+4. Close HTTP server (in-flight requests finish within bound)
+5. Close PostgreSQL pool and Redis clients
+6. Exit 0; if `SHUTDOWN_TIMEOUT_MS` (default 10s) exceeded → exit 1
+
+Unhandled rejections are logged; uncaught exceptions initiate the same drain. Fatal missing production config exits **before** listen (`process.exit(1)`).
 
 ---
 
 ## 5. Scaling model
 
-| Layer         | Scale unit                 | Notes                                                                                  |
-| ------------- | -------------------------- | -------------------------------------------------------------------------------------- |
-| Web           | Horizontal (stateless)     | No sticky sessions required for MVP                                                    |
-| API + workers | Horizontal with care       | Shared Postgres + Redis; controls DB-authoritative; concurrency leases global/per-host |
-| Postgres      | Vertical + managed backups | Connection pool per replica (`DATABASE_POOL_MAX`)                                      |
-| Redis         | Single primary (MVP)       | Queue + limits; loss recoverable via DB orphan re-enqueue                              |
+| Layer         | Scale unit                 | Notes                                                                               |
+| ------------- | -------------------------- | ----------------------------------------------------------------------------------- |
+| Web           | Horizontal (stateless)     | No sticky sessions required for MVP                                                 |
+| API + workers | **MVP: 1 replica**         | Co-located workers; do not autoscale API horizontally until capacity-tested (R-033) |
+| Postgres      | Vertical + managed backups | Connection pool per replica (`DATABASE_POOL_MAX`)                                   |
+| Redis         | Single primary (MVP)       | Queue + limits; loss recoverable via DB orphan re-enqueue                           |
 
 **Outbound audit concurrency:** `AUDIT_GLOBAL_CONCURRENCY` / `AUDIT_PER_HOST_CONCURRENCY` (Redis ZSET leases).
+
+**Do not assume scaling the API is safe** for MVP even though leases reduce double-claim risk.
 
 ---
 
@@ -143,11 +195,61 @@ Local `docker-compose.yml` runs Redis with no RDB/AOF — production may enable 
 2. PostgreSQL provisioned + network ACL
 3. Redis provisioned + network ACL
 4. **Backup snapshot** of empty/schema DB if re-migrating
-5. `pnpm db:migrate` (forward-only)
-6. API deploy + workers start
-7. Web deploy with `NEXT_PUBLIC_API_BASE_URL` pointing at production API
+5. **One-shot** `pnpm db:migrate:production` (or migrate image) — **not** on every API replica
+6. API deploy (1 replica, `START_WORKERS=true`) + workers start
+7. Web deploy with `NEXT_PUBLIC_API_BASE_URL` pointing at production API (**rebuild web image** if this public URL changes)
 8. Edge TLS + CORS allowlist
 9. Smoke tests (`docs/internal/PHASE_9_SMOKE_TEST.md`)
+
+## 8. Production packaging (Phase 9-B)
+
+| Image              | Dockerfile                  | Tag (local packaging)         | Runtime user            | Port | Command                   |
+| ------------------ | --------------------------- | ----------------------------- | ----------------------- | ---- | ------------------------- |
+| API (+ workers)    | `docker/Dockerfile.api`     | `agentlint-api:packaging`     | `agentlint` (uid 10001) | 4000 | `node dist/server.js`     |
+| Web                | `docker/Dockerfile.web`     | `agentlint-web:packaging`     | `agentlint` (uid 10001) | 3000 | `node apps/web/server.js` |
+| Migrate (one-shot) | `docker/Dockerfile.migrate` | `agentlint-migrate:packaging` | `agentlint` (uid 10001) | none | `node dist/migrate.js`    |
+
+**Build commands:**
+
+```bash
+pnpm packaging:build
+# or:
+docker build -f docker/Dockerfile.api -t agentlint-api:packaging .
+docker build -f docker/Dockerfile.web -t agentlint-web:packaging \
+  --build-arg NEXT_PUBLIC_API_BASE_URL=https://api.example.com .
+docker build -f docker/Dockerfile.migrate -t agentlint-migrate:packaging .
+```
+
+**Local production-like verification (not production deploy):**
+
+```bash
+cp docker/packaging/.env.example docker/packaging/.env.local
+docker compose -f docker/packaging/docker-compose.yml --env-file docker/packaging/.env.local up -d --build
+pnpm packaging:validate
+```
+
+- Does **not** replace root `docker-compose.yml` (dev).
+- Never `docker compose down -v` without explicit operator intent (destroys named volume).
+- Postgres volume: `packaging_pg_data`. Redis: ephemeral (no AOF/RDB) — matches product expectation.
+- No real secrets; placeholder `PERSISTENCE_HASH_SECRET` only.
+- **No dedicated worker image** in MVP; workers co-located with API.
+
+**Security properties (all app images):**
+
+- Multi-stage; frozen lockfile; non-root; no `.env` / git history / secrets copied
+- API: compiled JS only (no tsx); migrations not auto-run
+- Web: standalone; `NEXT_PUBLIC_*` build-time only; client source maps not shipped as product policy
+- No privileged mode; no Docker socket; PG/Redis not published in packaging compose
+- Internal operator routes remain non-browser-discoverable (404 without strong token)
+
+**Migration packaging policy:**
+
+- Command: `DATABASE_URL=… pnpm db:migrate:production` (builds package then `node dist/migrate.js`)
+- Run **once** before app rollout; failure **blocks** deploy
+- Forward-only Drizzle migrations; backup/checkpoint first (`docs/BACKUP_RESTORE.md`)
+- Rolling deploy: apply additive migrations before dual-version traffic; no automatic down migrations
+- App containers **must not** re-run migrate on every start
+
 10. Operator token configured only after private path verified
 
 ---

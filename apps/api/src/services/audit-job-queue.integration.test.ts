@@ -119,11 +119,17 @@ describe("AuditJobQueue + audit state integration", () => {
 
   async function ageAuditCreatedAt(auditId: string, ageMs: number) {
     // Shared test DB accumulates pending rows. Recovery lists oldest-first with a
-    // hard batch cap — pin this row near the epoch so it always wins the scan.
+    // hard batch cap (≤100). Make *this* row the only grace-eligible pending so it
+    // cannot be starved by residual fixtures from other suites/runs.
     // ageMs is retained for call-site clarity; grace is relative to wall-clock now.
     void ageMs;
-    const past = new Date(1 + (Date.now() % 1_000_000));
-    await db.pool.query("UPDATE audits SET created_at = $1 WHERE id = $2", [past, auditId]);
+    await db.pool.query(
+      `UPDATE audits SET created_at = NOW() WHERE status = 'pending' AND id <> $1`,
+      [auditId],
+    );
+    await db.pool.query(`UPDATE audits SET created_at = NOW() - INTERVAL '30 days' WHERE id = $1`, [
+      auditId,
+    ]);
   }
 
   function recoveryQueue(

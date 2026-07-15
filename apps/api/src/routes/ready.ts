@@ -15,6 +15,11 @@ export type ReadyDeps = {
   operatorSurfaceEnabled?: boolean;
   /** Phase 8: load authoritative operational controls for readiness. */
   operations?: OperationsService;
+  /**
+   * When false, process is draining or not yet listening — readiness must fail
+   * without mutating data (Phase 9-B graceful shutdown).
+   */
+  isProcessReady?: () => boolean;
 };
 
 export type OperationalMode = "normal" | "intake_paused" | "execution_paused" | "maintenance";
@@ -43,6 +48,23 @@ export function createReadyRouter(deps: ReadyDeps): Router {
   const router = Router();
 
   router.get("/ready", async (_req, res) => {
+    // Drain/shutdown: fail readiness immediately without mutating data.
+    const processReady = deps.isProcessReady ? deps.isProcessReady() : true;
+    if (!processReady) {
+      res.status(503).json({
+        status: "not_ready",
+        service: "agentlint-api",
+        checks: {
+          process: {
+            ok: false,
+            detail: "draining_or_starting",
+          },
+        },
+        timestamp: new Date().toISOString(),
+      });
+      return;
+    }
+
     const configStatus = getRequiredConfigStatus(deps.env);
     const [postgres, redis] = await Promise.all([deps.db.ping(), deps.redis.ping()]);
 
@@ -72,6 +94,10 @@ export function createReadyRouter(deps: ReadyDeps): Router {
     }
 
     const checks = {
+      process: {
+        ok: true,
+        detail: "running",
+      },
       config: {
         ok: configStatus.ok,
         details: configStatus.checks.map((c) => ({ name: c.name, ok: c.ok, detail: c.detail })),
@@ -106,10 +132,16 @@ export function createReadyRouter(deps: ReadyDeps): Router {
       },
     };
 
-    // Core readiness: config + postgres + redis + operational controls loadable.
+    // Core readiness: process running + config + postgres + redis + operational controls loadable.
     // Intentional intake/execution pause does NOT make the process unhealthy.
     // Operator surface disabled remains valid when token intentionally unset.
-    const ready = checks.config.ok && checks.postgres.ok && checks.redis.ok && checks.operations.ok;
+    // Never include connection strings, tokens, or secrets in this payload.
+    const ready =
+      checks.process.ok &&
+      checks.config.ok &&
+      checks.postgres.ok &&
+      checks.redis.ok &&
+      checks.operations.ok;
 
     res.status(ready ? 200 : 503).json({
       status: ready ? "ready" : "not_ready",

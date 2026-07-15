@@ -1,0 +1,52 @@
+# syntax=docker/dockerfile:1.7
+# One-shot production migration image — run exactly once before app rollout.
+# Never used as a long-running service. Forward-only Drizzle migrations.
+# Requires DATABASE_URL. Does not start API or workers.
+
+ARG NODE_VERSION=22.17.1
+
+FROM node:${NODE_VERSION}-bookworm-slim AS base
+ENV PNPM_HOME=/pnpm
+ENV PATH=$PNPM_HOME:$PATH
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable && corepack prepare pnpm@11.11.0 --activate
+WORKDIR /app
+
+FROM base AS deps
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./
+COPY packages/shared/package.json packages/shared/package.json
+COPY packages/config/package.json packages/config/package.json
+COPY packages/database/package.json packages/database/package.json
+# Minimal install for migrate dependency graph
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+  pnpm config set store-dir /pnpm/store \
+  && pnpm config set fetch-timeout 600000 \
+  && pnpm config set fetch-retries 5 \
+  && pnpm config set network-concurrency 3 \
+  && pnpm install --frozen-lockfile --filter @agentlint/database...
+
+FROM deps AS build
+COPY packages/shared packages/shared
+COPY packages/config packages/config
+COPY packages/database packages/database
+RUN pnpm --filter @agentlint/shared build \
+  && pnpm --filter @agentlint/config build \
+  && pnpm --filter @agentlint/database build
+RUN pnpm --filter @agentlint/database deploy --prod --legacy /out/migrate
+
+FROM node:${NODE_VERSION}-bookworm-slim AS runtime
+ENV NODE_ENV=production
+WORKDIR /app
+
+RUN groupadd --system --gid 10001 agentlint \
+  && useradd --system --uid 10001 --gid agentlint --home-dir /app --shell /usr/sbin/nologin agentlint
+
+COPY --from=build --chown=agentlint:agentlint /out/migrate /app
+COPY --from=build --chown=agentlint:agentlint /app/packages/database/dist /app/dist
+COPY --from=build --chown=agentlint:agentlint /app/packages/database/migrations /app/migrations
+
+USER agentlint
+
+# Fail closed if DATABASE_URL missing (handled by migrate.js)
+# Backup before running in production — see docs/BACKUP_RESTORE.md
+CMD ["node", "dist/migrate.js"]

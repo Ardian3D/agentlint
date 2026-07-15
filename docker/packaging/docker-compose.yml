@@ -1,0 +1,165 @@
+# Production-like local packaging verification only.
+# Does NOT replace docker-compose.yml (dev).
+# Do not use real secrets. Do not docker compose down -v without explicit operator intent.
+#
+# Usage:
+#   cp docker/packaging/.env.example docker/packaging/.env.local
+#   # edit placeholders if needed
+#   docker compose -f docker/packaging/docker-compose.yml --env-file docker/packaging/.env.local up -d --build
+#
+# Service order: postgres + redis → migrate (once) → api → web
+
+name: agentlint-packaging
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-agentlint}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-agentlint_packaging_only}
+      POSTGRES_DB: ${POSTGRES_DB:-agentlint}
+    volumes:
+      - packaging_pg_data:/var/lib/postgresql/data
+    # Private to compose network — not published to host by default
+    expose:
+      - "5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-agentlint} -d ${POSTGRES_DB:-agentlint}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - packaging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # Ephemeral queue/cache: no AOF/RDB required (matches product expectation)
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    expose:
+      - "6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    networks:
+      - packaging
+
+  migrate:
+    build:
+      context: ../..
+      dockerfile: docker/Dockerfile.migrate
+    restart: "no"
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-agentlint}:${POSTGRES_PASSWORD:-agentlint_packaging_only}@postgres:5432/${POSTGRES_DB:-agentlint}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - packaging
+
+  api:
+    build:
+      context: ../..
+      dockerfile: docker/Dockerfile.api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      APP_ENV: packaging
+      PORT: "4000"
+      LOG_LEVEL: info
+      DATABASE_URL: postgresql://${POSTGRES_USER:-agentlint}:${POSTGRES_PASSWORD:-agentlint_packaging_only}@postgres:5432/${POSTGRES_DB:-agentlint}
+      REDIS_URL: redis://redis:6379
+      # Placeholder-safe packaging secret (≥32 chars, not a known dev placeholder)
+      PERSISTENCE_HASH_SECRET: ${PERSISTENCE_HASH_SECRET:-packaging-only-persistence-hash-secret-32b}
+      WEB_BASE_URL: ${WEB_BASE_URL:-http://localhost:3000}
+      API_BASE_URL: ${API_BASE_URL:-http://localhost:4000}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      REPORT_PUBLIC_BASE_URL: ${REPORT_PUBLIC_BASE_URL:-http://localhost:3000/reports}
+      TRUST_PROXY: "false"
+      X402_ENABLED: "false"
+      AI_ENRICHMENT_ENABLED: "false"
+      # Co-located workers (MVP). Horizontal scale: lease-safe; recommend 1 replica until capacity-tested.
+      START_WORKERS: "true"
+      # Operator surface intentionally disabled in packaging unless set
+      # OPERATOR_TOKEN:
+    ports:
+      - "${API_HOST_PORT:-4000}:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 25s
+    networks:
+      - packaging
+    # Resource recommendations (soft; host-dependent)
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+        reservations:
+          memory: 256M
+
+  web:
+    build:
+      context: ../..
+      dockerfile: docker/Dockerfile.web
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:4000}
+        NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-AgentLint}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+    ports:
+      - "${WEB_HOST_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 25s
+    networks:
+      - packaging
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 128M
+
+networks:
+  packaging:
+    driver: bridge
+
+volumes:
+  packaging_pg_data:

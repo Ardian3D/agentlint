@@ -6,7 +6,16 @@ Server-authoritative operational controls for production-safe running of AgentLi
 Final accepted source SHA: `dfd0894334282e2f21109ee77000c87f270144a8`.  
 Manual checklist: `docs/internal/PHASE_8_MANUAL_TEST.md`.
 
-**Phase 9:** planning in progress (`docs/internal/PHASE_9_PLAN.md`, `docs/DEPLOYMENT.md`) — production deploy not started; Phase 9 not ACCEPTED.
+**Phase 9:** packaging (9-B) in progress (`docs/PRODUCTION_ARCHITECTURE.md`, `docs/DEPLOYMENT.md`, `docker/`) — production deploy not started; Phase 9 not ACCEPTED.
+
+### Production process topology (MVP)
+
+- **API replica count = 1** with co-located workers (`START_WORKERS=true` default).
+- Do not horizontal-autoscale the API until capacity-tested (R-033).
+- Migrations: `pnpm db:migrate:production` as a **one-shot** job before rollout — never on every API start.
+- Graceful shutdown: SIGTERM drains readiness, stops job claim, closes HTTP/pools within `SHUTDOWN_TIMEOUT_MS`.
+- Worker heartbeats remain observable via protected `GET /internal/v1/operations/status` when `OPERATOR_TOKEN` is configured.
+- Retention is **operator-triggered** (dry-run first), not an automatic in-process scheduler for MVP.
 
 ## Accepted product deviation (MVP)
 

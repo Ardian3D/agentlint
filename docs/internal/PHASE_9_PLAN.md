@@ -107,7 +107,7 @@ Canonical detail: `docs/PRODUCTION_ARCHITECTURE.md`.
 2. **Env inventory + `.env.production.example`** — placeholders only (done in planning).
 3. **Architecture + runbooks** — deploy, rollback, backup/restore, smoke, launch (done in planning).
 4. **Proven hardening only** — e.g. production CSP `connect-src` from `NEXT_PUBLIC_API_BASE_URL` (started).
-5. **Packaging (next implementation PR)** — API/web Dockerfiles or host build scripts; no secrets in images.
+5. **Packaging (Phase 9-B)** — multi-stage Dockerfiles (`docker/Dockerfile.{api,web,migrate}`), packaging compose, graceful shutdown, `pnpm packaging:validate`. Workers co-located; API replica count = 1 MVP.
 6. **Dependency audit** — `pnpm audit` / documented mitigations for high/critical.
 7. **Staging** — migrate → API → web → smoke checklist.
 8. **Optional separate approvals** — live DeepSeek, live testnet payment.

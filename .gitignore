@@ -16,11 +16,17 @@ coverage/
 .env.local
 .env.*.local
 !.env.example
+!.env.production.example
 *.pem
 *.key
 id_rsa*
 credentials.json
 service-account*.json
+
+# Production-like compose local overrides (never commit secrets)
+.env.packaging.local
+docker/packaging/.env
+docker/packaging/.env.local
 
 # IDE and OS
 .idea/

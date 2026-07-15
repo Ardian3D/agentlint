@@ -1,0 +1,75 @@
+# syntax=docker/dockerfile:1.7
+# AgentLint API (+ co-located workers) — multi-stage production image
+# Node major pinned to engines: >=20.9 <23 (use 22 LTS).
+# Does NOT run migrations at startup. Does NOT copy .env or secrets.
+
+ARG NODE_VERSION=22.17.1
+
+FROM node:${NODE_VERSION}-bookworm-slim AS base
+ENV PNPM_HOME=/pnpm
+ENV PATH=$PNPM_HOME:$PATH
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable && corepack prepare pnpm@11.11.0 --activate
+WORKDIR /app
+
+FROM base AS deps
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./
+COPY apps/api/package.json apps/api/package.json
+# Workspace stubs so pnpm can resolve the graph without installing unused apps (e.g. web/playwright).
+COPY packages/shared/package.json packages/shared/package.json
+COPY packages/config/package.json packages/config/package.json
+COPY packages/database/package.json packages/database/package.json
+COPY packages/audit-engine/package.json packages/audit-engine/package.json
+COPY packages/ai-enrichment/package.json packages/ai-enrichment/package.json
+COPY packages/payments/package.json packages/payments/package.json
+# Filtered frozen install — API + workspace deps only (not web).
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+  pnpm config set store-dir /pnpm/store \
+  && pnpm config set fetch-timeout 600000 \
+  && pnpm config set fetch-retries 5 \
+  && pnpm config set network-concurrency 3 \
+  && pnpm install --frozen-lockfile --filter @agentlint/api...
+
+FROM deps AS build
+COPY packages packages
+COPY apps/api apps/api
+# Build dependency graph for API only (not web).
+RUN pnpm --filter @agentlint/shared build \
+  && pnpm --filter @agentlint/config build \
+  && pnpm --filter @agentlint/database build \
+  && pnpm --filter @agentlint/audit-engine build \
+  && pnpm --filter @agentlint/ai-enrichment build \
+  && pnpm --filter @agentlint/payments build \
+  && pnpm --filter @agentlint/api build
+
+# Prune to production dependencies for API workspace.
+RUN pnpm --filter @agentlint/api deploy --prod --legacy /out/api
+
+FROM node:${NODE_VERSION}-bookworm-slim AS runtime
+ENV NODE_ENV=production
+ENV PORT=4000
+WORKDIR /app
+
+# Non-root user
+RUN groupadd --system --gid 10001 agentlint \
+  && useradd --system --uid 10001 --gid agentlint --home-dir /app --shell /usr/sbin/nologin agentlint
+
+# Production deploy output (includes node_modules + package)
+COPY --from=build --chown=agentlint:agentlint /out/api /app
+# Compiled API entry
+COPY --from=build --chown=agentlint:agentlint /app/apps/api/dist /app/dist
+# Migrations for optional one-shot migrate (never auto-run on API start)
+COPY --from=build --chown=agentlint:agentlint /app/packages/database/migrations /app/migrations
+COPY --from=build --chown=agentlint:agentlint /app/packages/database/dist /app/node_modules/@agentlint/database/dist
+
+USER agentlint
+EXPOSE 4000
+
+# Liveness: process serving /health. Orchestrators should use separate readiness /ready.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||4000)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+# Explicit production command — compiled JS only (no tsx).
+# START_WORKERS defaults true (co-located). Set false for future dedicated workers.
+# Migrations: run separately via docker/Dockerfile.migrate or `node` migrate entry.
+CMD ["node", "dist/server.js"]

@@ -77,6 +77,13 @@ export type CreateAppOptions = {
   operatorLabel?: string;
   /** Injected operations service (tests). */
   operations?: OperationsService;
+  /**
+   * When false during drain/startup, `/ready` returns 503 without mutating data.
+   * Production server wires ProcessLifecycle.isReady.
+   */
+  isProcessReady?: () => boolean;
+  /** Optional cleanup for alert/payment heartbeat timers on shutdown. */
+  onStopBackgroundTimers?: () => void;
 };
 
 export type AppWithServices = Express & {
@@ -90,6 +97,8 @@ export type AppWithServices = Express & {
     paymentWorkersInitialized?: boolean;
     x402Enabled?: boolean;
     operatorSurfaceEnabled?: boolean;
+    /** Stop background intervals (alerts/heartbeats). */
+    stopBackgroundTimers?: () => void;
   };
 };
 
@@ -103,8 +112,10 @@ export function createApp(options: CreateAppOptions): AppWithServices {
     startWorker = true,
     trustProxy = false,
     aiEnabled = process.env.AI_ENRICHMENT_ENABLED === "true",
+    isProcessReady,
   } = options;
   const app = express() as AppWithServices;
+  const backgroundTimers: Array<ReturnType<typeof setInterval>> = [];
 
   app.disable("x-powered-by");
   if (trustProxy) {
@@ -358,6 +369,7 @@ export function createApp(options: CreateAppOptions): AppWithServices {
     if (typeof paymentBeatTimer === "object" && "unref" in paymentBeatTimer) {
       paymentBeatTimer.unref();
     }
+    backgroundTimers.push(paymentBeatTimer);
     void paymentReconcileHeartbeat.beat().catch(() => undefined);
     void settledRecoveryHeartbeat.beat().catch(() => undefined);
   }
@@ -392,7 +404,16 @@ export function createApp(options: CreateAppOptions): AppWithServices {
     if (typeof alertTimer === "object" && "unref" in alertTimer) {
       alertTimer.unref();
     }
+    backgroundTimers.push(alertTimer);
   }
+
+  const stopBackgroundTimers = (): void => {
+    for (const timer of backgroundTimers) {
+      clearInterval(timer);
+    }
+    backgroundTimers.length = 0;
+    options.onStopBackgroundTimers?.();
+  };
 
   const operatorToken = options.operatorToken ?? process.env.OPERATOR_TOKEN;
   const operatorLabel = options.operatorLabel ?? process.env.OPERATOR_LABEL ?? "operator";
@@ -408,6 +429,7 @@ export function createApp(options: CreateAppOptions): AppWithServices {
   app.locals.operatorSurfaceEnabled = operatorSurfaceEnabled;
   app.locals.economics = economicsService;
   app.locals.alerts = alertEvaluator;
+  app.locals.stopBackgroundTimers = stopBackgroundTimers;
 
   app.use(createHealthRouter(version));
   app.use(
@@ -419,6 +441,7 @@ export function createApp(options: CreateAppOptions): AppWithServices {
       paymentWorkersInitialized,
       operatorSurfaceEnabled,
       operations,
+      isProcessReady,
     }),
   );
 

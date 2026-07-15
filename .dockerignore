@@ -1,0 +1,73 @@
+# Git and VCS
+.git
+.gitignore
+.gitattributes
+
+# Dependencies and package managers (reinstalled in image)
+node_modules
+**/node_modules
+.pnpm-store
+
+# Local build outputs (rebuilt in image)
+**/dist
+**/.next
+**/.turbo
+**/out
+**/build
+**/coverage
+**/*.tsbuildinfo
+
+# Tests and e2e artifacts
+**/test-results
+**/playwright-report
+**/.nyc_output
+artifacts
+design-references
+brand-assets/*.png
+!brand-assets/README.md
+
+# Environment and secrets — never copy into images
+.env
+.env.*
+!.env.example
+!.env.production.example
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/id_rsa*
+**/credentials.json
+**/service-account*.json
+docker/packaging/.env
+docker/packaging/.env.local
+.env.packaging.local
+
+# IDE / OS
+.idea
+.vscode
+**/.DS_Store
+**/Thumbs.db
+**/*.swp
+
+# Logs and temp
+logs
+**/*.log
+tmp
+temp
+.cache
+docker-data
+postgres-data
+redis-data
+.storage
+
+# Docs-heavy / non-runtime (keep package.json workspaces)
+# Note: we still COPY needed package sources; exclude only heavy unrelated trees
+submission-checklist
+launch-notes
+reports
+docs/internal/archive
+
+# Docker context self-noise (Dockerfile itself is supplied via -f, not context)
+docker-compose.yml
+docker-compose.*.yml
+!docker/packaging/**

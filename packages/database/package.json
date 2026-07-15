@@ -20,6 +20,7 @@
     "test:integration": "vitest run integration.test",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/migrate.ts",
+    "db:migrate:production": "node dist/migrate.js",
     "db:seed": "tsx src/seed.ts",
     "db:studio": "drizzle-kit studio"
   },

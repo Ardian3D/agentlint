@@ -22,19 +22,21 @@
 
 ### Runtime
 
-| Variable                    | Class               | Notes                                    |
-| --------------------------- | ------------------- | ---------------------------------------- |
-| `NODE_ENV`                  | required non-secret | Must be `production`                     |
-| `APP_ENV`                   | required non-secret | e.g. `production` / `staging`            |
-| `PORT`                      | required non-secret | API listen port (default 4000)           |
-| `LOG_LEVEL`                 | required non-secret | Prefer `info` in prod                    |
-| `PUBLIC_PRODUCT_MODE`       | required non-secret | `production`                             |
-| `WEB_BASE_URL`              | required non-secret | Public web origin (HTTPS)                |
-| `API_BASE_URL`              | required non-secret | Public API origin (HTTPS)                |
-| `CORS_ORIGINS`              | required non-secret | Comma-separated web origins only         |
-| `TRUST_PROXY`               | required non-secret | `true` only behind trusted reverse proxy |
-| `REPORT_PUBLIC_BASE_URL`    | required non-secret | `https://…/reports`                      |
-| `REPORT_DEFAULT_VISIBILITY` | optional            | default `unlisted`                       |
+| Variable                    | Class               | Notes                                                                                  |
+| --------------------------- | ------------------- | -------------------------------------------------------------------------------------- |
+| `NODE_ENV`                  | required non-secret | Must be `production`                                                                   |
+| `APP_ENV`                   | required non-secret | e.g. `production` / `staging`                                                          |
+| `PORT`                      | required non-secret | API listen port (default 4000)                                                         |
+| `LOG_LEVEL`                 | required non-secret | Prefer `info` in prod                                                                  |
+| `PUBLIC_PRODUCT_MODE`       | required non-secret | `production`                                                                           |
+| `WEB_BASE_URL`              | required non-secret | Public web origin (HTTPS)                                                              |
+| `API_BASE_URL`              | required non-secret | Public API origin (HTTPS)                                                              |
+| `CORS_ORIGINS`              | required non-secret | Comma-separated web origins only                                                       |
+| `TRUST_PROXY`               | required non-secret | `true` only behind trusted reverse proxy                                               |
+| `REPORT_PUBLIC_BASE_URL`    | required non-secret | `https://…/reports`                                                                    |
+| `REPORT_DEFAULT_VISIBILITY` | optional            | default `unlisted`                                                                     |
+| `START_WORKERS`             | required non-secret | default `true` (co-located workers); set `false` only with a dedicated worker topology |
+| `SHUTDOWN_TIMEOUT_MS`       | optional            | default `10000`; forced exit if drain exceeds bound                                    |
 
 ### Database
 

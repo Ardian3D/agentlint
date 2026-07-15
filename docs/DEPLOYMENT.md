@@ -1,10 +1,11 @@
 # Deployment Runbook (Phase 9)
 
-**Status:** Planning — do not treat as authorization to deploy without product-owner go-ahead  
+**Status:** Phase 9-B packaging ready for local verification — **not** authorization to deploy  
 **Architecture:** `docs/PRODUCTION_ARCHITECTURE.md`  
 **Env:** `docs/ENV_PRODUCTION.md`, `.env.production.example`  
 **Rollback:** `docs/ROLLBACK.md`  
-**Backup:** `docs/BACKUP_RESTORE.md`
+**Backup:** `docs/BACKUP_RESTORE.md`  
+**Packaging:** `docker/Dockerfile.*`, `docker/packaging/docker-compose.yml`, `pnpm packaging:validate`
 
 No automatic deployment from this repository. No `git push` required for local planning.
 
@@ -28,10 +29,11 @@ No automatic deployment from this repository. No `git push` required for local p
 2. PostgreSQL up + network ACL
 3. Redis up + network ACL
 4. Logical backup of DB (empty schema OK first time)
-5. Run migrations (pnpm db:migrate) against production DATABASE_URL
-6. Deploy API (+ embedded workers)
+5. Run migrations ONCE: DATABASE_URL=… pnpm db:migrate:production
+   (or one-shot migrate container from docker/Dockerfile.migrate)
+6. Deploy API — MVP replica count = 1, START_WORKERS=true
 7. Verify API /health and /ready
-8. Deploy Web with NEXT_PUBLIC_API_BASE_URL = production API
+8. Deploy Web image built with NEXT_PUBLIC_API_BASE_URL = production API
 9. Configure edge TLS + CORS_ORIGINS
 10. Smoke tests (docs/internal/PHASE_9_SMOKE_TEST.md)
 11. Enable optional features (AI / x402) only after smoke green
@@ -39,20 +41,53 @@ No automatic deployment from this repository. No `git push` required for local p
 
 ### Migration policy
 
-- **Command:** `DATABASE_URL=… pnpm db:migrate`
-- **When:** Before API traffic that requires new schema.
-- **Locking:** Drizzle migrator uses a single connection (`max: 1`); do not run concurrent migrate jobs.
-- **Startup:** Prefer **migrate as explicit release step**, not silent migrate-on-boot without backup.
-- **Never** auto-run destructive down migrations.
+- **Command (production):** `DATABASE_URL=… pnpm db:migrate:production`  
+  (builds `@agentlint/database` then `node dist/migrate.js`)
+- **Dev convenience:** `pnpm db:migrate` (tsx source) — not the production path.
+- **When:** Before API traffic that requires new schema; **blocks** rollout on failure.
+- **Locking:** Single migrate process only; Drizzle uses `max: 1` connection. Do not run concurrent migrate jobs.
+- **Startup:** Application containers **must not** migrate on boot. Explicit release step only.
+- **Backup:** Checkpoint/backup before migrate (`docs/BACKUP_RESTORE.md`).
+- **Forward-only:** No automatic down migrations; plan dual-version compatibility for rolling deploys (additive schema first).
+- **Never** auto-run destructive production migrations.
+
+### Image build commands
+
+```bash
+pnpm packaging:build
+# equivalent:
+docker build -f docker/Dockerfile.api -t agentlint-api:packaging .
+docker build -f docker/Dockerfile.web \
+  --build-arg NEXT_PUBLIC_API_BASE_URL=https://api.example.com \
+  -t agentlint-web:packaging .
+docker build -f docker/Dockerfile.migrate -t agentlint-migrate:packaging .
+```
+
+Changing any `NEXT_PUBLIC_*` value requires **rebuilding** the web image.
+
+### Startup commands (containers)
+
+| Service | Command                   | Notes                                     |
+| ------- | ------------------------- | ----------------------------------------- |
+| migrate | `node dist/migrate.js`    | One-shot; exit when done                  |
+| API     | `node dist/server.js`     | `START_WORKERS=true` (default); port 4000 |
+| Web     | `node apps/web/server.js` | port 3000; standalone                     |
+
+### Worker topology (MVP)
+
+- Workers co-located with API (`START_WORKERS=true`).
+- **API replica count = 1** — do not horizontal-autoscale API for MVP.
+- Future: dedicated worker process + `START_WORKERS=false` on API replicas (not packaged yet).
+- See `docs/PRODUCTION_ARCHITECTURE.md` and risk R-033.
 
 ### Startup order detail
 
-| Step | Service  | Ready when                                   |
-| ---- | -------- | -------------------------------------------- |
-| A    | Postgres | accepts connections; migrations applied      |
-| B    | Redis    | `PING` ok                                    |
-| C    | API      | `/health` 200; `/ready` status ready         |
-| D    | Web      | `/api/health` or `/` 200; can fetch API CORS |
+| Step | Service  | Ready when                              |
+| ---- | -------- | --------------------------------------- |
+| A    | Postgres | accepts connections; migrations applied |
+| B    | Redis    | `PING` ok                               |
+| C    | API      | `/health` 200; `/ready` status ready    |
+| D    | Web      | `/api/health` 200; can fetch API CORS   |
 
 ---
 
@@ -92,7 +127,33 @@ NEXT_PUBLIC_API_BASE_URL=https://api.example.com
 | API readiness | `GET https://api…/ready`      | 200 `{ status: "ready" }` |
 | Web health    | `GET https://app…/api/health` | 200                       |
 
-Readiness includes postgres/redis/config; intentional pause remains ready with `operationalMode`.
+| Parameter         | Recommendation      |
+| ----------------- | ------------------- |
+| Initial delay     | 20–40s (cold start) |
+| Interval          | 10–30s              |
+| Timeout           | 5s                  |
+| Failure threshold | 3                   |
+
+Readiness includes postgres/redis/config; intentional pause remains ready with `operationalMode`.  
+During graceful shutdown, readiness becomes `not_ready` (`draining_or_starting`) without mutating data.  
+Never include connection strings or tokens in probe responses.
+
+### Graceful shutdown
+
+Send `SIGTERM` to API. Process: stop claiming jobs → close HTTP → close pools → exit within `SHUTDOWN_TIMEOUT_MS` (default 10s). Duplicate signals are safe.
+
+## 5b. Local packaging verification (not production)
+
+```bash
+cp docker/packaging/.env.example docker/packaging/.env.local
+# edit placeholders only
+docker compose -f docker/packaging/docker-compose.yml --env-file docker/packaging/.env.local config
+pnpm packaging:validate   # builds images when Docker available; inspects non-root/no secrets
+# optional full stack:
+docker compose -f docker/packaging/docker-compose.yml --env-file docker/packaging/.env.local up -d --build
+```
+
+Do **not** `docker compose down -v` unless intentionally destroying the packaging Postgres volume.
 
 ---
 

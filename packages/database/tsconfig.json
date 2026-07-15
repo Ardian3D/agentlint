@@ -6,6 +6,6 @@
     "composite": true
   },
   "include": ["src/**/*"],
-  "exclude": ["src/**/*.test.ts", "src/**/*.integration.test.ts", "src/seed.ts", "src/migrate.ts"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.integration.test.ts", "src/seed.ts"],
   "references": [{ "path": "../shared" }, { "path": "../config" }]
 }

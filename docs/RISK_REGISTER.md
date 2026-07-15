@@ -405,27 +405,27 @@ Probability and impact use: **Low | Medium | High | Critical**.
 
 ## R-033 API worker co-location capacity and restart risk
 
-| Field           | Detail                                                                                                                                                                                        |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Description** | MVP runs audit and payment workers inside the API process. Rolling restarts or memory pressure can pause outbound audits and reconciliation until the new process claims leases.              |
-| **Probability** | Medium                                                                                                                                                                                        |
-| **Impact**      | Medium                                                                                                                                                                                        |
-| **Mitigation**  | Redis job leases + orphan recovery; payment recovery workers; graceful SIGTERM shutdown; document scale-out to dedicated worker process; readiness does not hide intentional execution pause. |
-| **Detection**   | Stale worker heartbeats; queue depth alerts; settled-without-audit counts.                                                                                                                    |
-| **Owner**       | `apps/api` + Phase 9 ops                                                                                                                                                                      |
-| **Phase 9**     | Accepted residual for MVP architecture; revisit if SLOs require split workers.                                                                                                                |
+| Field           | Detail                                                                                                                                                                                                                                                                |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | MVP runs audit and payment workers inside the API process. Rolling restarts or memory pressure can pause outbound audits and reconciliation until the new process claims leases. Horizontal multi-replica without capacity testing amplifies outbound load and noise. |
+| **Probability** | Medium                                                                                                                                                                                                                                                                |
+| **Impact**      | Medium                                                                                                                                                                                                                                                                |
+| **Mitigation**  | **Phase 9-B:** enforce **API replica count = 1** for MVP; `START_WORKERS=true` default; Redis job leases + orphan recovery + payment fencing; graceful SIGTERM with readiness drain (`ProcessLifecycle`); document future `START_WORKERS=false` + dedicated worker.   |
+| **Detection**   | Stale worker heartbeats; queue depth alerts; settled-without-audit counts; packaging/readiness drain unit tests.                                                                                                                                                      |
+| **Owner**       | `apps/api` + Phase 9 ops                                                                                                                                                                                                                                              |
+| **Phase 9**     | **Partially mitigated with evidence** (leases + shutdown + replica policy + packaging docs). **Not closed** until staging restart/recovery smoke under load. Do not claim closed without that evidence.                                                               |
 
 ## R-034 Missing production packaging artifacts
 
-| Field           | Detail                                                                                                                                                      |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Description** | Repository lacks Dockerfiles/host manifests at Phase 9 planning start, increasing risk of ad-hoc production images or secret leakage in hand-built deploys. |
-| **Probability** | Medium                                                                                                                                                      |
-| **Impact**      | High if secrets baked into images or wrong start commands omit workers.                                                                                     |
-| **Mitigation**  | Phase 9 packaging work: multi-stage Dockerfiles, frozen lockfile installs, documented start commands, secret injection only at runtime.                     |
-| **Detection**   | Deploy checklist; image scan; no `.env` in image layers.                                                                                                    |
-| **Owner**       | Phase 9 deployment                                                                                                                                          |
-| **Status**      | Open — planned P9-B.                                                                                                                                        |
+| Field           | Detail                                                                                                                                                                                                                           |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Description** | Repository lacks Dockerfiles/host manifests at Phase 9 planning start, increasing risk of ad-hoc production images or secret leakage in hand-built deploys.                                                                      |
+| **Probability** | Low after 9-B (was Medium)                                                                                                                                                                                                       |
+| **Impact**      | High if secrets baked into images or wrong start commands omit workers.                                                                                                                                                          |
+| **Mitigation**  | **Phase 9-B delivered:** multi-stage `docker/Dockerfile.{api,web,migrate}`, `.dockerignore`, packaging compose, `pnpm packaging:validate` / inspect, non-root, no `.env` in images, migrate one-shot, documented start commands. |
+| **Detection**   | `pnpm packaging:validate`; image inspect for non-root + forbidden secret filenames.                                                                                                                                              |
+| **Owner**       | Phase 9 deployment                                                                                                                                                                                                               |
+| **Status**      | **Mitigated in packaging** — residual: host-specific deploy not yet run; not a production deploy.                                                                                                                                |
 
 ## R-035 Production configuration drift (CORS, CSP, proxy, origins)
 

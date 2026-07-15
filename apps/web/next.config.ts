@@ -73,6 +73,9 @@ if (isProd) {
 }
 
 const nextConfig: NextConfig = {
+  // Production packaging (Phase 9-B): minimal runtime image via Next standalone output.
+  // Changing NEXT_PUBLIC_* requires rebuilding the web image.
+  output: "standalone",
   transpilePackages: [
     "@agentlint/ui",
     "@agentlint/shared",
@@ -82,6 +85,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Playwright and local tooling often hit 127.0.0.1 while the dev server binds to localhost.
   allowedDevOrigins: ["127.0.0.1", "localhost"],
+  // Production source maps: disabled in client bundles (default). Server maps not shipped to browser.
   async headers() {
     return [
       {
