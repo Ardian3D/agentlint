@@ -11,6 +11,7 @@ import {
   verdictBadgeVariant,
 } from "../lib/endpoint-outcome-presentation";
 import {
+  aiStatusDetail,
   aiStatusLabel,
   groupFindingsBySeverity,
   humanizeCategory,
@@ -291,7 +292,7 @@ export function ReportView({ report }: { report: PublicReportView }) {
             </ul>
           </section>
 
-          {/* AI advisory — purple accent only here */}
+          {/* AI advisory — purple accent only here; never mutates score/verdict */}
           <section
             aria-labelledby="ai-heading"
             className="rounded-[var(--al-radius-xl)] border border-[rgba(109,91,208,0.28)] bg-[rgba(109,91,208,0.05)] p-6 sm:p-8"
@@ -304,19 +305,21 @@ export function ReportView({ report }: { report: PublicReportView }) {
                 AI advisory — does not affect score
               </span>
             </div>
-            <p className="mt-2 text-sm text-[var(--al-color-charcoal-muted)]">
-              {aiStatusLabel(report.ai.status)}. This section never changes the deterministic score
-              or grade above.
-            </p>
 
-            {report.ai.status === "completed" && report.ai.output && (
+            {report.ai.status === "completed" && report.ai.output ? (
               <div className="mt-5 space-y-5 text-sm leading-6">
-                <p className="text-[var(--al-color-charcoal)]">
-                  {report.ai.output.executiveSummary}
+                <p className="text-xs font-medium uppercase tracking-wide text-[var(--al-color-lavender-deep)]">
+                  {aiStatusLabel(report.ai.status)}
                 </p>
                 <div>
+                  <h3 className="font-semibold text-[var(--al-color-charcoal)]">Summary</h3>
+                  <p className="mt-2 text-[var(--al-color-charcoal)]">
+                    {report.ai.output.executiveSummary}
+                  </p>
+                </div>
+                <div>
                   <h3 className="font-semibold text-[var(--al-color-charcoal)]">
-                    Suggested priorities
+                    What to fix first
                   </h3>
                   <ol className="mt-2 list-decimal space-y-3 pl-5">
                     {report.ai.output.topPriorities.map((p) => (
@@ -326,7 +329,7 @@ export function ReportView({ report }: { report: PublicReportView }) {
                         </p>
                         <p className="text-[var(--al-color-charcoal-muted)]">{p.rationale}</p>
                         <details className="mt-1 text-xs text-[var(--al-color-charcoal-soft)]">
-                          <summary>Related finding key</summary>
+                          <summary>Related finding</summary>
                           <p className="font-mono">
                             {p.findingKey === "none" ? "General guidance" : p.findingKey}
                           </p>
@@ -335,6 +338,33 @@ export function ReportView({ report }: { report: PublicReportView }) {
                     ))}
                   </ol>
                 </div>
+                {report.ai.output.implementationPlan?.length > 0 && (
+                  <div>
+                    <h3 className="font-semibold text-[var(--al-color-charcoal)]">
+                      Implementation guidance
+                    </h3>
+                    <ol className="mt-2 list-decimal space-y-3 pl-5">
+                      {report.ai.output.implementationPlan.map((step) => (
+                        <li key={`plan-${step.order}-${step.action.slice(0, 24)}`}>
+                          <p className="font-medium text-[var(--al-color-charcoal)]">
+                            {step.action}
+                          </p>
+                          <p className="text-[var(--al-color-charcoal-muted)]">
+                            {step.expectedBenefit}
+                          </p>
+                          <details className="mt-1 text-xs text-[var(--al-color-charcoal-soft)]">
+                            <summary>Related findings</summary>
+                            <p className="font-mono">
+                              {step.findingKeys
+                                .map((k) => (k === "none" ? "General" : k))
+                                .join(", ")}
+                            </p>
+                          </details>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
                 {report.ai.output.strengths?.length > 0 && (
                   <div>
                     <h3 className="font-semibold">Strengths</h3>
@@ -349,21 +379,16 @@ export function ReportView({ report }: { report: PublicReportView }) {
                   {report.ai.output.limitationsNote}
                 </p>
               </div>
-            )}
-
-            {report.ai.status === "pending" && (
-              <p className="mt-4 text-sm text-[var(--al-color-charcoal-muted)]">
-                Guidance is still being prepared. Refresh later to check.
-              </p>
-            )}
-            {(report.ai.status === "failed" || report.ai.status === "skipped") && (
-              <div className="mt-4 rounded-[var(--al-radius-md)] border border-[rgba(109,91,208,0.2)] bg-white/80 px-4 py-3">
+            ) : (
+              <div className="mt-4 space-y-2" role="status">
                 <p className="text-sm font-medium text-[var(--al-color-charcoal)]">
-                  AI guidance unavailable
+                  {aiStatusLabel(report.ai.status)}
                 </p>
-                <p className="mt-1 text-sm text-[var(--al-color-charcoal-muted)]">
-                  Deterministic score and findings above remain complete without advisory guidance.
-                </p>
+                {aiStatusDetail(report.ai.status) && (
+                  <p className="text-sm text-[var(--al-color-charcoal-muted)]">
+                    {aiStatusDetail(report.ai.status)}
+                  </p>
+                )}
               </div>
             )}
           </section>

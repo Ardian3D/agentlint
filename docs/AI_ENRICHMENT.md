@@ -321,7 +321,38 @@ AI is **optional and non-blocking**. On timeout, rate limit exhaustion, malforme
 - Deterministic audit remains `completed`
 - Scores / grades / findings / report snapshot unchanged
 - Enrichment row `failed` or `skipped` with safe `error_code`
-- UI (Phase 6) may show “AI explanation unavailable”
+- UI shows a **distinct** visitor message per status (failed vs skipped vs legacy
+  `not_requested`); operator diagnostics keep `error_code` server-side only
+
+### Public AI status mapping (Phase 6 read model)
+
+| DB / composition               | Public `ai.status` | Visitor meaning                            |
+| ------------------------------ | ------------------ | ------------------------------------------ |
+| No `ai_enrichments` row        | `not_requested`    | Legacy / earlier report without enrichment |
+| `pending`                      | `pending`          | Guidance is being prepared                 |
+| `completed` + validated output | `completed`        | Summary, priorities, implementation plan   |
+| `failed` + safe `error_code`   | `failed`           | Could not generate; audit remains complete |
+| `skipped` (e.g. `AI_DISABLED`) | `skipped`          | Not enabled for this audit                 |
+
+Common live failure codes observed in ops: `AI_TIMEOUT`, `AI_MALFORMED_JSON`,
+`AI_RATE_LIMITED`, `AI_CONFIG_MISSING_KEY`, `AI_DISABLED`. Timeouts do **not**
+fail the deterministic audit.
+
+### Manual re-enrichment (existing audit only)
+
+```bash
+# Offline mock — proves DTO + persistence path without DeepSeek
+pnpm --filter @agentlint/ai-enrichment ai:reenrich -- --audit-id <uuid> --mock --force
+
+# Explicit live provider (at most one enrichment claim path; may use configured retries)
+# Requires AI_ENRICHMENT_ENABLED=true and DEEPSEEK_API_KEY
+pnpm --filter @agentlint/ai-enrichment ai:reenrich -- --audit-id <uuid> --force
+```
+
+- Does **not** rescan the target, create payment, or change score/findings.
+- Prints only safe status, duration, token usage, estimated cost when known.
+- Never prints API key, prompts, or raw bodies.
+- Report page refresh does **not** re-call the provider; completed rows are reused.
 
 ---
 

@@ -55,19 +55,42 @@ export function shareReportPath(publicHandle: string): string {
   return `/reports/${encodeURIComponent(publicHandle)}`;
 }
 
+/**
+ * Visitor-facing AI advisory status line.
+ * Distinct per lifecycle state — do not collapse failed/skipped/legacy into one phrase.
+ * Operator diagnostics (error_code) stay server-side only.
+ */
 export function aiStatusLabel(status: PublicReportView["ai"]["status"]): string {
   switch (status) {
     case "completed":
       return "Advisory guidance available";
     case "pending":
-      return "Advisory guidance is still being prepared";
+      return "AI guidance is being prepared.";
     case "failed":
-      return "Advisory guidance unavailable";
+      return "AI guidance could not be generated. The deterministic audit remains complete.";
     case "skipped":
-      return "Advisory guidance not generated";
+      return "AI guidance was not enabled for this audit.";
     case "not_requested":
-      return "Advisory guidance not requested";
+      return "AI guidance is unavailable for this earlier report.";
     default:
       return "Advisory guidance";
+  }
+}
+
+/** Short section body for non-completed states (single message; no nested duplicate). */
+export function aiStatusDetail(status: PublicReportView["ai"]["status"]): string | null {
+  switch (status) {
+    case "pending":
+      return "Refresh later to check. The deterministic score and findings above are already final.";
+    case "failed":
+      return "Optional advisory enrichment failed or timed out. Score, grade, findings, and readiness verdict are unchanged.";
+    case "skipped":
+      return "AI enrichment was disabled or skipped for this audit. Deterministic results remain complete.";
+    case "not_requested":
+      return "This report was finalized before AI enrichment ran, or no enrichment row was recorded. Re-audit if you need advisory guidance.";
+    case "completed":
+      return null;
+    default:
+      return null;
   }
 }

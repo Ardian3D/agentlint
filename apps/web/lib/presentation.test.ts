@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  aiStatusDetail,
   aiStatusLabel,
   gradeDescription,
   groupFindingsBySeverity,
@@ -50,10 +51,28 @@ describe("presentation helpers", () => {
     expect(shareReportPath("a/b")).toBe("/reports/a%2Fb");
   });
 
-  it("labels AI advisory states honestly", () => {
+  it("labels AI advisory states honestly and distinctly", () => {
     expect(aiStatusLabel("completed")).toMatch(/available/i);
-    expect(aiStatusLabel("failed")).toMatch(/unavailable/i);
-    expect(aiStatusLabel("pending")).toMatch(/prepared/i);
-    expect(aiStatusLabel("skipped")).toMatch(/not generated/i);
+    expect(aiStatusLabel("pending")).toBe("AI guidance is being prepared.");
+    expect(aiStatusLabel("failed")).toMatch(/could not be generated/i);
+    expect(aiStatusLabel("failed")).toMatch(/deterministic audit remains complete/i);
+    expect(aiStatusLabel("skipped")).toMatch(/not enabled/i);
+    expect(aiStatusLabel("not_requested")).toMatch(/earlier report/i);
+    // Failed/skipped/legacy must not collapse to the same primary phrase.
+    const labels = [
+      aiStatusLabel("failed"),
+      aiStatusLabel("skipped"),
+      aiStatusLabel("not_requested"),
+      aiStatusLabel("pending"),
+    ];
+    expect(new Set(labels).size).toBe(4);
+  });
+
+  it("provides non-duplicative detail for non-completed AI states", () => {
+    expect(aiStatusDetail("completed")).toBeNull();
+    expect(aiStatusDetail("pending")).toMatch(/Refresh later/i);
+    expect(aiStatusDetail("failed")).toMatch(/timed out|failed/i);
+    expect(aiStatusDetail("skipped")).toMatch(/disabled|skipped/i);
+    expect(aiStatusDetail("not_requested")).toMatch(/earlier report|Re-audit/i);
   });
 });

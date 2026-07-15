@@ -190,6 +190,39 @@ export default async function VisualReviewPage({ params }: { params: Promise<{ s
         />
       );
       break;
+    case "ai-skipped":
+      content = (
+        <ReportView
+          report={{
+            ...baseReport,
+            publicHandle: "visualreviewhandleai03",
+            ai: { status: "skipped", label: "advisory_non_scoring", output: undefined },
+          }}
+        />
+      );
+      break;
+    case "ai-pending":
+      content = (
+        <ReportView
+          report={{
+            ...baseReport,
+            publicHandle: "visualreviewhandleai04",
+            ai: { status: "pending", label: "advisory_non_scoring", output: undefined },
+          }}
+        />
+      );
+      break;
+    case "ai-legacy":
+      content = (
+        <ReportView
+          report={{
+            ...baseReport,
+            publicHandle: "visualreviewhandleai05",
+            ai: { status: "not_requested", label: "advisory_non_scoring", output: undefined },
+          }}
+        />
+      );
+      break;
     case "rejected":
       content = (
         <RejectedState>
@@ -238,7 +271,7 @@ export default async function VisualReviewPage({ params }: { params: Promise<{ s
       content = (
         <ErrorState
           title="Unknown visual review state"
-          body="Use completed-report, ai-failed, rejected, timeout, failed, processing, or api-unavailable."
+          body="Use completed-report, ai-failed, ai-skipped, ai-pending, ai-legacy, rejected, timeout, failed, processing, or api-unavailable."
           actionHref="/"
           actionLabel="Back to home"
         />

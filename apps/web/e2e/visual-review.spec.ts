@@ -70,9 +70,10 @@ test.describe("phase 6 visual review screenshots", () => {
     await page.goto("/visual-review/ai-failed");
     await expect(page.getByText(/Grade B/i).first()).toBeVisible();
     await expect(page.getByText(/Does not affect score/i)).toBeVisible();
-    await expect(
-      page.getByText(/Deterministic score and findings above remain complete/i),
-    ).toBeVisible();
+    await expect(page.getByText(/could not be generated/i)).toBeVisible();
+    await expect(page.getByText(/deterministic audit remains complete/i)).toBeVisible();
+    // No nested duplicate “unavailable” card stack.
+    await expect(page.getByText(/AI guidance unavailable/i)).toHaveCount(0);
     await page.screenshot({
       path: path.join(OUT, "ai-failed-report.png"),
       fullPage: true,
