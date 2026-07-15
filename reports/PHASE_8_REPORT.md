@@ -2,15 +2,18 @@
 
 ## 1. Phase Status
 
-| Field            | Value                                                                                     |
-| ---------------- | ----------------------------------------------------------------------------------------- |
-| **Status**       | **Implemented — automated security closure complete** — Manual operational review pending |
-| **Starting SHA** | `4504816706aaeeb49d835e9622624f3e71ba8150`                                                |
-| **Ending SHA**   | `5c4f4b9daeffa790458cf40557ba85bc79c39ef5`                                                |
-| **Phase 7**      | **ACCEPTED** (2026-07-15)                                                                 |
+| Field                          | Value                                                                                          |
+| ------------------------------ | ---------------------------------------------------------------------------------------------- |
+| **Status**                     | **ACCEPTED** — product-owner operational + security review complete (2026-07-15)               |
+| **Starting SHA**               | `4504816706aaeeb49d835e9622624f3e71ba8150`                                                     |
+| **Implementation ending SHA**  | `5c4f4b9daeffa790458cf40557ba85bc79c39ef5`                                                     |
+| **Final accepted source SHA**  | `dfd0894334282e2f21109ee77000c87f270144a8`                                                     |
+| **Product-owner acceptance**   | 2026-07-15                                                                                     |
+| **Security acceptance**        | 2026-07-15                                                                                     |
+| **Phase 7**                    | **ACCEPTED** (2026-07-15)                                                                      |
+| **Phase 9**                    | **Not started** in this acceptance work                                                        |
 
-Do **not** mark Phase 8 ACCEPTED until product-owner operational + security review complete.
-Do **not** begin Phase 9 until Phase 8 is accepted.
+Manual checklist: `docs/internal/PHASE_8_MANUAL_TEST.md` (items 1–52 **PASS**).
 
 ## 2. Starting SHA
 
@@ -18,9 +21,18 @@ Do **not** begin Phase 9 until Phase 8 is accepted.
 
 ## 3. Ending SHA
 
-`5c4f4b9daeffa790458cf40557ba85bc79c39ef5` — `fix: close phase 8 operations security gaps`
+Implementation security-closure SHA: `5c4f4b9daeffa790458cf40557ba85bc79c39ef5` — `fix: close phase 8 operations security gaps`
 
 Prior feature commit: `e3b84eb77b5f22cc3b2e387aab5c1a7580abd9be` — `feat: implement phase 8 operations and abuse controls`
+
+**Final accepted source SHA (includes post-closure product correctness + AI UX):**  
+`dfd0894334282e2f21109ee77000c87f270144a8` — `feat: add pending AI advisory experience`
+
+Related accepted fixes on the path to acceptance (not re-opened here):
+
+- Endpoint readiness vs response hygiene (report hero)
+- Live DeepSeek advisory completion (parser/timeout/token bounds)
+- Pending AI advisory loader + client polling (GET report only; no DeepSeek from browser)
 
 ## 4. Objective
 
@@ -254,7 +266,7 @@ Notes:
 - No live payment; no external target scan; no non-fixture retention apply.
 - No public admin/metrics routes.
 - Health/readiness remain `/health` and `/ready`.
-- Phase 8 **not ACCEPTED**; manual operational review pending.
+- Phase 8 **ACCEPTED** (2026-07-15) after product-owner + security manual review.
 
 ## 34. Phase 4–7 Regression
 
@@ -262,12 +274,13 @@ Notes:
 
 ## 35. Security Review
 
-**Pending manual review.** Automated closure: control-cache bypass on gates; multi-instance pause; concurrency leases; operator token hardening + 404 anti-enum; economics privacy; alert safe codes; retention confirm/lock; no public metrics; token not in web; payment pause isolation.
+**ACCEPTED (2026-07-15).** Automated closure + manual operator-auth, controls CAS, denylist/SSRF, quotas, heartbeats/alerts, economics privacy, retention dry-run (no destructive apply on shared data), public surface hygiene. Control-cache bypass on gates; multi-instance pause; concurrency leases; operator token hardening + 404 anti-enum; no public metrics; token not in web; payment pause isolation.
 
 ## 36. Manual Review Status
 
-**Pending** — `docs/internal/PHASE_8_MANUAL_TEST.md`
-**READY_FOR_MANUAL_OPERATIONAL_REVIEW** — Phase 8 **not ACCEPTED**.
+**ACCEPTED** — `docs/internal/PHASE_8_MANUAL_TEST.md` items 1–52 **PASS** (2026-07-15).  
+Final accepted source SHA: `dfd0894334282e2f21109ee77000c87f270144a8`.  
+Phase 9 **not started**.
 
 ## 37. Risks and Residual Risks
 
@@ -278,7 +291,7 @@ R-030 operator token; R-031 pause misconfiguration; residual alert threshold tun
 - Prometheus format is minimal text (not a full client library)
 - Retention does not soft-expire report visibility (hard delete only eligible terminal audits without payment FK)
 - Operator surface is **protected HTTP API + CLI** (`pnpm ops:metrics`, `pnpm ops:economics`, `pnpm ops:fixture`) — not a browser admin UI (accepted MVP deviation)
-- Manual operational + security checklist still open
+- Manual operational + security checklist **complete and ACCEPTED** (2026-07-15)
 
 ## 39. Deviations from PRD
 
@@ -293,24 +306,25 @@ R-030 operator token; R-031 pause misconfiguration; residual alert threshold tun
 - Retention hardened with confirm + advisory lock + bounds
 - `ops:fixture` = **40** offline cases
 - Do not claim full PRD browser-dashboard conformance without this deviation
-- Do not claim Phase 8 **ACCEPTED** until manual review completes
+- Phase 8 is **ACCEPTED** as of 2026-07-15 with the protected API + CLI MVP deviation
 
 ## 40. Remaining Work
 
-- Product-owner manual operational checklist
-- Security review of operator surface
-- Phase 9 deployment only after acceptance
+- Phase 9 deployment / production packaging (not started in this acceptance)
+- Optional residual: Prometheus client library polish; soft-expire visibility for retention
 
 ## 41. Recommended Next Phase
 
-**Do not recommend Phase 9** until product-owner operational review accepts Phase 8.
+**Phase 9** may begin after this acceptance when the product owner schedules it.  
+**Phase 9 was not started** in the documentation acceptance commit.
 
 ## 42. Git Status
 
-Implementation: `5c4f4b9daeffa790458cf40557ba85bc79c39ef5` — `fix: close phase 8 operations security gaps`.
-Docs consistency commits may follow without changing behavior.
-**No remote created. No `git push`.**
-Status: **Implemented — automated security closure complete / Manual operational review pending** — **not ACCEPTED**.
+Final accepted source: `dfd0894334282e2f21109ee77000c87f270144a8` — `feat: add pending AI advisory experience`.  
+Implementation security-closure: `5c4f4b9daeffa790458cf40557ba85bc79c39ef5`.  
+Documentation acceptance commit: `docs: accept phase 8 operational review`.  
+**No `git push` in this work. Phase 9 not started.**  
+Status: **ACCEPTED** (2026-07-15).
 
 ---
 
@@ -393,8 +407,8 @@ No live payment. No external target scan. No non-fixture retention apply.
 
 ### Remaining manual review
 
-`docs/internal/PHASE_8_MANUAL_TEST.md` — product-owner + security sign-off.
-**Status: READY_FOR_MANUAL_OPERATIONAL_REVIEW** — not ACCEPTED.
+`docs/internal/PHASE_8_MANUAL_TEST.md` — **complete**. Product-owner + security sign-off **ACCEPTED** 2026-07-15.  
+**Status: ACCEPTED.**
 
 ---
 
@@ -415,4 +429,24 @@ No live payment. No external target scan. No non-fixture retention apply.
 
 **Commit message:** `fix: distinguish endpoint readiness from response hygiene`
 
-Phase 8 remains **not ACCEPTED** until product owner verifies corrected report hero (manual checklist items 42–52).
+Manual checklist items 42–52 verified **PASS** on 2026-07-15 (fixtures + live completed report hero `NOT READY` / Response hygiene secondary / completed AI advisory). Phase 8 **ACCEPTED**.
+
+---
+
+## Final manual product-owner and security acceptance (2026-07-15)
+
+| Area | Result |
+| ---- | ------ |
+| Pre-flight (branch master, clean tree at source HEAD, API/web/pg/redis/workers) | PASS |
+| Operator auth (missing/wrong/malformed/valid; public isolation; no token leak) | PASS |
+| Controls CAS + free/paid/exec/AI gates + restore | PASS |
+| Quotas, denylist, SSRF | PASS |
+| Heartbeats, readiness, alerts (dedupe, no secrets) | PASS |
+| Economics / diagnostics privacy | PASS |
+| Retention dry-run + confirm required; no destructive apply on shared data | PASS |
+| Public product + report hero + AI pending/completed UX | PASS |
+| Security regression (bundle/DTO/logs/SSRF/internal routes) | PASS |
+| Restoration | PASS — controls open, denylist empty, no payment, no push, Phase 9 not started |
+
+**Final accepted source SHA:** `dfd0894334282e2f21109ee77000c87f270144a8`  
+**Evidence:** `docs/internal/PHASE_8_MANUAL_TEST.md`; harness 32/32; `ops:fixture` 40; `test:operations` 47; security 87; public-copy; web 112; e2e report-fixture + visual-review 19.

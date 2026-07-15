@@ -265,4 +265,4 @@ Operational kill switches (see `docs/OPERATIONS.md`) interact with paid flow as 
 
 Intake pause is **not** used to stop reconciliation or settled-without-audit recovery.
 
-**Phase 8:** implemented (automated); operational manual review pending.
+**Phase 8:** **ACCEPTED** (product-owner + security manual review, 2026-07-15; final accepted source `dfd0894334282e2f21109ee77000c87f270144a8`).
