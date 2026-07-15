@@ -177,11 +177,12 @@ export default async function VisualReviewPage({ params }: { params: Promise<{ s
 
   switch (state) {
     case "completed-report":
-      content = <ReportView report={baseReport} />;
+      content = <ReportView report={baseReport} aiPollEnabled={false} />;
       break;
     case "ai-failed":
       content = (
         <ReportView
+          aiPollEnabled={false}
           report={{
             ...baseReport,
             publicHandle: "visualreviewhandleai02",
@@ -193,6 +194,7 @@ export default async function VisualReviewPage({ params }: { params: Promise<{ s
     case "ai-skipped":
       content = (
         <ReportView
+          aiPollEnabled={false}
           report={{
             ...baseReport,
             publicHandle: "visualreviewhandleai03",
@@ -204,6 +206,7 @@ export default async function VisualReviewPage({ params }: { params: Promise<{ s
     case "ai-pending":
       content = (
         <ReportView
+          aiPollEnabled={false}
           report={{
             ...baseReport,
             publicHandle: "visualreviewhandleai04",
@@ -215,6 +218,7 @@ export default async function VisualReviewPage({ params }: { params: Promise<{ s
     case "ai-legacy":
       content = (
         <ReportView
+          aiPollEnabled={false}
           report={{
             ...baseReport,
             publicHandle: "visualreviewhandleai05",

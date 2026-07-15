@@ -11,8 +11,6 @@ import {
   verdictBadgeVariant,
 } from "../lib/endpoint-outcome-presentation";
 import {
-  aiStatusDetail,
-  aiStatusLabel,
   groupFindingsBySeverity,
   humanizeCategory,
   isOptionalImprovement,
@@ -26,8 +24,16 @@ import { ScoreRing } from "./ui/score-ring";
 import { CategoryBar } from "./ui/category-bar";
 import { ErrorState } from "./ui/empty-state";
 import { PaymentProof } from "./payment-proof";
+import { AiAdvisoryCard } from "./ai-advisory-card";
 
-export function ReportView({ report }: { report: PublicReportView }) {
+export function ReportView({
+  report,
+  /** When false, pending AI UI does not poll (visual-review fixtures). Default true. */
+  aiPollEnabled = true,
+}: {
+  report: PublicReportView;
+  aiPollEnabled?: boolean;
+}) {
   const [copied, setCopied] = useState(false);
   const groups = groupFindingsBySeverity(report.findings);
 
@@ -293,105 +299,12 @@ export function ReportView({ report }: { report: PublicReportView }) {
           </section>
 
           {/* AI advisory — purple accent only here; never mutates score/verdict */}
-          <section
-            aria-labelledby="ai-heading"
-            className="rounded-[var(--al-radius-xl)] border border-[rgba(109,91,208,0.28)] bg-[rgba(109,91,208,0.05)] p-6 sm:p-8"
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 id="ai-heading" className="text-lg font-semibold tracking-tight">
-                AI advisory
-              </h2>
-              <span className="inline-flex items-center rounded-full border border-[rgba(109,91,208,0.28)] bg-white px-2.5 py-0.5 text-xs font-medium text-[var(--al-color-lavender-deep)]">
-                AI advisory — does not affect score
-              </span>
-            </div>
-
-            {report.ai.status === "completed" && report.ai.output ? (
-              <div className="mt-5 space-y-5 text-sm leading-6">
-                <p className="text-xs font-medium uppercase tracking-wide text-[var(--al-color-lavender-deep)]">
-                  {aiStatusLabel(report.ai.status)}
-                </p>
-                <div>
-                  <h3 className="font-semibold text-[var(--al-color-charcoal)]">Summary</h3>
-                  <p className="mt-2 text-[var(--al-color-charcoal)]">
-                    {report.ai.output.executiveSummary}
-                  </p>
-                </div>
-                <div>
-                  <h3 className="font-semibold text-[var(--al-color-charcoal)]">
-                    What to fix first
-                  </h3>
-                  <ol className="mt-2 list-decimal space-y-3 pl-5">
-                    {report.ai.output.topPriorities.map((p) => (
-                      <li key={p.findingKey + p.rationale.slice(0, 24)}>
-                        <p className="font-medium text-[var(--al-color-charcoal)]">
-                          {p.suggestedAction}
-                        </p>
-                        <p className="text-[var(--al-color-charcoal-muted)]">{p.rationale}</p>
-                        <details className="mt-1 text-xs text-[var(--al-color-charcoal-soft)]">
-                          <summary>Related finding</summary>
-                          <p className="font-mono">
-                            {p.findingKey === "none" ? "General guidance" : p.findingKey}
-                          </p>
-                        </details>
-                      </li>
-                    ))}
-                  </ol>
-                </div>
-                {report.ai.output.implementationPlan?.length > 0 && (
-                  <div>
-                    <h3 className="font-semibold text-[var(--al-color-charcoal)]">
-                      Implementation guidance
-                    </h3>
-                    <ol className="mt-2 list-decimal space-y-3 pl-5">
-                      {report.ai.output.implementationPlan.map((step) => (
-                        <li key={`plan-${step.order}-${step.action.slice(0, 24)}`}>
-                          <p className="font-medium text-[var(--al-color-charcoal)]">
-                            {step.action}
-                          </p>
-                          <p className="text-[var(--al-color-charcoal-muted)]">
-                            {step.expectedBenefit}
-                          </p>
-                          <details className="mt-1 text-xs text-[var(--al-color-charcoal-soft)]">
-                            <summary>Related findings</summary>
-                            <p className="font-mono">
-                              {step.findingKeys
-                                .map((k) => (k === "none" ? "General" : k))
-                                .join(", ")}
-                            </p>
-                          </details>
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                )}
-                {report.ai.output.strengths?.length > 0 && (
-                  <div>
-                    <h3 className="font-semibold">Strengths</h3>
-                    <ul className="mt-2 list-disc pl-5 text-[var(--al-color-charcoal-muted)]">
-                      {report.ai.output.strengths.map((s) => (
-                        <li key={s}>{s}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                <p className="text-xs text-[var(--al-color-charcoal-soft)]">
-                  {report.ai.output.limitationsNote}
-                </p>
-              </div>
-            ) : (
-              <div className="mt-4 space-y-2" role="status">
-                <p className="text-sm font-medium text-[var(--al-color-charcoal)]">
-                  {aiStatusLabel(report.ai.status)}
-                </p>
-                {aiStatusDetail(report.ai.status) && (
-                  <p className="text-sm text-[var(--al-color-charcoal-muted)]">
-                    {aiStatusDetail(report.ai.status)}
-                  </p>
-                )}
-              </div>
-            )}
-          </section>
+          <AiAdvisoryCard
+            key={report.publicHandle}
+            publicHandle={report.publicHandle}
+            initialAi={report.ai}
+            pollEnabled={aiPollEnabled}
+          />
 
           {/* Share */}
           <section className="al-card-soft p-6 sm:p-8">

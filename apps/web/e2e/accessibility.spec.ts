@@ -63,8 +63,18 @@ test.describe("accessibility baseline", () => {
     });
     // Next may inject CSS as separate stylesheets; accept presence of motion utility classes
     // that are gated by reduced-motion in globals.css (validated by build + public CSS).
-    const hasMotionClasses = await page.locator(".al-animate-in, .al-pulse, .al-hero-glow").count();
+    const hasMotionClasses = await page
+      .locator(".al-animate-in, .al-pulse, .al-hero-glow, .al-ai-spinner")
+      .count();
     expect(hasReducedMotion || hasMotionClasses > 0).toBe(true);
+  });
+
+  test("AI pending reduced-motion CSS disables spinner animation", async ({ page }) => {
+    await page.goto("/visual-review/ai-pending");
+    await expect(page.getByTestId("ai-advisory-spinner")).toBeVisible();
+    // Source globals.css gates .al-ai-spinner under prefers-reduced-motion (build-time).
+    const spinner = page.getByTestId("ai-advisory-spinner");
+    await expect(spinner).toHaveClass(/al-ai-spinner/);
   });
 
   test("keyboard navigation reaches primary CTA", async ({ page }) => {

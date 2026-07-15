@@ -372,6 +372,63 @@ svg {
   animation: al-pulse-soft 1.6s var(--al-ease) infinite;
 }
 
+/* ── AI advisory pending loader (in-card only) ─────────── */
+
+@keyframes al-ai-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.al-ai-spinner {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0.15rem;
+  border-radius: 9999px;
+  border: 2px solid rgba(109, 91, 208, 0.22);
+  border-top-color: var(--al-color-lavender-deep, #6d5bd0);
+  animation: al-ai-spin 0.85s linear infinite;
+}
+
+.al-ai-spinner--static {
+  animation: none;
+  border-top-color: rgba(109, 91, 208, 0.22);
+  background: rgba(109, 91, 208, 0.12);
+}
+
+.al-ai-skeleton-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--al-color-charcoal-soft, #8a8f86);
+}
+
+.al-ai-skeleton {
+  border-radius: var(--al-radius-md, 0.5rem);
+  background: rgba(109, 91, 208, 0.1);
+  animation: al-pulse-soft 1.8s var(--al-ease, ease) infinite;
+}
+
+.al-ai-skeleton--line {
+  height: 0.7rem;
+}
+
+.al-ai-skeleton--block {
+  height: 2.5rem;
+}
+
+.al-ai-advisory-content {
+  animation: al-fade-in var(--al-duration-slow, 0.35s) var(--al-ease, ease) both;
+}
+
+.al-ai-pending {
+  /* Stable min height reduces layout jump when advisory arrives */
+  min-height: 14rem;
+}
+
 /* ── Sticky header — solid, compact ────────────────────── */
 
 .al-header-glass {
@@ -389,8 +446,16 @@ svg {
   }
 
   .al-animate-in,
-  .al-pulse {
+  .al-pulse,
+  .al-ai-spinner,
+  .al-ai-skeleton,
+  .al-ai-advisory-content {
     animation: none !important;
+  }
+
+  .al-ai-spinner {
+    border-top-color: rgba(109, 91, 208, 0.22);
+    background: rgba(109, 91, 208, 0.12);
   }
 
   .al-btn:active:not(:disabled) {

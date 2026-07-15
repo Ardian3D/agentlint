@@ -53,11 +53,11 @@ describe("presentation helpers", () => {
 
   it("labels AI advisory states honestly and distinctly", () => {
     expect(aiStatusLabel("completed")).toMatch(/available/i);
-    expect(aiStatusLabel("pending")).toBe("AI guidance is being prepared.");
+    expect(aiStatusLabel("pending")).toMatch(/Preparing AI guidance/i);
     expect(aiStatusLabel("failed")).toMatch(/could not be generated/i);
     expect(aiStatusLabel("failed")).toMatch(/deterministic audit remains complete/i);
     expect(aiStatusLabel("skipped")).toMatch(/not enabled/i);
-    expect(aiStatusLabel("not_requested")).toMatch(/earlier report/i);
+    expect(aiStatusLabel("not_requested")).toMatch(/earlier report|unavailable for this earlier/i);
     // Failed/skipped/legacy must not collapse to the same primary phrase.
     const labels = [
       aiStatusLabel("failed"),
@@ -68,11 +68,12 @@ describe("presentation helpers", () => {
     expect(new Set(labels).size).toBe(4);
   });
 
-  it("provides non-duplicative detail for non-completed AI states", () => {
+  it("avoids nested duplicate fallback detail for terminal AI states", () => {
     expect(aiStatusDetail("completed")).toBeNull();
-    expect(aiStatusDetail("pending")).toMatch(/Refresh later/i);
-    expect(aiStatusDetail("failed")).toMatch(/timed out|failed/i);
-    expect(aiStatusDetail("skipped")).toMatch(/disabled|skipped/i);
-    expect(aiStatusDetail("not_requested")).toMatch(/earlier report|Re-audit/i);
+    expect(aiStatusDetail("failed")).toBeNull();
+    expect(aiStatusDetail("skipped")).toBeNull();
+    expect(aiStatusDetail("not_requested")).toBeNull();
+    // Pending detail supports the loader; not a second “unavailable” card.
+    expect(aiStatusDetail("pending")).toMatch(/analyzing the audit findings/i);
   });
 });

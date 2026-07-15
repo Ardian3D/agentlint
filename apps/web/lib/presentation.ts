@@ -65,7 +65,7 @@ export function aiStatusLabel(status: PublicReportView["ai"]["status"]): string 
     case "completed":
       return "Advisory guidance available";
     case "pending":
-      return "AI guidance is being prepared.";
+      return "Preparing AI guidance…";
     case "failed":
       return "AI guidance could not be generated. The deterministic audit remains complete.";
     case "skipped":
@@ -81,13 +81,14 @@ export function aiStatusLabel(status: PublicReportView["ai"]["status"]): string 
 export function aiStatusDetail(status: PublicReportView["ai"]["status"]): string | null {
   switch (status) {
     case "pending":
-      return "Refresh later to check. The deterministic score and findings above are already final.";
+      return "We’re analyzing the audit findings and preparing prioritized remediation guidance.";
     case "failed":
-      return "Optional advisory enrichment failed or timed out. Score, grade, findings, and readiness verdict are unchanged.";
+      // Primary label already states completeness — avoid a second nested “unavailable” card.
+      return null;
     case "skipped":
-      return "AI enrichment was disabled or skipped for this audit. Deterministic results remain complete.";
+      return null;
     case "not_requested":
-      return "This report was finalized before AI enrichment ran, or no enrichment row was recorded. Re-audit if you need advisory guidance.";
+      return null;
     case "completed":
       return null;
     default:

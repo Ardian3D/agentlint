@@ -251,6 +251,16 @@ test.describe("report presentation fixture", () => {
     expect(fixtureAiFailed.ai.output).toBeUndefined();
   });
 
+  test("browser report DTO never carries secrets or raw AI provider fields", () => {
+    const text = JSON.stringify(fixtureReport);
+    expect(text).not.toMatch(/password|api_key|authorization|DEEPSEEK_API_KEY|Bearer /i);
+    expect(text).not.toMatch(/rawBody|raw_prompt|system_fingerprint|providerAttempts/i);
+    expect(text).not.toContain("11111111-1111");
+    // Score remains deterministic in the public view
+    expect(fixtureReport.score?.deterministic).toBe(true);
+    expect(fixtureReport.ai.label).toBe("advisory_non_scoring");
+  });
+
   test("report unavailable page renders safe error state", async ({ page }) => {
     await page.goto("/reports/nonexistenthandle000001");
     await expect(
