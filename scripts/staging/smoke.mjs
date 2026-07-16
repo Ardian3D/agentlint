@@ -66,11 +66,13 @@ export function sanitizeSnippet(text) {
  */
 export function responseLooksSecretLeaking(text) {
   if (!text) return false;
-  if (/OPERATOR_TOKEN\s*[:=]/i.test(text)) return true;
-  if (/PERSISTENCE_HASH_SECRET/i.test(text)) return true;
-  if (/DEEPSEEK_API_KEY/i.test(text)) return true;
+  // Env var names alone (e.g. listed in a safe readiness response) are not leaks;
+  // flag only assigned/serialized values ("NAME:" / "NAME=" / '"NAME":').
+  if (/OPERATOR_TOKEN"?\s*[:=]/i.test(text)) return true;
+  if (/PERSISTENCE_HASH_SECRET"?\s*[:=]/i.test(text)) return true;
+  if (/DEEPSEEK_API_KEY"?\s*[:=]/i.test(text)) return true;
   if (/postgresql:\/\/[^:]+:[^@]+@/i.test(text)) return true;
-  if (/OKX_API_SECRET/i.test(text)) return true;
+  if (/OKX_API_SECRET"?\s*[:=]/i.test(text)) return true;
   return false;
 }
 
@@ -248,14 +250,17 @@ export async function runStagingSmoke(opts) {
         create.json && typeof create.json === "object"
           ? /** @type {Record<string, unknown>} */ (create.json)
           : {};
-      const auditId =
-        (typeof body.auditId === "string" && body.auditId) ||
-        (typeof body.id === "string" && body.id) ||
-        (body.data &&
-          typeof body.data === "object" &&
-          typeof (/** @type {Record<string, unknown>} */ (body.data).id) === "string" &&
-          /** @type {string} */ (/** @type {Record<string, unknown>} */ (body.data).id)) ||
-        null;
+      // Create response is wrapped in `data`; the only identifier exposed is the
+      // opaque publicHandle (never an internal UUID).
+      const createData =
+        body.data && typeof body.data === "object"
+          ? /** @type {Record<string, unknown>} */ (body.data)
+          : {};
+      const publicHandle =
+        typeof createData.publicHandle === "string" &&
+        /^[A-Za-z0-9_-]{16,}$/.test(createData.publicHandle)
+          ? createData.publicHandle
+          : null;
       record(
         "api.free_audit",
         createOk,
@@ -264,21 +269,28 @@ export async function runStagingSmoke(opts) {
           : `status=${create.status} ${sanitizeSnippet(create.text)}`,
       );
 
-      if (auditId) {
+      if (publicHandle) {
         let terminal = false;
         let lastStatus = "";
         for (let i = 0; i < 20; i++) {
           await new Promise((r) => setTimeout(r, 1500));
-          const st = await fetchJson(`${api}/api/v1/audits/${auditId}`);
+          const st = await fetchJson(`${api}/api/v1/audits/${publicHandle}`);
           const stBody =
             st.json && typeof st.json === "object"
               ? /** @type {Record<string, unknown>} */ (st.json)
               : {};
-          lastStatus = String(stBody.status ?? stBody.state ?? st.status);
+          // Status response is wrapped in `data`.
+          const stData =
+            stBody.data && typeof stBody.data === "object"
+              ? /** @type {Record<string, unknown>} */ (stBody.data)
+              : {};
+          lastStatus = String(stData.status ?? stData.state ?? st.status);
           if (
-            /completed|failed|ready|not_ready|succeeded|error/i.test(lastStatus) ||
-            stBody.reportId ||
-            stBody.report
+            /completed|failed|ready|not_ready|succeeded|error|rejected|timed_out/i.test(
+              lastStatus,
+            ) ||
+            stData.reportId ||
+            stData.report
           ) {
             terminal = true;
             break;
@@ -286,15 +298,19 @@ export async function runStagingSmoke(opts) {
         }
         record("api.status_poll", true, `last=${lastStatus}; terminalish=${terminal}`);
 
-        // Report restoration attempt
-        const reportPath = `${api}/api/v1/audits/${auditId}/report`;
+        // Report restoration attempt (report response is wrapped in `data`)
+        const reportPath = `${api}/api/v1/reports/${publicHandle}`;
         const rep = await fetchJson(reportPath);
         const repOk = rep.status === 200 || rep.status === 404 || rep.status === 202;
         record("api.report", repOk, `status=${rep.status}`);
 
         // READY / NOT READY semantics if report present
         if (rep.status === 200 && rep.json && typeof rep.json === "object") {
-          const rj = /** @type {Record<string, unknown>} */ (rep.json);
+          const repBody = /** @type {Record<string, unknown>} */ (rep.json);
+          const rj =
+            repBody.data && typeof repBody.data === "object"
+              ? /** @type {Record<string, unknown>} */ (repBody.data)
+              : {};
           const hasVerdict =
             "readinessVerdict" in rj ||
             "endpointOutcome" in rj ||
@@ -315,8 +331,8 @@ export async function runStagingSmoke(opts) {
           );
         }
       } else {
-        record("api.status_poll", false, "no audit id in create response");
-        record("api.report", false, "skipped without audit id");
+        record("api.status_poll", false, "no publicHandle in create response");
+        record("api.report", false, "skipped without publicHandle");
       }
     } catch (e) {
       record("api.free_audit", false, `error: ${e instanceof Error ? e.message : "fetch_failed"}`);
@@ -325,7 +341,7 @@ export async function runStagingSmoke(opts) {
 
   // 14. Public-copy against repo (built assets where possible)
   try {
-    const r = spawnSync(process.platform === "win32" ? "pnpm.cmd" : "pnpm", ["test:public-copy"], {
+    const r = spawnSync(process.execPath, ["scripts/public-copy/check.mjs"], {
       cwd: REPO_ROOT,
       encoding: "utf8",
       timeout: 120_000,
@@ -334,7 +350,7 @@ export async function runStagingSmoke(opts) {
     record(
       "public_copy.scan",
       r.status === 0,
-      r.status === 0 ? "pnpm test:public-copy PASS" : `exit=${r.status}`,
+      r.status === 0 ? "public-copy check PASS" : `exit=${r.status}`,
     );
   } catch (e) {
     record("public_copy.scan", false, `error: ${e instanceof Error ? e.message : "spawn_failed"}`);
