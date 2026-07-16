@@ -1,22 +1,32 @@
-# Phase 9 Production Smoke Test Checklist
+# Phase 9 Production / Staging Smoke Test Checklist
 
 **Mode:** No-payment, no wallet signature, no unapproved live DeepSeek  
 **Status:** Planning template — fill results at deploy time  
-**Related:** `docs/DEPLOYMENT.md`
+**Related:** `docs/DEPLOYMENT.md`, `docs/internal/PHASE_9_STAGING_PREP.md`  
+**Automated (staging):**
+
+```bash
+pnpm staging:smoke -- \
+  --web-url https://staging.agentlint.example \
+  --api-url https://api-staging.agentlint.example
+```
+
+Args-only offline check: add `--dry-run-args`. Infra-only: add `--skip-audit`.
 
 ---
 
 ## Environment under test
 
-| Field         | Value |
-| ------------- | ----- |
-| Date (UTC)    |       |
-| Operator      |       |
-| Web URL       |       |
-| API URL       |       |
-| Git SHA       |       |
-| AI enabled?   |       |
-| x402 enabled? |       |
+| Field         | Value                              |
+| ------------- | ---------------------------------- |
+| Date (UTC)    |                                    |
+| Operator      |                                    |
+| Web URL       |                                    |
+| API URL       |                                    |
+| Git SHA       |                                    |
+| AI enabled?   |                                    |
+| x402 enabled? |                                    |
+| Config check  | `pnpm staging:config:check` ☐ PASS |
 
 ---
 
@@ -81,13 +91,28 @@
 
 ---
 
-## 6. Explicitly out of scope (separate approval)
+## 6. Staging extras (Phase 9-D)
+
+| #   | Check                          | Expect                                    | Result | Notes |
+| --- | ------------------------------ | ----------------------------------------- | ------ | ----- |
+| 25  | HTTP → HTTPS redirect          | 3xx to https or platform TLS-only         | ☐      |       |
+| 26  | Report/share URLs staging host | `REPORT_PUBLIC_BASE_URL` uses staging web | ☐      |       |
+| 27  | CORS allowlist                 | evil origin not reflected                 | ☐      |       |
+| 28  | CSP connect-src                | allows staging API host                   | ☐      |       |
+| 29  | Config validation              | `staging:config:check` PASS               | ☐      |       |
+
+## 7. R-033 restart (separate controlled window)
+
+See `docs/internal/PHASE_9_STAGING_PREP.md` §9. Do **not** run until staging exists. Not part of default smoke.
+
+## 8. Explicitly out of scope (separate approval)
 
 - [ ] Live wallet signature
 - [ ] Live payment settlement
 - [ ] Live DeepSeek provider call
-- [ ] Retention apply on production data
+- [ ] Retention apply on production/staging data
 - [ ] Mainnet x402
+- [ ] Actual cloud provisioning from this checklist
 
 ---
 

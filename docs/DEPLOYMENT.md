@@ -1,13 +1,15 @@
 # Deployment Runbook (Phase 9)
 
-**Status:** Phase 9-B packaging ready for local verification — **not** authorization to deploy  
+**Status:** Phase 9-D staging **preparation** complete — **not** authorization to deploy; Phase 9 **not ACCEPTED**  
 **Architecture:** `docs/PRODUCTION_ARCHITECTURE.md`  
-**Env:** `docs/ENV_PRODUCTION.md`, `.env.production.example`  
+**Env:** `docs/ENV_PRODUCTION.md`, `.env.production.example`, `.env.staging.example`  
+**Staging prep:** `docs/internal/PHASE_9_STAGING_PREP.md`  
 **Rollback:** `docs/ROLLBACK.md`  
 **Backup:** `docs/BACKUP_RESTORE.md`  
-**Packaging:** `docker/Dockerfile.*`, `docker/packaging/docker-compose.yml`, `pnpm packaging:validate`
+**Packaging:** `docker/Dockerfile.*`, `docker/packaging/docker-compose.yml`, `pnpm packaging:validate`  
+**Staging tools:** `pnpm staging:config:check`, `pnpm staging:smoke`
 
-No automatic deployment from this repository. No `git push` required for local planning.
+No automatic deployment from this repository. Product owner configures remote, pushes, provisions hosts, enters secrets, and deploys.
 
 ---
 
@@ -24,6 +26,29 @@ No automatic deployment from this repository. No `git push` required for local p
 
 ## 2. Deployment order
 
+### Staging (exact operator order — Phase 9-D)
+
+```text
+1. Provision PostgreSQL and Redis (private; TLS preferred)
+2. Record backup/checkpoint (empty schema OK first time)
+3. Run staging config validation:
+     pnpm staging:config:check -- --env-file <staging-env-path>
+4. Build/publish migrate image or prepare approved migrate command
+5. Run migration EXACTLY ONCE (failure stops rollout)
+6. Deploy API with ONE replica, START_WORKERS=true
+7. Verify API /health, /ready, worker heartbeat
+8. Deploy/rebuild web using final staging API URL (NEXT_PUBLIC_API_BASE_URL)
+9. Verify web /api/health
+10. Execute no-payment smoke:
+      pnpm staging:smoke -- --web-url <https> --api-url <https>
+11. Enable optional AI only after deterministic free path works
+12. Enable testnet payment only after unpaid 402 path is verified
+```
+
+Application containers **must not** migrate automatically. Migration failure **stops** the rollout.
+
+### Production (same topology; stricter change control)
+
 ```text
 1. Provision secrets
 2. PostgreSQL up + network ACL
@@ -35,7 +60,7 @@ No automatic deployment from this repository. No `git push` required for local p
 7. Verify API /health and /ready
 8. Deploy Web image built with NEXT_PUBLIC_API_BASE_URL = production API
 9. Configure edge TLS + CORS_ORIGINS
-10. Smoke tests (docs/internal/PHASE_9_SMOKE_TEST.md)
+10. Smoke tests (docs/internal/PHASE_9_SMOKE_TEST.md + staging:smoke pattern)
 11. Enable optional features (AI / x402) only after smoke green
 ```
 
@@ -93,15 +118,22 @@ Changing any `NEXT_PUBLIC_*` value requires **rebuilding** the web image.
 
 ## 3. Domain and TLS
 
-| Host              | Points to    |
-| ----------------- | ------------ |
-| `app.example.com` | Web platform |
-| `api.example.com` | API platform |
+| Host (production placeholders) | Points to    |
+| ------------------------------ | ------------ |
+| `app.example.com`              | Web platform |
+| `api.example.com`              | API platform |
 
-- HTTPS only in production.
-- HSTS set by Next production headers.
+| Host (staging placeholders)     | Points to    |
+| ------------------------------- | ------------ |
+| `staging.agentlint.example`     | Web platform |
+| `api-staging.agentlint.example` | API platform |
+
+- HTTPS only in staging/production (config check rejects localhost and non-HTTPS).
+- HSTS set by Next production headers (staging HSTS optional until domains stable).
 - API behind reverse proxy: set `TRUST_PROXY=true` only if the proxy is trusted and overwrites `X-Forwarded-For`.
+- Redirect HTTP → HTTPS at the edge.
 - Do not expose Postgres/Redis ports publicly.
+- Full DNS/CORS/CSP/proxy guide: `docs/internal/PHASE_9_STAGING_PREP.md` §6.
 
 ---
 

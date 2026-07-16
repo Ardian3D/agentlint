@@ -2,22 +2,33 @@
 
 ## 1. Phase Status
 
-| Field                       | Value                                                 |
-| --------------------------- | ----------------------------------------------------- |
-| **Status**                  | **Phase 9-C PASS** — **Phase 9 overall not ACCEPTED** |
-| **Started**                 | 2026-07-16                                            |
-| **Phase 8 baseline source** | `dfd0894334282e2f21109ee77000c87f270144a8`            |
-| **Phase 8 docs sign-off**   | `b1f392a871ccfdb0bc584b1486bf7bdc69bfd163`            |
-| **Phase 9 planning**        | `c341e9acd384d9c5082051f36a8839c30315b3fb`            |
-| **Phase 9-B packaging**     | `799b0944ab698392e888c211b024f4bb0596e1af`            |
-| **Phase 9-C hardening**     | `787382b1e9e4229fd3d0b8b536c153bb15b044a3`            |
-| **Phase 9-C closure**       | See commit `docs: close phase 9 supply-chain audit`   |
-| **Deployment**              | **Not performed**                                     |
-| **Push / remote**           | **None**                                              |
-| **Live payment**            | **None**                                              |
-| **Live provider call**      | **None**                                              |
+| Field                       | Value                                                                         |
+| --------------------------- | ----------------------------------------------------------------------------- |
+| **Status**                  | **Phase 9-D staging preparation complete** — **Phase 9 overall not ACCEPTED** |
+| **Started**                 | 2026-07-16                                                                    |
+| **Phase 8 baseline source** | `dfd0894334282e2f21109ee77000c87f270144a8`                                    |
+| **Phase 8 docs sign-off**   | `b1f392a871ccfdb0bc584b1486bf7bdc69bfd163`                                    |
+| **Phase 9 planning**        | `c341e9acd384d9c5082051f36a8839c30315b3fb`                                    |
+| **Phase 9-B packaging**     | `799b0944ab698392e888c211b024f4bb0596e1af`                                    |
+| **Phase 9-C hardening**     | `787382b1e9e4229fd3d0b8b536c153bb15b044a3`                                    |
+| **Phase 9-C closure**       | `ea7aa65b817674bf520b55352c3e0c5ca4bc8649`                                    |
+| **Phase 9-D staging prep**  | See commit `ops: prepare staging deployment workflow`                         |
+| **Actual staging deploy**   | **Not performed**                                                             |
+| **Deployment**              | **Not performed**                                                             |
+| **Push / remote**           | **None** (product owner must push)                                            |
+| **Live payment**            | **None**                                                                      |
+| **Live provider call**      | **None**                                                                      |
 
 Do not mark Phase 9 ACCEPTED until PRD acceptance criteria and launch checklist complete.
+
+### Phase 9-D verdict
+
+**Staging preparation complete** (bundle + operator runbooks + offline validation tools).
+
+- Actual staging deployment **not** performed
+- Product owner must perform GitHub push, hosting provision, secret entry, and deployment
+- Remaining launch blockers: see §11 / launch checklist (R-033 evidence, R-036 residual, R-037 legal, real staging smoke)
+- Phase 9 overall **not ACCEPTED**
 
 ## 2. Phase 9-C status (Dependency and Supply-Chain Security Audit)
 
@@ -135,23 +146,38 @@ All OS C/H have `FixedVersion: null`. `apt-get upgrade` simulation: 0 packages u
 | Blocks Phase 9-C?                          | **No**                    |
 | Blocks commercial redistribution / launch? | **Yes until PO/legal**    |
 
-## 11. Remaining blockers (post 9-C)
+## 11. Remaining blockers (post 9-D)
 
-| ID             | Issue                                             | Severity                                |
-| -------------- | ------------------------------------------------- | --------------------------------------- |
-| R-036 residual | Distro-unfixed OS CVEs in bookworm-slim           | Temporary accept until 2026-10-16 / DSA |
-| R-037          | AGPL/unknown license legal review                 | Open compliance (launch)                |
-| B5             | Production URLs / TLS                             | Expected pre-launch                     |
-| B6             | A2MCP paid call in production                     | Expected                                |
-| R-033          | Staging restart/recovery under load               | Residual                                |
-| —              | Phase 9 acceptance / release tag / staging deploy | **Not started**                         |
+| ID             | Issue                                          | Severity                                                   |
+| -------------- | ---------------------------------------------- | ---------------------------------------------------------- |
+| R-036 residual | Distro-unfixed OS CVEs in bookworm-slim        | Temporary accept until 2026-10-16 / DSA                    |
+| R-037          | AGPL/unknown license legal review              | Open compliance (**blocks final launch**; staging allowed) |
+| B5             | Staging/production URLs / TLS / host provision | Product-owner deploy                                       |
+| B6             | A2MCP paid call in production                  | Expected                                                   |
+| R-033          | Staging restart/recovery under load            | Plan ready; **not executed**                               |
+| —              | Product-owner GitHub push                      | Required for remote CI/hosting                             |
+| —              | Actual staging deploy + live smoke             | Product-owner                                              |
+| —              | Phase 9 acceptance / release tag               | **Not done**                                               |
 
-## 12. Explicit non-actions
+## 12. Phase 9-D deliverables
+
+| Deliverable                         | Location                                               |
+| ----------------------------------- | ------------------------------------------------------ |
+| Staging topology + runbook          | `docs/internal/PHASE_9_STAGING_PREP.md`                |
+| Staging env template                | `.env.staging.example`                                 |
+| Config validation                   | `pnpm staging:config:check`                            |
+| Staging smoke                       | `pnpm staging:smoke`                                   |
+| Offline tests                       | `pnpm test:staging` / `scripts/staging/check.test.mjs` |
+| Deploy order / domain / data guides | `docs/DEPLOYMENT.md`, STAGING_PREP §§5–7               |
+| Launch checklist                    | `docs/internal/PHASE_9_LAUNCH_CHECKLIST.md`            |
+
+## 13. Explicit non-actions (9-D)
 
 - No deployment performed
 - No git push / remote configured
+- No cloud resources created
+- No real secrets entered or printed
 - No live payment / wallet signature
 - No live DeepSeek call
-- Phase 9 **not** ACCEPTED
 - No release tag
-- Staging not begun
+- Phase 9 **not** ACCEPTED

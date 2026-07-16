@@ -1,7 +1,9 @@
 # Production Environment Variable Reference (Phase 9)
 
 **Status:** Planning inventory — placeholders only  
-**Templates:** `.env.example` (dev), `.env.production.example` (prod)  
+**Templates:** `.env.example` (dev), `.env.production.example` (prod), `.env.staging.example` (staging)  
+**Staging prep:** `docs/internal/PHASE_9_STAGING_PREP.md`  
+**Validate staging:** `pnpm staging:config:check -- --env-file <path>`  
 **Never commit real secret values.**
 
 ---
@@ -15,6 +17,19 @@
 | **optional**             | Feature-gated or observability                             |
 | **development-only**     | Must not be used as production defaults                    |
 | **forbidden in browser** | Never `NEXT_PUBLIC_*`, never shipped to client bundles     |
+
+### Staging tag legend (Phase 9-D)
+
+| Tag                          | Meaning                                        |
+| ---------------------------- | ---------------------------------------------- |
+| **generate-random**          | Operator generates offline; never commit       |
+| **provided-by-host**         | Hosting platform issues after provision        |
+| **public-safe**              | May appear in browser / build args             |
+| **server-secret**            | API process only                               |
+| **testnet-only**             | Staging payment policy (no mainnet without PO) |
+| **must-not-use-NEXT_PUBLIC** | Never expose under `NEXT_PUBLIC_*`             |
+
+Staging requires the same strength rules as production for secrets when `NODE_ENV=production`.
 
 ---
 
@@ -172,6 +187,8 @@
 - [ ] `TRUST_PROXY=true` only when proxy strips client-supplied X-Forwarded-For
 - [ ] AI bounds remain 30s / 40s / 1800 tokens unless re-measured
 - [ ] x402 remains testnet unless separate PO approval
+- [ ] `START_WORKERS=true` and API replica count = 1 (MVP)
+- [ ] Staging: `pnpm staging:config:check` PASS before first deploy
 
 ---
 
