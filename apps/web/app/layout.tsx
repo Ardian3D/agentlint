@@ -23,6 +23,7 @@ const display = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://agentlint.aimlabs.web.id"),
   title: {
     default: "AgentLint — Agent readiness audits",
     template: "%s · AgentLint",
@@ -30,6 +31,10 @@ export const metadata: Metadata = {
   description:
     "AgentLint audits AI agents, MCP services, APIs, and agent-native applications before launch with deterministic checks and optional advisory guidance.",
   applicationName: "AgentLint",
+  alternates: {
+    // "./" resolves against metadataBase per route path.
+    canonical: "./",
+  },
   robots: {
     index: true,
     follow: true,
@@ -37,6 +42,8 @@ export const metadata: Metadata = {
   openGraph: {
     title: "AgentLint",
     description: "Passive public readiness audits for agents, MCP services, and APIs.",
+    url: "./",
+    siteName: "AgentLint",
     type: "website",
   },
 };
