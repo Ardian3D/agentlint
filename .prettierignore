@@ -1,0 +1,4 @@
+﻿# Generated / lockfile — do not reformat
+pnpm-lock.yaml
+reports/sbom/**/*.cdx.json
+reports/image-scans/

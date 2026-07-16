@@ -24,11 +24,14 @@ generated).
 
 ## Items requiring product-owner / legal review
 
-| Package                    | License reported                            | Notes                                                                                                                 |
-| -------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `ua-parser-js`             | AGPL-3.0-or-later                           | Transitive via wallet/web connector stack; **strong copyleft**. Confirm browser bundling obligations or replace path. |
-| `@img/sharp-win32-x64`     | Apache-2.0 AND LGPL-3.0-or-later            | Native sharp platform optional; **dev/build host** concern more than Linux runtime images.                            |
-| `@metamask/*` SDK packages | License metadata **Unknown** in pnpm report | Wallet connector path on web; verify upstream LICENSE files before distribution.                                      |
+| Package                    | License reported                            | Path (reconfirmed 2026-07-16)                      | Notes                                                                                             |
+| -------------------------- | ------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `ua-parser-js@2.0.10`      | AGPL-3.0-or-later                           | web → `@rainbow-me/rainbowkit` → ua-parser-js      | Transitive; **strong copyleft**. Confirm browser bundling obligations or replace RainbowKit path. |
+| `@img/sharp-win32-x64`     | Apache-2.0 AND LGPL-3.0-or-later            | web → next → sharp (win32 optional native)         | **Dev/build host** concern more than Linux runtime images.                                        |
+| `@metamask/*` SDK packages | License metadata **Unknown** in pnpm report | web → rainbowkit → wagmi connectors → MetaMask SDK | Wallet connector path on web; verify upstream LICENSE files before distribution.                  |
+
+**Legal status:** product-owner / counsel review still **required** before commercial redistribution.
+**Phase 9-C:** documented evidence only — no legal conclusion.
 
 ## Production runtime images
 

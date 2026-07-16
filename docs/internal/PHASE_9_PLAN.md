@@ -70,14 +70,14 @@ Public product surfaces must never mention hackathon, competition, submission, j
 
 ## 2. Planning vs execution stages
 
-| Stage                      | Goal                                                                         | Status                                                                                                     |
-| -------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| **P9-A Planning**          | Architecture, env inventory, runbooks, smoke/launch checklists, risk updates | **Done** (plan docs)                                                                                       |
-| **P9-B Packaging**         | Production Dockerfiles, lifecycle, compose, packaging validate               | **Done** (`799b094…`)                                                                                      |
-| **P9-C Dependency audit**  | Inventory, pnpm audit, image scan, SBOM, licenses, secret scan               | **BLOCKED** — app audit closed; final image Trivy/SBOM blocked on Docker engine 500 (see DEPENDENCY_AUDIT) |
-| **P9-D Staging deploy**    | Real host env, TLS, smoke tests (no live payment unless separately approved) | Not started                                                                                                |
-| **P9-E Production launch** | Controlled launch, paid smoke if approved, release tag, PHASE_9_REPORT       | Not started                                                                                                |
-| **Acceptance**             | Product-owner + security sign-off                                            | Not started                                                                                                |
+| Stage                      | Goal                                                                         | Status                                                                                            |
+| -------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| **P9-A Planning**          | Architecture, env inventory, runbooks, smoke/launch checklists, risk updates | **Done** (plan docs)                                                                              |
+| **P9-B Packaging**         | Production Dockerfiles, lifecycle, compose, packaging validate               | **Done** (`799b094…`)                                                                             |
+| **P9-C Dependency audit**  | Inventory, pnpm audit, image scan, SBOM, licenses, secret scan               | **PASS** (2026-07-16) — see DEPENDENCY_AUDIT + PHASE_9_REPORT; Phase 9 overall still not ACCEPTED |
+| **P9-D Staging deploy**    | Real host env, TLS, smoke tests (no live payment unless separately approved) | Not started                                                                                       |
+| **P9-E Production launch** | Controlled launch, paid smoke if approved, release tag, PHASE_9_REPORT       | Not started                                                                                       |
+| **Acceptance**             | Product-owner + security sign-off                                            | Not started                                                                                       |
 
 Do **not** mark Phase 9 complete during planning.
 

@@ -1,31 +1,54 @@
 {
-  "generatedAt": "2026-07-15T22:44:29.820Z",
-  "lockfile": "pnpm-lock.yaml",
-  "snapshotCount": 1104,
-  "artifacts": [
-    {
-      "name": "api",
-      "path": "reports/sbom/api-deps.cdx.json",
-      "componentCount": 121,
-      "sha256": "02135fc3403af34bcce6277090fa99222832c074798a15a6b6b95fab5a2eb4af"
+  "generatedAt": "2026-07-16T00:10:47.549Z",
+  "sourceCommit": "787382b1e9e4229fd3d0b8b536c153bb15b044a3",
+  "artifacts": {
+    "api-deps.cdx.json": {
+      "sha256": "02135fc3403af34bcce6277090fa99222832c074798a15a6b6b95fab5a2eb4af",
+      "bytes": 16948
     },
-    {
-      "name": "web",
-      "path": "reports/sbom/web-deps.cdx.json",
-      "componentCount": 426,
-      "sha256": "29325a534d3b07a226a2594313f242c9352ad045cf2289450c0b814e5b0b1c12"
+    "api-image.cdx.json": {
+      "sha256": "63214b894d37acb231301fa823e364b26e3e8423f75239d0597600b108cbedf5",
+      "bytes": 371440
     },
-    {
-      "name": "migrate",
-      "path": "reports/sbom/migrate-deps.cdx.json",
-      "componentCount": 15,
-      "sha256": "b8e952dfe7e900fbdcbf0cb7276fc3a683df8af5c3a2895b09c9f8b6d9a88c47"
+    "api.cdx.json": {
+      "sha256": "63214b894d37acb231301fa823e364b26e3e8423f75239d0597600b108cbedf5",
+      "bytes": 371440
     },
-    {
-      "name": "workspace",
-      "path": "reports/sbom/workspace-deps.cdx.json",
-      "componentCount": 495,
-      "sha256": "4a602e220bed9f7ba8295ded3c9cd34b678c0f52601c36be9b2b730adbd5f073"
+    "index.json": {
+      "sha256": "fa8de843feac727b5a1a9be4744410363eeac1c748190097e84612a24e670675",
+      "bytes": 921
+    },
+    "licenses-inventory.json": {
+      "sha256": "481af3c997646999a734fc9dd646427f60e7c5e4c525fb2a606e8e75202b7125",
+      "bytes": 82357
+    },
+    "migrate-deps.cdx.json": {
+      "sha256": "b8e952dfe7e900fbdcbf0cb7276fc3a683df8af5c3a2895b09c9f8b6d9a88c47",
+      "bytes": 2590
+    },
+    "migrate-image.cdx.json": {
+      "sha256": "0d516934378968b3ea96fae37ad7787539d8304d0ce2a4a69ebf908c54493d91",
+      "bytes": 223543
+    },
+    "migrate.cdx.json": {
+      "sha256": "0d516934378968b3ea96fae37ad7787539d8304d0ce2a4a69ebf908c54493d91",
+      "bytes": 223543
+    },
+    "web-deps.cdx.json": {
+      "sha256": "29325a534d3b07a226a2594313f242c9352ad045cf2289450c0b814e5b0b1c12",
+      "bytes": 61199
+    },
+    "web-image.cdx.json": {
+      "sha256": "bbff2746018a52432b1f19c455beb85399336f14d5f8b308faf15bb47260cfe7",
+      "bytes": 222346
+    },
+    "web.cdx.json": {
+      "sha256": "bbff2746018a52432b1f19c455beb85399336f14d5f8b308faf15bb47260cfe7",
+      "bytes": 222346
+    },
+    "workspace-deps.cdx.json": {
+      "sha256": "4a602e220bed9f7ba8295ded3c9cd34b678c0f52601c36be9b2b730adbd5f073",
+      "bytes": 70522
     }
-  ]
+  }
 }
