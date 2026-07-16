@@ -41,6 +41,8 @@ export type RateLimitConstants = {
   paymentStatusPoll?: RateLimitConfig;
   /** Paid verification attempts (POST /asp/v1/audit with PAYMENT-SIGNATURE). */
   paymentVerifyPerIp?: RateLimitConfig;
+  /** Free A2MCP marketplace audits (POST /asp/v1/okx-audit) — synchronous, so stricter than create. */
+  okxAuditPerIp?: RateLimitConfig;
 };
 
 /** Product defaults — overridable via env in future phases. */
@@ -79,6 +81,11 @@ export const DEFAULT_RATE_LIMITS: RateLimitConstants = {
     namespace: "rl:payment:verify:ip",
     limit: 30,
     windowSeconds: 60,
+  },
+  okxAuditPerIp: {
+    namespace: "rl:okx:audit:ip",
+    limit: 8,
+    windowSeconds: 3600,
   },
 };
 

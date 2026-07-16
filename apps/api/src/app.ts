@@ -13,6 +13,7 @@ import { createReadyRouter } from "./routes/ready.js";
 import { createAuditsRouter } from "./routes/audits.js";
 import { createReportsRouter } from "./routes/reports.js";
 import { createAspRouter } from "./routes/asp.js";
+import { createOkxAuditRouter } from "./routes/okx-audit.js";
 import { createInternalOperationsRouter } from "./routes/internal-operations.js";
 import {
   RateLimiter,
@@ -21,6 +22,9 @@ import {
 } from "./services/rate-limit.js";
 import { AuditJobQueue } from "./services/audit-job-queue.js";
 import { PublicAuditApplicationService } from "./services/public-audit-application.js";
+import { PublicAuditStatusService } from "./services/public-audit-status.js";
+import { PublicReportReadService } from "./services/public-report-read-model.js";
+import { OkxFreeAuditService } from "./services/okx-free-audit.js";
 import { OperationsService } from "./services/operations/operations-service.js";
 import { MetricsService } from "./services/operations/metrics-service.js";
 import { RetentionService } from "./services/operations/retention-service.js";
@@ -75,6 +79,8 @@ export type CreateAppOptions = {
   /** Override OPERATOR_TOKEN for tests. */
   operatorToken?: string;
   operatorLabel?: string;
+  /** Free A2MCP marketplace endpoint wait tuning (tests only; production derives from AUDIT_MAX_TOTAL_MS). */
+  okxAudit?: { completionWaitMs?: number; pollIntervalMs?: number };
   /** Injected operations service (tests). */
   operations?: OperationsService;
   /**
@@ -460,6 +466,32 @@ export function createApp(options: CreateAppOptions): AppWithServices {
       rateLimits,
       trustProxy,
       operations,
+    }),
+  );
+
+  // Free A2MCP marketplace endpoint (POST /asp/v1/okx-audit) — no payment, no wallet.
+  // Reuses the free auditService (intake gate + shared create limits + queue),
+  // waits server-side for the deterministic result, and returns it directly.
+  const okxFreeAuditService = new OkxFreeAuditService({
+    createAudit: (ctx) => auditService.createAudit(ctx),
+    statusReader: new PublicAuditStatusService(db, env.PERSISTENCE_HASH_SECRET),
+    reportReader: new PublicReportReadService({
+      db,
+      hashSecret: env.PERSISTENCE_HASH_SECRET,
+      log: (msg, fields) => logger.info(fields ?? {}, msg),
+    }),
+    webBaseUrl: env.WEB_BASE_URL,
+    logger,
+    completionWaitMs: options.okxAudit?.completionWaitMs,
+    pollIntervalMs: options.okxAudit?.pollIntervalMs,
+  });
+  app.use(
+    "/asp/v1",
+    createOkxAuditRouter({
+      service: okxFreeAuditService,
+      createRateLimiter,
+      rateLimits,
+      trustProxy,
     }),
   );
 
