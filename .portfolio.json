@@ -1,0 +1,18 @@
+{
+  "category": "AI AGENTS / API READINESS / DEVTOOLS",
+  "status": "PRE-PRODUCTION",
+  "featured": false,
+  "role": "Developer",
+  "order": 5,
+  "previewType": "AGENT_READINESS_AUDIT",
+  "summary": "Deterministic readiness auditing platform for AI agents, MCP services, and public APIs, combining evidence-backed technical checks with optional AI remediation guidance.",
+  "stack": [
+    "Next.js",
+    "Express",
+    "Drizzle",
+    "DeepSeek"
+  ],
+  "liveUrl": null,
+  "caseStudyUrl": null,
+  "hidden": false
+}
